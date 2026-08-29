@@ -1,0 +1,208 @@
+@import "tailwindcss";
+
+:root {
+  --font-sans: 'Inter', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', monospace;
+  --font-display: 'Inter', system-ui, sans-serif;
+}
+
+
+:root {
+  color-scheme: light;
+
+  /* Neutrals — warm ivory/cream surfaces (the requested light theme) */
+  --color-white:#000000; /* primary heading/value text */
+  --color-slate-950:#ffffff; /* app background */
+  --color-slate-900:#ffffff; /* card / sidebar / topbar surfaces */
+  --color-slate-800:  #efe1d3; /* secondary surface tint + strong borders */
+  --color-slate-700:  #e3d0be; /* tertiary border / divide / hover / track */
+  --color-slate-600:  #b7a79a; /* quiet / tertiary text */
+  --color-slate-500:  #8c7a6e; /* secondary / muted text (most common) */
+  --color-slate-400:  #6b5a4e; /* icon & label text */
+  --color-slate-300:  #4a3b33; /* prominent secondary text */
+  --color-slate-200:  #2a211b; /* near-primary text */
+
+  /* Brand accent — warm coral/terracotta, echoing the reference screenshot */
+  --color-indigo-300: #c2410c;
+  --color-indigo-400: #c2410c;
+  --color-indigo-500: #ea580c;
+  --color-indigo-600: #c2410c;
+  --color-indigo-950: #ffedd5;
+
+  --color-violet-300: #6d28d9;
+  --color-violet-400: #6d28d9;
+  --color-violet-500: #7c3aed;
+  --color-violet-600: #6d28d9;
+
+  --color-amber-300:  #b45309;
+  --color-amber-400:  #b45309;
+  --color-amber-500:  #d97706;
+
+  --color-emerald-300: #047857;
+  --color-emerald-400: #047857;
+  --color-emerald-500: #059669;
+  --color-emerald-600: #047857;
+
+  --color-rose-300:   #be123c;
+  --color-rose-400:   #be123c;
+  --color-rose-500:   #e11d48;
+
+  --color-red-300:    #b91c1c;
+  --color-red-400:    #b91c1c;
+  --color-red-500:    #b91c1c;
+  --color-red-600:    #b91c1c;
+
+  --color-blue-400:   #1d4ed8;
+  --color-blue-500:   #2563eb;
+
+  /* Chrome that isn't expressed as Tailwind utilities */
+  --focus-ring: #c2410c;
+  --scrollbar-track: #f3e8de;
+  --scrollbar-thumb: #dbc4ae;
+  --scrollbar-thumb-hover: #c9ab8d;
+  --skeleton-base: rgba(180, 155, 130, 0.16);
+  --skeleton-sheen: rgba(120, 95, 70, 0.12);
+}
+
+html.dark {
+  color-scheme: dark;
+
+  /* Exact original values — dark mode is unchanged from before this system
+     was introduced. */
+  --color-white:      #fff;
+  --color-slate-200:  oklch(92.9% .013 255.508);
+  --color-slate-300:  oklch(86.9% .022 252.894);
+  --color-slate-400:  oklch(70.4% .04 256.788);
+  --color-slate-500:  oklch(55.4% .046 257.417);
+  --color-slate-600:  oklch(44.6% .043 257.281);
+  --color-slate-700:  oklch(37.2% .044 257.287);
+  --color-slate-800:  oklch(27.9% .041 260.031);
+  --color-slate-900:#121212;
+  --color-slate-950:#000000;
+
+  --color-indigo-300: oklch(78.5% .115 274.713);
+  --color-indigo-400: oklch(67.3% .182 276.935);
+  --color-indigo-500: oklch(58.5% .233 277.117);
+  --color-indigo-600: oklch(51.1% .262 276.966);
+  --color-indigo-950: oklch(25.7% .09 281.288);
+
+  --color-violet-300: oklch(81.1% .111 293.571);
+  --color-violet-400: oklch(70.2% .183 293.541);
+  --color-violet-500: oklch(60.6% .25 292.717);
+  --color-violet-600: oklch(54.1% .281 293.009);
+
+  --color-amber-300:  oklch(87.9% .169 91.605);
+  --color-amber-400:  oklch(82.8% .189 84.429);
+  --color-amber-500:  oklch(76.9% .188 70.08);
+
+  --color-emerald-300: oklch(84.5% .143 164.978);
+  --color-emerald-400: oklch(76.5% .177 163.223);
+  --color-emerald-500: oklch(69.6% .17 162.48);
+  --color-emerald-600: oklch(59.6% .145 163.225);
+
+  --color-rose-300:   oklch(81% .117 11.638);
+  --color-rose-400:   oklch(71.2% .194 13.428);
+  --color-rose-500:   oklch(64.5% .246 16.439);
+
+  --color-red-300:    oklch(80.8% .114 19.571);
+  --color-red-400:    oklch(70.4% .191 22.216);
+  --color-red-500:    oklch(63.7% .237 25.331);
+  --color-red-600:    oklch(57.7% .245 27.325);
+
+  --color-blue-400:   oklch(70.7% .165 254.624);
+  --color-blue-500:   oklch(62.3% .214 259.815);
+
+  --focus-ring: #6366f1;
+  --scrollbar-track: #0f172a;
+  --scrollbar-thumb: #334155;
+  --scrollbar-thumb-hover: #475569;
+  --skeleton-base: rgba(51, 65, 85, 0.4);
+  --skeleton-sheen: rgba(148, 163, 184, 0.14);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  font-family: var(--font-sans);
+  background-color: var(--color-slate-950);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Smooth (but brief) transition when toggling themes, without animating on
+   every re-render — scoped to the properties that actually change. */
+html, body, .theme-transition {
+  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  html, body, .theme-transition {
+    transition: none;
+  }
+}
+
+/* Scrollbar */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: var(--scrollbar-track); }
+::-webkit-scrollbar-thumb { background: var(--scrollbar-thumb); border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: var(--scrollbar-thumb-hover); }
+
+/* Focus outline */
+:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+/* Skeleton shimmer */
+.skeleton {
+  position: relative;
+  overflow: hidden;
+  background: var(--skeleton-base);
+}
+.skeleton::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, var(--skeleton-sheen), transparent);
+  animation: shimmer 1.6s ease-in-out infinite;
+}
+@keyframes shimmer {
+  100% { transform: translateX(100%); }
+}
+
+/* Hero entrance */
+@keyframes fadeUp {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.animate-fade-up {
+  animation: fadeUp 0.55s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton::after,
+  .animate-fade-up,
+  .animate-pulse {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* Shared production dashboard surface */
+.dashboard-card {
+  background: var(--color-slate-900);
+  border: 1px solid var(--color-slate-800);
+  border-radius: 14px;
+}
+
+@media (max-width: 640px) {
+  .dashboard-card { border-radius: 12px; }
+}
+
+button,[role='button'],a{cursor:pointer;}

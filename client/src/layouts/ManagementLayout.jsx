@@ -1,0 +1,180 @@
+import logo from '../assets/logo.svg'
+import { useState, useEffect } from 'react'
+import { NavLink, useLocation, useNavigate } from 'react-router-dom'
+import {
+  RiBellLine, RiMenuLine, RiCloseLine, RiLogoutBoxLine,
+  RiShieldLine,
+  
+} from 'react-icons/ri'
+import { IoMdNotifications } from "react-icons/io";
+import { useSession } from '../stores/session'
+import { NAV_BY_ROLE, ROLES } from '../lib/auth'
+import NavIcon from '../components/ui/NavIcon'
+import ThemeToggle from '../components/ui/ThemeToggle'
+
+
+function groupNavItems(items) {
+  const groups = {}
+  for (const item of items) {
+    const g = item.group ?? 'Other'
+    if (!groups[g]) groups[g] = []
+    groups[g].push(item)
+  }
+  return Object.entries(groups)
+}
+
+function Sidebar({ open, onClose }) {
+  const { user, logout } = useSession()
+  const navigate = useNavigate()
+  const navItems = NAV_BY_ROLE[user?.role] ?? []
+  const groups = groupNavItems(navItems)
+
+  function handleLogout() {
+    logout()
+    navigate('/login')
+  }
+
+  const linkBase = 'flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors w-full text-left'
+  const activeLink = 'bg-indigo-600/20 text-indigo-300 border border-indigo-500/20'
+  const inactiveLink = 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50'
+
+  return (
+    <>
+
+      {open && (
+        <div
+          className="fixed inset-0 bg-black/60 z-40 lg:hidden"
+          onClick={onClose}
+        />
+      )}
+
+
+      <aside className={`
+        fixed top-0 left-0 h-screen w-64 bg-slate-900 border-r border-slate-800 z-50
+        flex flex-col shrink-0 transition-transform duration-200
+        ${open ? 'translate-x-0' : '-translate-x-full'}
+        lg:translate-x-0 lg:sticky lg:top-0 lg:z-auto
+      `}>
+       
+        <div className="flex items-center justify-between px-4 py-4 border-b border-slate-800">
+          <img src={logo} alt="Logo" className="h-10 w-auto" />
+          <button
+            type="button"
+            aria-label="Close menu"
+            onClick={onClose}
+            className="lg:hidden text-slate-500 hover:text-slate-300 p-1 rounded-lg hover:bg-slate-800"
+          >
+            <RiCloseLine />
+          </button>
+        </div>
+
+
+
+        <nav className="flex-1 min-h-0 overflow-y-auto py-3 px-3 space-y-4">
+          {groups.map(([groupName, items]) => (
+            <div key={groupName}>
+              <p className="px-3 mb-1.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-500">
+                {groupName}
+              </p>
+              <div className="space-y-0.5">
+                {items.map(item => (
+                  <NavLink
+                    key={item.path}
+                    to={item.path}
+                    end={item.path.endsWith('/dashboard') || item.path === '/platform' || item.path === '/staff/schedule'}
+                    onClick={onClose}
+                    className={({ isActive }) =>
+                      `${linkBase} ${isActive ? activeLink : inactiveLink}`
+                    }
+                  >
+                    <NavIcon name={item.icon} className="text-base shrink-0" />
+                    <span>{item.label}</span>
+                  </NavLink>
+                ))}
+              </div>
+            </div>
+          ))}
+        </nav>
+
+        <div className="px-3 py-3 border-t border-slate-800">
+          <button
+            type="button"
+            onClick={handleLogout}
+            className={`${linkBase} ${inactiveLink} text-red-500/80 hover:text-red-400 hover:bg-red-500/10`}
+          >
+            <RiLogoutBoxLine className="text-base shrink-0" />
+            <span>Sign out</span>
+          </button>
+        </div>
+      </aside>
+    </>
+  )
+}
+
+function TopBar({ onMenuOpen }) {
+  const { user } = useSession()
+  const location = useLocation()
+
+  const seg = location.pathname.split('/').filter(Boolean)
+  const rawTitle = seg[seg.length - 1] ?? 'Dashboard'
+  const pageTitle = rawTitle.replace(/-/g, ' ').replace(/\b\w/g, c => c.toUpperCase())
+
+  return (
+    <header className="sticky top-0 z-30 flex h-18 shrink-0 items-center justify-between border-b border-slate-800 bg-slate-900/95 px-4 backdrop-blur md:px-6">
+      <div className="flex min-w-0 items-center gap-3">
+        <button
+          type="button"
+          aria-label="Open navigation"
+          onClick={onMenuOpen}
+          className="rounded-lg p-2 text-slate-400 transition-colors hover:bg-slate-800 hover:text-slate-200 lg:hidden"
+        >
+          <RiMenuLine className="text-lg" />
+        </button>
+        <div className="min-w-0">
+          <p className="truncate text-sm font-semibold text-white">{pageTitle}</p>
+          <p className="hidden text-[11px] text-slate-500 sm:block">Management overview</p>
+        </div>
+      </div>
+
+      <div className="flex items-center gap-1.5 sm:gap-2">
+        <ThemeToggle />
+        <button
+          type="button"
+          aria-label="Notifications"
+          className="relative rounded-xl p-2 text-slate-500 transition-colors hover:bg-slate-800 hover:text-slate-300"
+        >
+          <IoMdNotifications className="text-base" />
+          <span className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-indigo-500" />
+        </button>
+        <div
+          title={user?.name ?? 'Account'}
+          className="ml-1 flex h-9 w-9 items-center justify-center rounded-full border border-indigo-500/20 bg-indigo-500/10 text-sm font-bold text-indigo-300"
+        >
+          {user?.name?.[0] ?? '?'}
+        </div>
+      </div>
+    </header>
+  )
+}
+
+export default function ManagementLayout({ children }) {
+  const [sidebarOpen, setSidebarOpen] = useState(false)
+  const location = useLocation()
+
+  // Close sidebar on route change
+  useEffect(() => { setSidebarOpen(false) }, [location.pathname])
+
+  return (
+    <div className="h-screen bg-slate-950 flex overflow-hidden">
+      <Sidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} />
+
+
+      <div className="flex-1 flex flex-col min-w-0 min-h-0 h-screen overflow-hidden">
+        <TopBar onMenuOpen={() => setSidebarOpen(true)} />
+        <main className="flex-1 min-h-0 overflow-y-auto p-5 md:p-6">
+          {children}
+        </main>
+      </div>
+    </div>
+  )
+}

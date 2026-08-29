@@ -1,0 +1,62 @@
+'use strict';
+
+const Joi = require('joi');
+const { schemas } = require('../../middleware/validateRequest');
+
+const createCategoryBody = Joi.object({
+    name:         Joi.string().trim().min(2).max(150).required(),
+    description:  Joi.string().trim().max(500).optional(),
+    displayOrder: Joi.number().integer().min(0).default(0),
+  });
+
+const listServicesQuery = Joi.object({
+    categoryId: Joi.string().uuid().optional(),
+    activeOnly: Joi.boolean().default(true),
+    page:       Joi.number().integer().min(1).default(1),
+    limit:      Joi.number().integer().min(1).max(100).default(20),
+  });
+
+const getServiceParams = Joi.object({ serviceId: schemas.uuidParam });
+
+const createServiceBody = Joi.object({
+    name:             Joi.string().trim().min(2).max(150).required(),
+    categoryId:       Joi.string().uuid().optional(),
+    description:      Joi.string().trim().max(2000).optional(),
+    durationMinutes:  Joi.number().integer().min(5).max(480).required(),
+    basePrice:        Joi.number().min(0).precision(2).required(),
+    depositRequired:  Joi.boolean().default(false),
+    depositAmount:    Joi.when('depositRequired', { is: true, then: Joi.number().min(0).precision(2).required(), otherwise: Joi.optional() }),
+    displayOrder:     Joi.number().integer().min(0).default(0),
+  });
+
+const updateServiceParams = Joi.object({ serviceId: schemas.uuidParam });
+
+const updateServiceBody = Joi.object({
+    name:            Joi.string().trim().min(2).max(150),
+    description:     Joi.string().trim().max(2000),
+    durationMinutes: Joi.number().integer().min(5).max(480),
+    basePrice:       Joi.number().min(0).precision(2),
+    depositRequired: Joi.boolean(),
+    depositAmount:   Joi.number().min(0).precision(2),
+    displayOrder:    Joi.number().integer().min(0),
+    isActive:        Joi.boolean(),
+    categoryId:      Joi.string().uuid().allow(null),
+  }).min(1);
+
+const assignServiceToBranchParams = Joi.object({ serviceId: schemas.uuidParam, branchId: schemas.uuidParam });
+
+const assignServiceToBranchBody = Joi.object({
+    customPrice:    Joi.number().min(0).precision(2).optional(),
+    customDuration: Joi.number().integer().min(5).max(480).optional(),
+  });
+
+module.exports = {
+  createCategoryBody,
+  listServicesQuery,
+  getServiceParams,
+  createServiceBody,
+  updateServiceParams,
+  updateServiceBody,
+  assignServiceToBranchParams,
+  assignServiceToBranchBody,
+};
