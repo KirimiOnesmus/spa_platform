@@ -1,84 +1,20 @@
-import { useEffect, useState } from "react";
-import Skeleton from "../../components/ui/Skeleton";
-import { useNavigate } from "react-router-dom";
-import {
-  RiShieldLine,
-  RiEyeLine,
-  RiEyeOffLine,
-  RiLockLine,
-} from "react-icons/ri";
+import { useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { RiShieldLine, RiEyeLine, RiEyeOffLine } from "react-icons/ri";
 import { useSession } from "../../stores/session";
-
-// Dev-only quick-login helpers — matches the seeded accounts on the server
-const DEMO_USERS = [
-  {
-    id: "u1",
-    name: "Jane Kamau",
-    email: "jane@royalbeautyhub.com",
-    role: "OWNER",
-  },
-  {
-    id: "u2",
-    name: "Peter Mwangi",
-    email: "peter@royalbeautyhub.com",
-    role: "MANAGER",
-  },
-  {
-    id: "u3",
-    name: "Admin",
-    email:
-      import.meta.env.VITE_SEED_ADMIN_EMAIL ?? "admin@spaplatform.internal",
-    role: "SYSTEM_ADMIN",
-  },
-  {
-    id: "u4",
-    name: "Ann Njeri",
-    email: "ann@royalbeautyhub.com",
-    role: "STAFF",
-  },
-  {
-    id: "u5",
-    name: "James Otieno",
-    email: "james@royalbeautyhub.com",
-    role: "DISPATCH",
-  },
-];
-import { getHomeForRole, ROLES } from "../../lib/auth";
+import { getHomeForRole } from "../../lib/auth";
 import Button from "../../components/ui/Button";
 import { FormField, Input } from "../../components/ui/FormField";
 import ThemeToggle from "../../components/ui/ThemeToggle";
 
-const roleBadge = {
-  [ROLES.SYSTEM_ADMIN]: "bg-rose-500/15 text-rose-400",
-  [ROLES.OWNER]: "bg-indigo-500/15 text-indigo-400",
-  [ROLES.MANAGER]: "bg-violet-500/15 text-violet-400",
-  [ROLES.DISPATCH]: "bg-amber-500/15 text-amber-400",
-  [ROLES.STAFF]: "bg-emerald-500/15 text-emerald-400",
-};
-
 export default function LoginPage() {
-  const [loading, setLoading] = useState(true);
-    const { login } = useSession();
+  const { login } = useSession();
   const navigate = useNavigate();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPw, setShowPw] = useState(false);
   const [error, setError] = useState("");
-  
-  useEffect(() => {
-    const t = setTimeout(() => setLoading(false), 400);
-    return () => clearTimeout(t);
-  }, []);
-  if (loading)
-    return (
-      <div className="p-6 space-y-3">
-        <Skeleton className="h-10 w-full" />
-        <Skeleton className="h-32 w-full" />
-        <Skeleton className="h-32 w-full" />
-      </div>
-    );
-
-  // const [loading, setLoading] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
 
   async function handleSubmit(e) {
     e.preventDefault();
@@ -91,7 +27,7 @@ export default function LoginPage() {
       return;
     }
     setError("");
-    setLoading(true);
+    setSubmitting(true);
     try {
       const result = await login(email, password);
       if (result?.mfaRequired) {
@@ -107,14 +43,8 @@ export default function LoginPage() {
     } catch (err) {
       setError(err.message ?? "Login failed.");
     } finally {
-      setLoading(false);
+      setSubmitting(false);
     }
-  }
-
-  function quickLogin(demoUser) {
-    setEmail(demoUser.email);
-    setPassword("demo");
-    setError("");
   }
 
   return (
@@ -133,11 +63,7 @@ export default function LoginPage() {
 
         <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6">
           <form onSubmit={handleSubmit} className="space-y-4">
-            <FormField
-              label="Email"
-              required
-              error={!password && !email ? "" : undefined}
-            >
+            <FormField label="Email" required>
               <Input
                 type="email"
                 placeholder="you@example.com"
@@ -176,7 +102,7 @@ export default function LoginPage() {
 
             <Button
               type="submit"
-              loading={loading}
+              loading={submitting}
               className="w-full"
               size="lg"
             >
@@ -184,32 +110,13 @@ export default function LoginPage() {
             </Button>
           </form>
 
-          <div className="mt-5 pt-5 border-t border-slate-800">
-            <p className="text-xs font-semibold uppercase tracking-widest text-slate-600 mb-3 flex items-center gap-2">
-              <RiLockLine /> Demo accounts (password: demo)
-            </p>
-            <div className="space-y-1.5">
-              {DEMO_USERS.map((u) => (
-                <button
-                  key={u.id}
-                  type="button"
-                  onClick={() => quickLogin(u)}
-                  className="w-full flex items-center justify-between px-3 py-2 rounded-xl bg-slate-800/60 hover:bg-slate-800 border border-slate-700/50 transition-colors group"
-                >
-                  <div className="text-left min-w-0">
-                    <p className="text-xs font-medium text-slate-300 group-hover:text-white truncate">
-                      {u.name}
-                    </p>
-                    <p className="text-xs text-slate-600 truncate">{u.email}</p>
-                  </div>
-                  <span
-                    className={`text-xs px-2 py-0.5 rounded-md font-medium shrink-0 ml-2 ${roleBadge[u.role]}`}
-                  >
-                    {u.role.replace("_", " ")}
-                  </span>
-                </button>
-              ))}
-            </div>
+          <div className="mt-5 pt-5 border-t border-slate-800 text-center">
+            <Link
+              to="/forgot-password"
+              className="text-sm text-slate-500 hover:text-slate-300"
+            >
+              Forgot your password?
+            </Link>
           </div>
         </div>
 

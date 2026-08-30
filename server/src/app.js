@@ -22,6 +22,7 @@ const serviceRoutes     = require('./modules/services/service.routes');
 const appointmentRoutes = require('./modules/appointments/appointment.routes');
 const customerRoutes    = require('./modules/customers/customer.routes');
 const paymentRoutes     = require('./modules/payments/payment.routes');
+const paymentWebhookRoutes = require('./modules/payments/webhook.routes');
 const inventoryRoutes   = require('./modules/inventory/inventory.routes');
 const orderRoutes       = require('./modules/orders/order.routes');
 const publicRoutes      = require('./modules/public/public.routes');
@@ -36,6 +37,10 @@ const notificationRoutes  = require('./modules/notifications/notification.routes
 
 // Routes — Phase 5
 const reportRoutes        = require('./modules/reports/report.routes');
+
+const staffIdCardRoutes   = require('./modules/staff-id-cards/staffIdCard.routes');
+const deviceRoutes        = require('./modules/devices/device.routes');
+const attendanceRoutes    = require('./modules/attendance/attendance.routes');
 
 function createApp() {
   const app = express();
@@ -102,7 +107,7 @@ function createApp() {
         return callback(new Error(`Origin ${origin} not allowed`));
       },
       methods:            ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-      allowedHeaders:     ['Content-Type', 'Authorization', 'X-Request-ID'],
+      allowedHeaders:     ['Content-Type', 'Authorization', 'X-Request-ID', 'X-Device-Key', 'X-Device-Secret'],
       exposedHeaders:     ['X-Request-ID', 'X-RateLimit-Limit', 'X-RateLimit-Remaining'],
       credentials:        true,
       maxAge:             86400, // 24h preflight cache
@@ -150,6 +155,10 @@ function createApp() {
   }
 
 
+  // Provider callbacks are mounted ahead of the general limiter: Daraja retries from a
+  // small pool of Safaricom IPs, and a dropped callback leaves a payment stuck as pending.
+  app.use('/api/v1/webhooks/payments', paymentWebhookRoutes);
+
   app.use(generalLimiter);
 
 
@@ -181,6 +190,10 @@ function createApp() {
 
 
   app.use('/api/v1/reports',       reportRoutes);
+
+  app.use('/api/v1/staff',         staffIdCardRoutes);
+  app.use('/api/v1/devices',       deviceRoutes);
+  app.use('/api/v1/attendance',    attendanceRoutes);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

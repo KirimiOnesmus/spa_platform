@@ -36,16 +36,14 @@ router.post(
   '/password/reset-request',
   passwordResetLimiter,
   validate({ body: validator.requestPasswordReset }),
-  
-  (req, res) => res.status(202).json({ ok: true, message: 'If that email exists, a reset link has been sent' }),
+  asyncHandler(controller.requestPasswordReset),
 );
 
 router.post(
   '/password/reset',
   passwordResetLimiter,
   validate({ body: validator.resetPassword }),
- 
-  (req, res) => res.status(501).json({ ok: false, error: { code: 'NOT_IMPLEMENTED', message: 'Available in Phase 2' } }),
+  asyncHandler(controller.resetPassword),
 );
 
 

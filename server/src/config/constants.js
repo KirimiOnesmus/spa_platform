@@ -148,6 +148,39 @@ const PACKAGE_INQUIRY_STATUS = Object.freeze({
 });
 
 
+const ID_CARD_STATUS = Object.freeze({
+  ACTIVE:   'active',
+  INACTIVE: 'inactive',
+  LOST:     'lost',
+  REPLACED: 'replaced',
+});
+
+
+const QR_TOKEN_PURPOSE = Object.freeze({
+  STAFF_ID: 'staff_id',
+});
+
+
+const ATTENDANCE_DEVICE_STATUS = Object.freeze({
+  ACTIVE:  'active',
+  REVOKED: 'revoked',
+});
+
+
+const SHIFT_STATUS = Object.freeze({
+  OPEN:      'open',
+  CLOSED:    'closed',
+  AUTO_CLOSED: 'auto_closed',
+  EDITED:    'edited',
+});
+
+
+const SHIFT_SOURCE = Object.freeze({
+  SCAN:   'scan',
+  MANUAL: 'manual',
+});
+
+
 const AUDIT_ACTION = Object.freeze({
  
   LOGIN:                   'auth.login',
@@ -158,6 +191,7 @@ const AUDIT_ACTION = Object.freeze({
   MFA_DISABLED:            'auth.mfa_disabled',
   PASSWORD_CHANGED:        'auth.password_changed',
   PASSWORD_RESET:          'auth.password_reset',
+  PASSWORD_RESET_REQUESTED:'auth.password_reset_requested',
 
 
   TENANT_CREATED:          'tenant.created',
@@ -179,6 +213,24 @@ const AUDIT_ACTION = Object.freeze({
   BRANCH_CREATED:          'branch.created',
   BRANCH_UPDATED:          'branch.updated',
   BRANCH_DEACTIVATED:      'branch.deactivated',
+
+
+  APPOINTMENT_CREATED:        'appointment.created',
+  APPOINTMENT_UPDATED:        'appointment.updated',
+  APPOINTMENT_STATUS_CHANGED: 'appointment.status_changed',
+
+
+  ID_CARD_ISSUED:            'staff_id_card.issued',
+  ID_CARD_REGENERATED:       'staff_id_card.regenerated',
+  ID_CARD_DEACTIVATED:       'staff_id_card.deactivated',
+
+  ATTENDANCE_DEVICE_PROVISIONED: 'attendance_device.provisioned',
+  ATTENDANCE_DEVICE_REVOKED:     'attendance_device.revoked',
+
+  ATTENDANCE_CLOCK_IN:       'attendance.clock_in',
+  ATTENDANCE_CLOCK_OUT:      'attendance.clock_out',
+  ATTENDANCE_SCAN_REJECTED:  'attendance.scan_rejected',
+  ATTENDANCE_SHIFT_EDITED:   'attendance.shift_edited',
 
 
   PAYMENT_ACCOUNT_CREATED: 'payment.account_created',
@@ -203,7 +255,9 @@ const AUDIT_ACTION = Object.freeze({
 
   PLATFORM_SETTING_CHANGED:'platform.setting_changed',
   API_CLIENT_CREATED:      'platform.api_client_created',
+  API_CLIENT_UPDATED:      'platform.api_client_updated',
   API_CLIENT_REVOKED:      'platform.api_client_revoked',
+  API_CLIENT_AUTH_FAILED:  'platform.api_client_auth_failed',
 
  
   STORE_SYNC_DEAD_LETTER:  'store.sync_dead_letter',
@@ -218,6 +272,7 @@ const RATE_LIMIT_KEY = Object.freeze({
   AUTH_PASSWORD_RESET:'auth:password_reset',
   PUBLIC_API:         'public:api',
   ADMIN_API:          'admin:api',
+  ATTENDANCE_SCAN:    'attendance:scan',
 });
 
 
@@ -237,12 +292,20 @@ const LIMITS = Object.freeze({
   MAX_LOGIN_ATTEMPTS:        5,
   LOCKOUT_DURATION_MINUTES:  15,
   REFRESH_TOKEN_FAMILY_LIMIT:5,   
+  ATTENDANCE_SCAN_PER_MINUTE:30,
+  // A scan within this window of the last one is treated as a duplicate read of the
+  // same badge rather than an intentional clock out.
+  ATTENDANCE_SCAN_DEBOUNCE_SECONDS: 60,
+  // Safety net for staff who never scan out; the shift is closed and flagged.
+  SHIFT_MAX_DURATION_HOURS:  16,
+  ID_CARD_NUMBER_LENGTH:     10,
 });
 
 
 const HTTP = Object.freeze({
   OK:                    200,
   CREATED:               201,
+  ACCEPTED:              202,
   NO_CONTENT:            204,
   BAD_REQUEST:           400,
   UNAUTHORIZED:          401,
@@ -283,6 +346,11 @@ module.exports = {
   TOKEN_ACTION,
   TENANT_CUSTOMER_STATUS,
   PACKAGE_INQUIRY_STATUS,
+  ID_CARD_STATUS,
+  QR_TOKEN_PURPOSE,
+  ATTENDANCE_DEVICE_STATUS,
+  SHIFT_STATUS,
+  SHIFT_SOURCE,
   AUDIT_ACTION,
   RATE_LIMIT_KEY,
   LIMITS,

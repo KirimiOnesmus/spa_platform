@@ -1,15 +1,19 @@
 import { Routes, Route, Navigate } from 'react-router-dom'
 import { SessionProvider } from './stores/session'
 import { ROLES } from './lib/auth'
-import { RequireAuth, RequireRole } from './app/guards'
+import { RequireAuth, RequireRole, RequirePasswordChanged } from './app/guards'
 import ManagementLayout from './layouts/ManagementLayout'
 import LoginPage from './pages/auth/LoginPage'
 import MfaPage from './pages/auth/MfaPage'
 import ChangePasswordPage from './pages/auth/ChangePasswordPage'
+import ForgotPasswordPage from './pages/auth/ForgotPasswordPage'
+import ResetPasswordPage from './pages/auth/ResetPasswordPage'
 import DashboardPage from './pages/owner/DashboardPage'
 import AppointmentsPage from './pages/owner/AppointmentsPage'
 import BranchesPage from './pages/owner/BranchesPage'
 import StaffPage from './pages/owner/StaffPage'
+import AttendancePage from './pages/owner/AttendancePage'
+import DevicesPage from './pages/owner/DevicesPage'
 import ServicesPage from './pages/owner/ServicesPage'
 import CustomersPage from './pages/owner/CustomersPage'
 import OrdersPage from './pages/owner/OrdersPage'
@@ -33,7 +37,9 @@ import DomainDetailsPage from './pages/platform/DomainDetailsPage'
 import ApiScopesPage from './pages/platform/ApiScopesPage'
 import ApiActivityPage from './pages/platform/ApiActivityPage'
 import SchedulePage from './pages/staff/SchedulePage'
+import StaffIdCardPage from './pages/staff/StaffIdCardPage'
 import PlaceholderPage from './pages/PlaceholderPage'
+import NotFoundPage from './pages/NotFoundPage'
 import PlatformSettingsPage from './pages/platform/PlatformSettingsPage'
 
 const OWNER_MANAGER = [ROLES.OWNER, ROLES.MANAGER]
@@ -44,9 +50,11 @@ const STAFF_ONLY = [ROLES.STAFF]
 function AppShell({ roles, children }) {
   return (
     <RequireAuth>
-      <RequireRole roles={roles}>
-        <ManagementLayout>{children}</ManagementLayout>
-      </RequireRole>
+      <RequirePasswordChanged>
+        <RequireRole roles={roles}>
+          <ManagementLayout>{children}</ManagementLayout>
+        </RequireRole>
+      </RequirePasswordChanged>
     </RequireAuth>
   )
 }
@@ -57,6 +65,8 @@ export default function App() {
       <Routes>
         <Route path="/login" element={<LoginPage />} />
         <Route path="/mfa" element={<MfaPage />} />
+        <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+        <Route path="/reset-password" element={<ResetPasswordPage />} />
         <Route path="/change-password" element={<RequireAuth><ChangePasswordPage /></RequireAuth>} />
 
         <Route path="/platform" element={<AppShell roles={ADMIN_ONLY}><PlatformDashboard /></AppShell>} />
@@ -85,6 +95,8 @@ export default function App() {
         <Route path="/app/appointments" element={<AppShell roles={OWNER_MANAGER}><AppointmentsPage /></AppShell>} />
         <Route path="/app/branches" element={<AppShell roles={OWNER_ONLY}><BranchesPage /></AppShell>} />
         <Route path="/app/staff" element={<AppShell roles={OWNER_MANAGER}><StaffPage /></AppShell>} />
+        <Route path="/app/attendance" element={<AppShell roles={OWNER_MANAGER}><AttendancePage /></AppShell>} />
+        <Route path="/app/devices" element={<AppShell roles={OWNER_MANAGER}><DevicesPage /></AppShell>} />
         <Route path="/app/services" element={<AppShell roles={OWNER_MANAGER}><ServicesPage /></AppShell>} />
         <Route path="/app/packages" element={<AppShell roles={OWNER_MANAGER}><PlaceholderPage /></AppShell>} />
         <Route path="/app/customers" element={<AppShell roles={OWNER_ONLY}><CustomersPage /></AppShell>} />
@@ -100,11 +112,12 @@ export default function App() {
 
         {/* Staff portal */}
         <Route path="/staff/schedule" element={<AppShell roles={STAFF_ONLY}><SchedulePage /></AppShell>} />
+        <Route path="/staff/id-card" element={<AppShell roles={STAFF_ONLY}><StaffIdCardPage /></AppShell>} />
         <Route path="/staff/appointments" element={<AppShell roles={STAFF_ONLY}><PlaceholderPage /></AppShell>} />
         <Route path="/staff/appointments/:id" element={<AppShell roles={STAFF_ONLY}><PlaceholderPage /></AppShell>} />
 
         <Route path="/" element={<Navigate to="/login" replace />} />
-        <Route path="*" element={<Navigate to="/login" replace />} />
+        <Route path="*" element={<NotFoundPage />} />
       </Routes>
     </SessionProvider>
   )

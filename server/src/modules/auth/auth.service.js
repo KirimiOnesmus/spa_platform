@@ -6,6 +6,10 @@ const { issueAccessToken, generateRefreshToken, refreshTokenExpiresAt } = requir
 const { hashToken, generateId, generateToken }   = require('../../utils/crypto');
 const { generateTotpSecret, generateQrCode, verifyTotp, encryptTotpSecret } = require('../../utils/totp');
 const { ROLES, MFA_REQUIRED_ROLES, LIMITS }      = require('../../config/constants');
+const { getMaxLoginAttempts } = require('../../utils/platformPolicy');
+const { queueNotification }   = require('../../utils/notificationService');
+const { TEMPLATE_KEYS, CHANNELS, RECIPIENT_TYPES } = require('../../config/notifications');
+const env                 = require('../../config/env');
 const logger              = require('../../utils/logger');
 
 
@@ -134,8 +138,8 @@ async function issueSession(user, { ipAddress, userAgent, mfaVerified }) {
 
   await db.query(
     `INSERT INTO refresh_tokens
-       (token_id, user_id, tenant_id, token_hash, family_id, ip_address, user_agent, expires_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+       (token_id, user_id, tenant_id, token_hash, family_id, ip_address, user_agent, expires_at, mfa_verified)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       generateId(),
       user.user_id,
@@ -145,6 +149,7 @@ async function issueSession(user, { ipAddress, userAgent, mfaVerified }) {
       ipAddress   ?? null,
       userAgent?.slice(0, 500) ?? null,
       expiresAt,
+      mfaVerified ? 1 : 0,
     ],
   );
 
@@ -222,10 +227,14 @@ async function rotateRefreshToken({ rawToken, ipAddress, userAgent }) {
   const { rawToken: newRawToken, tokenHash: newHash } = generateRefreshToken();
   const expiresAt = refreshTokenExpiresAt();
 
+  // The MFA state belongs to the session, not the account: it is recorded when the
+  // session is issued and carried across rotations unchanged.
+  const sessionMfaVerified = !!stored.mfa_verified;
+
   await db.query(
     `INSERT INTO refresh_tokens
-       (token_id, user_id, tenant_id, token_hash, family_id, ip_address, user_agent, expires_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+       (token_id, user_id, tenant_id, token_hash, family_id, ip_address, user_agent, expires_at, mfa_verified)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       generateId(),
       stored.user_id,
@@ -235,6 +244,7 @@ async function rotateRefreshToken({ rawToken, ipAddress, userAgent }) {
       ipAddress ?? null,
       userAgent?.slice(0, 500) ?? null,
       expiresAt,
+      sessionMfaVerified ? 1 : 0,
     ],
   );
 
@@ -242,7 +252,7 @@ async function rotateRefreshToken({ rawToken, ipAddress, userAgent }) {
     userId:      stored.user_id,
     role:        stored.role,
     tenantId:    stored.tenant_id,
-    mfaVerified: !!stored.totp_enabled, 
+    mfaVerified: sessionMfaVerified,
   });
 
   return {
@@ -273,8 +283,9 @@ async function logoutAll({ userId }) {
 
 async function handleFailedLogin(userId, currentAttempts) {
   const newAttempts = currentAttempts + 1;
+  const maxAttempts = await getMaxLoginAttempts();
 
-  if (newAttempts >= LIMITS.MAX_LOGIN_ATTEMPTS) {
+  if (newAttempts >= maxAttempts) {
     const lockedUntil = new Date(
       Date.now() + LIMITS.LOCKOUT_DURATION_MINUTES * 60 * 1000,
     );
@@ -360,6 +371,110 @@ async function changePassword({ userId, currentPassword, newPassword }) {
   return { success: true };
 }
 
+// Always resolves without revealing whether the address is registered — the caller
+// returns an identical 202 either way.
+async function requestPasswordReset({ email, ipAddress }) {
+  const user = await db.queryOne(
+    `SELECT user_id, tenant_id, name, email, status FROM users WHERE email = ?`,
+    [email],
+  );
+
+  if (!user || user.status !== 'active') {
+    logger.info({ email }, 'Password reset requested for unknown or inactive account');
+    return { issued: false };
+  }
+
+  const rawToken = generateToken(LIMITS.TOKEN_BYTES);
+  const ttlMinutes = env.app.passwordResetTtlMinutes;
+
+  await db.withTransaction(async (conn) => {
+    // Only the newest link stays usable.
+    await db.query(
+      `UPDATE password_reset_tokens SET used_at = NOW()
+        WHERE user_id = ? AND used_at IS NULL`,
+      [user.user_id],
+      conn,
+    );
+
+    await db.query(
+      `INSERT INTO password_reset_tokens
+         (token_id, user_id, token_hash, expires_at, requested_ip)
+       VALUES (?, ?, ?, DATE_ADD(NOW(), INTERVAL ? MINUTE), ?)`,
+      [generateId(), user.user_id, hashToken(rawToken), ttlMinutes, ipAddress ?? null],
+      conn,
+    );
+  });
+
+  const resetUrl = `${env.app.portalBaseUrl}/reset-password?token=${rawToken}`;
+
+  try {
+    await queueNotification({
+      tenantId:      user.tenant_id ?? null,
+      recipientType: RECIPIENT_TYPES.USER,
+      recipientId:   user.user_id,
+      channel:       CHANNELS.EMAIL,
+      templateKey:   TEMPLATE_KEYS.PASSWORD_RESET,
+      variables:     { reset_url: resetUrl, expires_minutes: ttlMinutes },
+    });
+  } catch (err) {
+    // A queue failure must not change the response shape, or it becomes an
+    // account-enumeration oracle.
+    logger.error({ err, userId: user.user_id }, 'Failed to queue password reset email');
+  }
+
+  return { issued: true, userId: user.user_id };
+}
+
+async function resetPassword({ token, newPassword }) {
+  const tokenHash = hashToken(token);
+
+  const stored = await db.queryOne(
+    `SELECT prt.token_id, prt.user_id, prt.expires_at, prt.used_at, u.status
+       FROM password_reset_tokens prt
+       JOIN users u ON u.user_id = prt.user_id
+      WHERE prt.token_hash = ?`,
+    [tokenHash],
+  );
+
+  // Every failure below returns the same reason so a caller cannot distinguish
+  // "never existed" from "already used" or "expired".
+  if (!stored || stored.used_at !== null || stored.status !== 'active') {
+    return { success: false, reason: 'INVALID_RESET_TOKEN' };
+  }
+
+  if (new Date(stored.expires_at) <= new Date()) {
+    return { success: false, reason: 'INVALID_RESET_TOKEN' };
+  }
+
+  const newHash = await hashPassword(newPassword);
+
+  await db.withTransaction(async (conn) => {
+    await db.query(
+      `UPDATE password_reset_tokens SET used_at = NOW() WHERE token_id = ?`,
+      [stored.token_id],
+      conn,
+    );
+
+    await db.query(
+      `UPDATE users
+          SET password_hash = ?, password_changed_at = NOW(),
+              must_change_password = 0, failed_login_attempts = 0, locked_until = NULL
+        WHERE user_id = ?`,
+      [newHash, stored.user_id],
+      conn,
+    );
+
+    // A reset is a credential change: every existing session dies with it.
+    await db.query(
+      `UPDATE refresh_tokens SET is_revoked = TRUE WHERE user_id = ?`,
+      [stored.user_id],
+      conn,
+    );
+  });
+
+  return { success: true, userId: stored.user_id };
+}
+
 module.exports = {
   login,
   verifyMfa,
@@ -369,4 +484,6 @@ module.exports = {
   initiateTotpSetup,
   confirmTotpSetup,
   changePassword,
+  requestPasswordReset,
+  resetPassword,
 };

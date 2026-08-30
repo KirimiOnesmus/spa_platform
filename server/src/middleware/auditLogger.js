@@ -70,6 +70,10 @@ const SENSITIVE_KEYS = new Set([
   'credentials_ref',
   'apiKey',
   'api_key',
+  'qrToken',
+  'deviceSecret',
+  'device_secret',
+  'device_secret_hash',
 ]);
 
 function sanitizeChanges(obj, depth = 0) {

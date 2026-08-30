@@ -20,6 +20,9 @@ import {
   RiFileTextLine,
   RiHeartPulseLine,
   RiSettingsLine,
+  RiQrScanLine,
+  RiFingerprintLine,
+  RiIdCardLine,
 } from 'react-icons/ri'
 
 const iconMap = {
@@ -45,6 +48,9 @@ const iconMap = {
   audit: RiFileTextLine,
   health: RiHeartPulseLine,
   settings: RiSettingsLine,
+  attendance: RiFingerprintLine,
+  devices: RiQrScanLine,
+  idcard: RiIdCardLine,
 }
 
 export default function NavIcon({ name, className = '' }) {

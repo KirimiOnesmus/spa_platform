@@ -14,6 +14,10 @@ function created(res, data = null) {
   return success(res, data, { status: HTTP.CREATED });
 }
 
+function accepted(res, data = null) {
+  return success(res, data, { status: HTTP.ACCEPTED });
+}
+
 function noContent(res) {
   return res.status(HTTP.NO_CONTENT).end();
 }
@@ -107,6 +111,7 @@ function serviceUnavailable(res, message = 'Service temporarily unavailable') {
 module.exports = {
   success,
   created,
+  accepted,
   noContent,
   paginated,
   error,

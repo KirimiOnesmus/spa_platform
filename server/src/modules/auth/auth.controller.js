@@ -155,6 +155,44 @@ async function changePassword(req, res) {
   return response.noContent(res);
 }
 
+async function requestPasswordReset(req, res) {
+  const { email } = req.body;
+
+  const result = await authService.requestPasswordReset({ email, ipAddress: req.ip });
+
+  if (result.issued) {
+    auditLog({
+      req,
+      action:   AUDIT_ACTION.PASSWORD_RESET_REQUESTED,
+      targetId: result.userId,
+    });
+  }
+
+  // Identical response either way — the caller must not learn whether the email exists.
+  return response.accepted(res, {
+    message: 'If that email exists, a reset link has been sent',
+  });
+}
+
+async function resetPassword(req, res) {
+  const { token, newPassword } = req.body;
+
+  const result = await authService.resetPassword({ token, newPassword });
+
+  if (!result.success) {
+    auditLog({
+      req,
+      action:        AUDIT_ACTION.PASSWORD_RESET,
+      status:        'failure',
+      failureReason: result.reason,
+    });
+    return response.badRequest(res, 'This reset link is invalid or has expired');
+  }
+
+  auditLog({ req, action: AUDIT_ACTION.PASSWORD_RESET, targetId: result.userId });
+  return response.noContent(res);
+}
+
 async function getMe(req, res) {
   return response.success(res, {
     userId:      req.user.userId,
@@ -176,5 +214,7 @@ module.exports = {
   setupTotp,
   confirmTotp,
   changePassword,
+  requestPasswordReset,
+  resetPassword,
   getMe,
 };

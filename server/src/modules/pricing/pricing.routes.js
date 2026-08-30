@@ -15,6 +15,10 @@ const common = [authenticate, requireTenantContext, resolveBranchScope];
 
 router.get('/', ...common, managerAndAbove, validate({ query: validator.listRulesQuery }), asyncHandler(controller.listRules));
 
+// Must precede '/:ruleId' — Express matches in registration order and would
+// otherwise bind 'preview' as a rule ID.
+router.get('/preview/service', ...common, managerAndAbove, validate({ query: validator.previewServiceQuery }), asyncHandler(controller.previewService));
+
 router.get('/:ruleId', ...common, managerAndAbove, validate({ params: validator.getRuleParams }), asyncHandler(controller.getRule));
 
 router.post('/', ...common, ownerAndAbove, validate({ body: validator.createRuleBody }), asyncHandler(controller.createRule));
@@ -22,7 +26,5 @@ router.post('/', ...common, ownerAndAbove, validate({ body: validator.createRule
 router.patch('/:ruleId', ...common, ownerAndAbove, validate({ params: validator.updateRuleParams, body: validator.updateRuleBody }), asyncHandler(controller.updateRule));
 
 router.delete('/:ruleId', ...common, ownerAndAbove, validate({ params: validator.removeRuleParams }), asyncHandler(controller.removeRule));
-
-router.get('/preview/service', ...common, managerAndAbove, validate({ query: validator.previewServiceQuery }), asyncHandler(controller.previewService));
 
 module.exports = router;

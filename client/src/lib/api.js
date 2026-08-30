@@ -6,7 +6,10 @@
  * access token to localStorage.
  */
 
-const BASE = '/api/v1'
+// VITE_API_BASE_URL is the API root without the version segment. Relative by
+// default so dev requests flow through the Vite proxy.
+const API_ROOT = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/+$/, '')
+const BASE = `${API_ROOT}/v1`
 const REFRESH_STORAGE_KEY = 'spa.refreshToken'
 
 let _accessToken = null
@@ -165,6 +168,12 @@ export const authApi = {
   changePassword(body) {
     return api.post('/auth/password/change', body)
   },
+  requestPasswordReset(email) {
+    return api.post('/auth/password/reset-request', { email })
+  },
+  resetPassword(body) {
+    return api.post('/auth/password/reset', body)
+  },
 }
 
 export const reportsApi = {
@@ -194,6 +203,7 @@ export const platformApi = {
   getPaymentProvider(providerConfigId) { return api.get(`/platform/payments/providers/${providerConfigId}`) },
   savePaymentProvider(body) { return api.post('/platform/payments/providers', body) },
   testPaymentProvider(providerConfigId) { return api.post(`/platform/payments/providers/${providerConfigId}/test`) },
+  listApiScopes() { return api.get('/platform/api-scopes') },
   listApiClients(params) { return api.get('/platform/api-clients', params) },
   getApiClient(clientId) { return api.get(`/platform/api-clients/${clientId}`) },
   createApiClient(body) { return api.post('/platform/api-clients', body) },
@@ -216,6 +226,36 @@ export const appointmentsApi = {
 
 export const ordersApi = {
   list(params) { return api.get('/orders', params) },
+}
+
+export const usersApi = {
+  list(params) { return api.getWithMeta('/users', params) },
+  get(userId) { return api.get(`/users/${userId}`) },
+}
+
+export const branchesApi = {
+  list(params) { return api.getWithMeta('/branches', params) },
+}
+
+export const staffIdApi = {
+  listCards(params) { return api.getWithMeta('/staff/id-cards', params) },
+  getCard(userId) { return api.get(`/staff/${userId}/id-card`) },
+  issue(userId, body = {}) { return api.post(`/staff/${userId}/id-card/issue`, body) },
+  regenerate(userId) { return api.post(`/staff/${userId}/id-card/regenerate-qr`, {}) },
+  deactivate(userId, body = {}) { return api.post(`/staff/${userId}/id-card/deactivate`, body) },
+}
+
+export const devicesApi = {
+  list(params) { return api.getWithMeta('/devices', params) },
+  get(deviceId) { return api.get(`/devices/${deviceId}`) },
+  provision(body) { return api.post('/devices', body) },
+  revoke(deviceId) { return api.post(`/devices/${deviceId}/revoke`, {}) },
+}
+
+export const attendanceApi = {
+  listShifts(params) { return api.getWithMeta('/attendance/shifts', params) },
+  getShift(shiftId) { return api.get(`/attendance/shifts/${shiftId}`) },
+  editShift(shiftId, body) { return api.patch(`/attendance/shifts/${shiftId}`, body) },
 }
 
 export default api

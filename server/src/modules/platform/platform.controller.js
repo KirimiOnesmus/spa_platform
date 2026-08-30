@@ -355,7 +355,12 @@ async function createApiClient(req, res) {
 async function updateApiClient(req, res) {
   const result = await platformService.updateApiClient(req.params.clientId, req.body);
   if (!result.success) return response.notFound(res, 'API client not found');
+  auditLog({ req, action: AUDIT_ACTION.API_CLIENT_UPDATED, targetType: 'api_client', targetId: req.params.clientId, changes: req.body });
   return response.success(res, result.client);
+}
+
+async function listApiScopes(req, res) {
+  return response.success(res, platformService.listApiScopes());
 }
 
 async function revokeApiClient(req, res) {
@@ -389,4 +394,5 @@ module.exports = {
   createApiClient,
   updateApiClient,
   revokeApiClient,
+  listApiScopes,
 };

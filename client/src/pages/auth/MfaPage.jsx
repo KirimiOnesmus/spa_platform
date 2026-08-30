@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import Skeleton from "../../components/ui/Skeleton";
 import { useNavigate } from "react-router-dom";
 import { RiShieldKeyholeLine } from "react-icons/ri";
 import { useSession } from "../../stores/session";
@@ -8,29 +7,14 @@ import Button from "../../components/ui/Button";
 import { FormField, Input } from "../../components/ui/FormField";
 
 export default function MfaPage() {
-  const [loading, setLoading] = useState(true);
   const { mfaPending, verifyMfa, cancelMfa } = useSession();
   const navigate = useNavigate();
   const [code, setCode] = useState("");
   const [error, setError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
-    const t = setTimeout(() => setLoading(false), 400);
-    return () => clearTimeout(t);
-  }, []);
-  if (loading)
-    return (
-      <div className="p-6 space-y-3">
-        <Skeleton className="h-10 w-full" />
-        <Skeleton className="h-32 w-full" />
-        <Skeleton className="h-32 w-full" />
-      </div>
-    );
-
-  useEffect(() => {
-
     if (!mfaPending?.mfaPendingToken) navigate("/login", { replace: true });
-    
   }, [mfaPending, navigate]);
 
   async function handleSubmit(e) {
@@ -40,6 +24,7 @@ export default function MfaPage() {
       return;
     }
     setError("");
+    setSubmitting(true);
     try {
       const user = await verifyMfa(code);
       navigate(
@@ -50,6 +35,8 @@ export default function MfaPage() {
       );
     } catch (err) {
       setError(err.message ?? "MFA verification failed.");
+    } finally {
+      setSubmitting(false);
     }
   }
 
@@ -95,7 +82,7 @@ export default function MfaPage() {
 
             <Button
               type="submit"
-              loading={loading}
+              loading={submitting}
               className="w-full"
               size="lg"
             >

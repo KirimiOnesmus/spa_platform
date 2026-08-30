@@ -107,6 +107,19 @@ const env = {
       .filter(Boolean),
   },
 
+  app: {
+    // Where password reset links point. Falls back to the first allowed CORS origin so
+    // a standard dev setup needs no extra configuration.
+    portalBaseUrl: (
+      process.env.PORTAL_BASE_URL ||
+      (process.env.CORS_ALLOWED_ORIGINS || '').split(',')[0] ||
+      ''
+    )
+      .trim()
+      .replace(/\/$/, ''),
+    passwordResetTtlMinutes: parseInt(process.env.PASSWORD_RESET_TTL_MINUTES, 10) || 30,
+  },
+
   rateLimit: {
     windowMs: parseInt(process.env.RATE_LIMIT_WINDOW_MS, 10) || 900000,
     maxRequests: parseInt(process.env.RATE_LIMIT_MAX_REQUESTS, 10) || 100,

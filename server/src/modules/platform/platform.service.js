@@ -6,6 +6,7 @@ const db    = require('../../config/database');
 const redis = require('../../config/redis');
 const crypto = require('crypto');
 const { generateId } = require('../../utils/crypto');
+const { API_SCOPE_DEFINITIONS, sanitizeScopes } = require('../../config/apiScopes');
 
 
 
@@ -265,14 +266,24 @@ async function listApiClients({ search, tenantId, status } = {}) {
   return db.query(
     `SELECT c.client_id AS clientId, c.tenant_id AS tenantId, t.name AS tenantName,
             c.name, c.client_key AS clientKey, c.allowed_origins AS allowedOrigins,
-            c.is_active AS isActive, c.last_used_at AS lastUsedAt,
+            c.scopes, c.is_active AS isActive, c.last_used_at AS lastUsedAt,
             c.created_at AS createdAt, c.updated_at AS updatedAt
        FROM tenant_api_clients c
        JOIN tenants t ON t.tenant_id = c.tenant_id
        ${where}
       ORDER BY c.created_at DESC`,
     params,
-  ).then(rows => rows.map(row => ({ ...row, isActive: Boolean(row.isActive), allowedOrigins: parseOrigins(row.allowedOrigins) })));
+  ).then(rows => rows.map(row => ({ ...row, isActive: Boolean(row.isActive), allowedOrigins: parseOrigins(row.allowedOrigins), scopes: parseScopeColumn(row.scopes) })));
+}
+
+function parseScopeColumn(value) {
+  if (!value) return [];
+  try {
+    const parsed = typeof value === 'string' ? JSON.parse(value) : value;
+    return sanitizeScopes(parsed);
+  } catch {
+    return [];
+  }
 }
 
 function parseOrigins(value) {
@@ -287,17 +298,18 @@ async function getApiClient(clientId) {
   const row = await db.queryOne(
     `SELECT c.client_id AS clientId, c.tenant_id AS tenantId, t.name AS tenantName,
             c.name, c.client_key AS clientKey, c.allowed_origins AS allowedOrigins,
-            c.is_active AS isActive, c.last_used_at AS lastUsedAt,
+            c.scopes, c.is_active AS isActive, c.last_used_at AS lastUsedAt,
+            c.revoked_at AS revokedAt,
             c.created_at AS createdAt, c.updated_at AS updatedAt
        FROM tenant_api_clients c
        JOIN tenants t ON t.tenant_id = c.tenant_id
       WHERE c.client_id = ?`, [clientId],
   );
   if (!row) return null;
-  return { ...row, isActive: Boolean(row.isActive), allowedOrigins: parseOrigins(row.allowedOrigins) };
+  return { ...row, isActive: Boolean(row.isActive), allowedOrigins: parseOrigins(row.allowedOrigins), scopes: parseScopeColumn(row.scopes) };
 }
 
-async function createApiClient({ tenantId, name, environment = 'production', allowedOrigins = [] }, createdBy) {
+async function createApiClient({ tenantId, name, environment = 'production', allowedOrigins = [], scopes = [] }, createdBy) {
   if (!tenantId || !name) return { success: false, reason: 'INVALID' };
   const tenant = await tenantRepo.findById(tenantId);
   if (!tenant) return { success: false, reason: 'TENANT_NOT_FOUND' };
@@ -307,27 +319,32 @@ async function createApiClient({ tenantId, name, environment = 'production', all
   const hash = crypto.createHash('sha256').update(secret).digest('hex');
   await db.query(
     `INSERT INTO tenant_api_clients
-      (client_id, tenant_id, name, client_key, client_secret_hash, allowed_origins, is_active, created_by)
-     VALUES (?, ?, ?, ?, ?, ?, 1, ?)`,
-    [id, tenantId, name.trim(), key, hash, JSON.stringify(Array.isArray(allowedOrigins) ? allowedOrigins : []), createdBy || null],
+      (client_id, tenant_id, name, client_key, client_secret_hash, allowed_origins, scopes, is_active, created_by)
+     VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)`,
+    [id, tenantId, name.trim(), key, hash, JSON.stringify(Array.isArray(allowedOrigins) ? allowedOrigins : []), JSON.stringify(sanitizeScopes(scopes)), createdBy || null],
   );
-  return { success: true, clientId: id, clientKey: key, clientSecret: secret, environment };
+  return { success: true, clientId: id, clientKey: key, clientSecret: secret, environment, scopes: sanitizeScopes(scopes) };
 }
 
-async function updateApiClient(clientId, { name, environment, allowedOrigins }) {
+async function updateApiClient(clientId, { name, environment, allowedOrigins, scopes }) {
   const existing = await db.queryOne('SELECT client_id FROM tenant_api_clients WHERE client_id = ?', [clientId]);
   if (!existing) return { success: false, reason: 'NOT_FOUND' };
   const fields = []; const values = [];
   if (name !== undefined) { fields.push('name = ?'); values.push(String(name).trim()); }
   if (allowedOrigins !== undefined) { fields.push('allowed_origins = ?'); values.push(JSON.stringify(Array.isArray(allowedOrigins) ? allowedOrigins : [])); }
+  if (scopes !== undefined) { fields.push('scopes = ?'); values.push(JSON.stringify(sanitizeScopes(scopes))); }
   if (fields.length) { values.push(clientId); await db.query(`UPDATE tenant_api_clients SET ${fields.join(', ')} WHERE client_id = ?`, values); }
   return { success: true, client: await getApiClient(clientId) };
 }
 
 async function revokeApiClient(clientId) {
-  const result = await db.query('UPDATE tenant_api_clients SET is_active = 0 WHERE client_id = ?', [clientId]);
+  const result = await db.query('UPDATE tenant_api_clients SET is_active = 0, revoked_at = NOW() WHERE client_id = ?', [clientId]);
   if (!result.affectedRows) return { success: false, reason: 'NOT_FOUND' };
   return { success: true };
+}
+
+function listApiScopes() {
+  return API_SCOPE_DEFINITIONS;
 }
 
 module.exports = {
@@ -344,6 +361,7 @@ module.exports = {
   createApiClient,
   updateApiClient,
   revokeApiClient,
+  listApiScopes,
   getPlatformSettings,
   updatePlatformSettings,
 };

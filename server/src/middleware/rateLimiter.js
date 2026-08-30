@@ -5,7 +5,7 @@ const { RedisStore }    = require('rate-limit-redis');
 const { getClient }     = require('../config/redis');
 const { tooManyRequests } = require('../utils/response');
 const env               = require('../config/env');
-const { RATE_LIMIT_KEY } = require('../config/constants');
+const { RATE_LIMIT_KEY, LIMITS } = require('../config/constants');
 
 
 
@@ -63,9 +63,22 @@ const passwordResetLimiter = rateLimit({
   keyGenerator:    (req) => `${req.ip}:${req.body?.email || 'unknown'}`,
 });
 
+// Keyed on the device, not the IP: a whole branch shares one NAT address, and a
+// compromised badge reader should not be able to exhaust the allowance for others.
+const scanLimiter = rateLimit({
+  windowMs:        60_000,
+  max:             LIMITS.ATTENDANCE_SCAN_PER_MINUTE,
+  standardHeaders: true,
+  legacyHeaders:   false,
+  store:           makeStore(RATE_LIMIT_KEY.ATTENDANCE_SCAN),
+  handler:         makeHandler(),
+  keyGenerator:    (req) => req.device?.deviceId || req.headers['x-device-key'] || req.ip,
+});
+
 module.exports = {
   generalLimiter,
   authLimiter,
   adminLimiter,
   passwordResetLimiter,
+  scanLimiter,
 };

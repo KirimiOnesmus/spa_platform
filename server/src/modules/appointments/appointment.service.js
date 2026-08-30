@@ -1,6 +1,6 @@
 'use strict';
 
-const { ROLES }  = require('../../config/constants');
+const { ROLES, AUDIT_ACTION }  = require('../../config/constants');
 const appointmentRepo = require('../../repositories/appointment.repository');
 const customerRepo    = require('../../repositories/customer.repository');
 const serviceRepo     = require('../../repositories/service.repository');
@@ -85,7 +85,7 @@ async function createAppointment(ctx) {
     price, depositAmount, notes, createdBy: ctxUserId,
   });
 
-  const audit = { action: 'tenant.updated', targetType: 'appointment', targetId: appointmentId, changes: { serviceId, scheduledDate, scheduledTime, branchId } };
+  const audit = { action: AUDIT_ACTION.APPOINTMENT_CREATED, targetType: 'appointment', targetId: appointmentId, changes: { serviceId, scheduledDate, scheduledTime, branchId } };
 
 
   appointmentRepo.findById(appointmentId).then((created) => {
@@ -123,7 +123,9 @@ async function updateAppointment(ctx) {
   }
 
   await appointmentRepo.update(appointmentId, ctxTenantId, fields);
-  return { success: true, data: { appointmentId, updated: true } };
+
+  const audit = { action: AUDIT_ACTION.APPOINTMENT_UPDATED, targetType: 'appointment', targetId: appointmentId, changes: fields };
+  return { success: true, data: { appointmentId, updated: true }, audit };
 }
 
 async function updateAppointmentStatus(ctx) {
@@ -179,7 +181,14 @@ async function updateAppointmentStatus(ctx) {
     if (status === 'completed')  notifyEvents.onAppointmentCompleted(ctx, ctxTenantId).catch(() => {});
   }).catch(() => {});
 
-  return { success: true, data: { appointmentId, status } };
+  const audit = {
+    action:     AUDIT_ACTION.APPOINTMENT_STATUS_CHANGED,
+    targetType: 'appointment',
+    targetId:   appointmentId,
+    changes:    { from: appt.status, to: status, reason },
+  };
+
+  return { success: true, data: { appointmentId, status }, audit };
 }
 
 module.exports = {

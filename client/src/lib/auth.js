@@ -24,6 +24,8 @@ export const NAV_BY_ROLE = {
     { label: 'Appointments', path: '/app/appointments', icon: 'appointments', group: 'Overview' },
     { label: 'Branches', path: '/app/branches', icon: 'branches', group: 'People' },
     { label: 'Staff', path: '/app/staff', icon: 'staff', group: 'People' },
+    { label: 'Attendance', path: '/app/attendance', icon: 'attendance', group: 'People' },
+    { label: 'Scanners', path: '/app/devices', icon: 'devices', group: 'People' },
     { label: 'Customers', path: '/app/customers', icon: 'customers', group: 'People' },
     { label: 'Services', path: '/app/services', icon: 'services', group: 'Catalogue' },
     { label: 'Packages', path: '/app/packages', icon: 'packages', group: 'Catalogue' },
@@ -40,6 +42,8 @@ export const NAV_BY_ROLE = {
     { label: 'Dashboard', path: '/app/dashboard', icon: 'dashboard', group: 'Overview' },
     { label: 'Appointments', path: '/app/appointments', icon: 'appointments', group: 'Overview' },
     { label: 'Staff', path: '/app/staff', icon: 'staff', group: 'People' },
+    { label: 'Attendance', path: '/app/attendance', icon: 'attendance', group: 'People' },
+    { label: 'Scanners', path: '/app/devices', icon: 'devices', group: 'People' },
     { label: 'Services', path: '/app/services', icon: 'services', group: 'Operations' },
     { label: 'Orders', path: '/app/orders', icon: 'orders', group: 'Operations' },
     { label: 'Inventory', path: '/app/inventory', icon: 'inventory', group: 'Operations' },
@@ -53,6 +57,7 @@ export const NAV_BY_ROLE = {
   ],
   [ROLES.STAFF]: [
     { label: 'My Schedule', path: '/staff/schedule', icon: 'schedule', group: 'Work' },
+    { label: 'My ID Card', path: '/staff/id-card', icon: 'idcard', group: 'Work' },
     { label: 'Appointments', path: '/staff/appointments', icon: 'appointments', group: 'Work' },
   ],
 }

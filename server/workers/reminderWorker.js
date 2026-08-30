@@ -7,6 +7,8 @@ const { Queue } = require('bullmq');
 const db        = require('../src/config/database');
 const { QUEUES, REMINDER_OFFSETS, TEMPLATE_KEYS, CHANNELS } = require('../src/config/notifications');
 const { queueNotification } = require('../src/utils/notificationService');
+const shiftRepo = require('../src/repositories/shift.repository');
+const { LIMITS } = require('../src/config/constants');
 const logger    = require('../src/utils/logger');
 
 const connection = {
@@ -142,13 +144,14 @@ async function poll() {
   running = true;
 
   try {
-    const [reminderCount, scheduleCount] = await Promise.all([
+    const [reminderCount, scheduleCount, autoClosed] = await Promise.all([
       processAppointmentReminders(),
       processScheduledNotifications(),
+      shiftRepo.autoCloseStaleShifts(LIMITS.SHIFT_MAX_DURATION_HOURS),
     ]);
 
-    if (reminderCount > 0 || scheduleCount > 0) {
-      logger.info({ reminderCount, scheduleCount }, 'Reminder worker cycle complete');
+    if (reminderCount > 0 || scheduleCount > 0 || autoClosed > 0) {
+      logger.info({ reminderCount, scheduleCount, autoClosed }, 'Reminder worker cycle complete');
     }
   } catch (err) {
     logger.error({ err }, 'Reminder worker poll error');
