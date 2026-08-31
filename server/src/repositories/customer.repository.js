@@ -3,11 +3,13 @@
 const db               = require('../config/database');
 const { enqueueWrite } = require('../utils/dualWrite');
 const { generateId }   = require('../utils/crypto');
+const { normalizePhone } = require('../utils/phone');
 
 async function findOrCreateGlobalIdentity({ name, phone, email }) {
+  const normalised = normalizePhone(phone) || phone;
   let identity = await db.queryOne(
     'SELECT customer_id, name, phone, email FROM customer_identities WHERE phone = ?',
-    [phone],
+    [normalised],
   );
 
   if (!identity) {
@@ -15,10 +17,10 @@ async function findOrCreateGlobalIdentity({ name, phone, email }) {
     await db.query(
       `INSERT INTO customer_identities (customer_id, name, phone, email)
        VALUES (?, ?, ?, ?)`,
-      [customerId, name, phone, email ?? null],
+      [customerId, name, normalised, email ?? null],
     );
-    enqueueWrite({ collection: 'customer_identities', operation: 'INSERT', payload: { customer_id: customerId, name, phone, email }, primaryKey: customerId, tenantId: 'platform' });
-    identity = { customer_id: customerId, name, phone, email };
+    enqueueWrite({ collection: 'customer_identities', operation: 'INSERT', payload: { customer_id: customerId, name, phone: normalised, email }, primaryKey: customerId, tenantId: 'platform' });
+    identity = { customer_id: customerId, name, phone: normalised, email };
   }
 
   return identity;

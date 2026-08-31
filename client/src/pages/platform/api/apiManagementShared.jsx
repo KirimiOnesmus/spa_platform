@@ -74,20 +74,29 @@ export function ErrorBox({ error, retry }) {
   </div>
 }
 
-export function ClientSecretNotice({ clientId, secret }) {
+export function ClientSecretNotice({ clientId, clientKey, secret }) {
   return <div className="rounded-2xl border border-amber-500/20 bg-amber-500/5 p-5 space-y-4">
     <div className="flex gap-3">
       <RiShieldCheckLine className="text-amber-400 text-xl shrink-0" />
       <div>
-        <h3 className="font-semibold text-white">Save this secret now</h3>
-        <p className="text-xs text-slate-500 mt-1">The client secret should only be shown once. Store it in your secret manager and never place it in source control.</p>
+        <h3 className="font-semibold text-white">Save these credentials now</h3>
+        <p className="text-xs text-slate-500 mt-1">The client secret is shown once. Store it in your secret manager. Requests authenticate with the client key and secret, not the internal client ID.</p>
       </div>
     </div>
+    {clientId && (
+      <div>
+        <p className="text-[10px] uppercase tracking-widest text-slate-600">Internal client ID</p>
+        <div className="mt-1 flex items-center justify-between gap-2 rounded-xl bg-slate-950 border border-slate-800 px-3 py-2">
+          <code className="text-sm text-slate-400 break-all">{clientId}</code>
+          <CopyButton value={clientId} />
+        </div>
+      </div>
+    )}
     <div>
-      <p className="text-[10px] uppercase tracking-widest text-slate-600">Client ID</p>
+      <p className="text-[10px] uppercase tracking-widest text-slate-600">Client key</p>
       <div className="mt-1 flex items-center justify-between gap-2 rounded-xl bg-slate-950 border border-slate-800 px-3 py-2">
-        <code className="text-sm text-slate-200 break-all">{clientId}</code>
-        <CopyButton value={clientId} />
+        <code className="text-sm text-slate-200 break-all">{clientKey}</code>
+        <CopyButton value={clientKey} label="Copy key" />
       </div>
     </div>
     <div>
@@ -96,6 +105,12 @@ export function ClientSecretNotice({ clientId, secret }) {
         <code className="text-sm text-amber-300 break-all">{secret}</code>
         <CopyButton value={secret} label="Copy secret" />
       </div>
+    </div>
+    <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3 text-xs text-slate-400 space-y-1">
+      <p className="text-slate-300 font-medium">Use on every API request</p>
+      <p><code className="text-indigo-300">X-Client-Key</code>: the client key</p>
+      <p><code className="text-indigo-300">X-Client-Secret</code>: the client secret</p>
+      <p>Or HTTP Basic with key as username and secret as password, against <code className="text-slate-300">/api/v1/integrations/…</code></p>
     </div>
   </div>
 }

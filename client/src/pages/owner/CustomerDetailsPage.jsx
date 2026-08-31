@@ -1,0 +1,118 @@
+import { useCallback, useEffect, useState } from 'react'
+import { useNavigate, useParams } from 'react-router-dom'
+import { RiArrowLeftLine, RiGiftLine } from 'react-icons/ri'
+import Button from '../../components/ui/Button'
+import StatusBadge from '../../components/ui/StatusBadge'
+import { ErrorState, LoadingState } from '../../components/ui/States'
+import { FormField, Input, Select, Textarea } from '../../components/ui/FormField'
+import Modal from '../../components/ui/Modal'
+import { ApiError, customersApi } from '../../lib/api'
+import { formatDate, money } from '../../lib/owner'
+
+export default function CustomerDetailsPage() {
+  const { customerId } = useParams()
+  const navigate = useNavigate()
+  const [customer, setCustomer] = useState(null)
+  const [history, setHistory] = useState([])
+  const [error, setError] = useState(null)
+  const [reward, setReward] = useState(null)
+  const [busy, setBusy] = useState(false)
+  const [notice, setNotice] = useState(null)
+
+  const load = useCallback(async () => {
+    try {
+      const [c, h] = await Promise.all([
+        customersApi.get(customerId),
+        customersApi.history(customerId, { limit: 20 }),
+      ])
+      setCustomer(c)
+      setHistory(Array.isArray(h) ? h : h?.data ?? [])
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not load customer')
+    }
+  }, [customerId])
+
+  useEffect(() => { load() }, [load])
+
+  async function sendReward(event) {
+    event.preventDefault()
+    setBusy(true)
+    setError(null)
+    try {
+      const result = await customersApi.reward(customerId, reward)
+      setNotice(`Reward sent. Code ${result.promoCode} (${result.label}).`)
+      setReward(null)
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not send reward')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (!customer && !error) return <LoadingState label="Loading customer…" />
+  if (error && !customer) return <ErrorState message={error} />
+
+  return (
+    <div className="max-w-3xl space-y-5">
+      <Button variant="ghost" icon={RiArrowLeftLine} onClick={() => navigate('/app/customers')}>Back</Button>
+      {error && <ErrorState message={error} />}
+      {notice && <p className="text-sm text-emerald-400">{notice}</p>}
+      <div className="flex items-start justify-between">
+        <div>
+          <h1 className="text-xl font-bold text-white">{customer.name}</h1>
+          <p className="text-sm text-slate-500">{customer.phone} · {customer.email || 'No email'}</p>
+        </div>
+        <StatusBadge status={customer.status} />
+      </div>
+      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 grid sm:grid-cols-2 gap-4 text-sm">
+        <div><p className="text-xs text-slate-500">First visit</p><p>{formatDate(customer.first_visit_at)}</p></div>
+        <div><p className="text-xs text-slate-500">Last visit</p><p>{formatDate(customer.last_visit_at)}</p></div>
+        <div><p className="text-xs text-slate-500">Marketing</p><p>{customer.marketing_consent ? 'Consent given' : 'No consent on file'}</p></div>
+      </div>
+      <Button icon={RiGiftLine} onClick={() => setReward({ discountType: 'percentage', discountValue: 10, validDays: 30, message: '', channels: ['sms'] })}>Reward customer</Button>
+      <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden">
+        <div className="px-5 py-4 border-b border-slate-800"><h2 className="font-semibold text-white">Visit history</h2></div>
+        <div className="divide-y divide-slate-800">
+          {history.length === 0 && <p className="px-5 py-6 text-sm text-slate-500">No visits yet.</p>}
+          {history.map((h) => (
+            <div key={h.appointment_id} className="px-5 py-3 flex justify-between text-sm">
+              <div>
+                <p className="text-slate-200">{h.service_name}</p>
+                <p className="text-xs text-slate-500">{formatDate(h.scheduled_date)} · {h.branch_name}</p>
+              </div>
+              <div className="text-right">
+                <StatusBadge status={h.status} />
+                <p className="text-xs text-emerald-400 mt-1">{money(h.price)}</p>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+      {reward && (
+        <Modal title={`Reward ${customer.name}`} eyebrow="Loyalty" onClose={() => setReward(null)}>
+          <form className="space-y-4" onSubmit={sendReward}>
+            <FormField label="Discount type">
+              <Select value={reward.discountType} onChange={(e) => setReward({ ...reward, discountType: e.target.value })}>
+                <option value="percentage">Percentage</option>
+                <option value="fixed">Fixed amount (KES)</option>
+              </Select>
+            </FormField>
+            <FormField label="Value" required>
+              <Input type="number" min="1" value={reward.discountValue} onChange={(e) => setReward({ ...reward, discountValue: Number(e.target.value) })} required />
+            </FormField>
+            <FormField label="Valid for (days)">
+              <Input type="number" min="1" value={reward.validDays} onChange={(e) => setReward({ ...reward, validDays: Number(e.target.value) })} />
+            </FormField>
+            <FormField label="Message">
+              <Textarea value={reward.message} onChange={(e) => setReward({ ...reward, message: e.target.value })} />
+            </FormField>
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="ghost" onClick={() => setReward(null)}>Cancel</Button>
+              <Button type="submit" loading={busy}>Send reward</Button>
+            </div>
+          </form>
+        </Modal>
+      )}
+    </div>
+  )
+}

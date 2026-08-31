@@ -74,7 +74,7 @@ async function proxyHealth() {
     return await request('GET', '/proxy/v1/health');
   } catch (err) {
     logger.warn({ err }, 'Secondary store health check failed');
-    return { status: 'unreachable', storeReady: false };
+    return { status: 'unreachable', storeReady: false, error: err.message };
   }
 }
 

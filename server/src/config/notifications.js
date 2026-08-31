@@ -19,6 +19,7 @@ const TEMPLATE_KEYS = Object.freeze({
   ORDER_PREPARING:           'order.preparing',
   ORDER_READY:               'order.ready_for_pickup',
   ORDER_DISPATCHED:          'order.dispatched',
+  ORDER_IN_TRANSIT:          'order.in_transit',
   ORDER_COMPLETED:           'order.completed',
   ORDER_CANCELLED:           'order.cancelled',
 
@@ -26,6 +27,9 @@ const TEMPLATE_KEYS = Object.freeze({
   PACKAGE_QUOTE_SENT:        'package.quote_sent',
   PACKAGE_CONFIRMED:         'package.confirmed',
   PACKAGE_REMINDER:          'package.reminder',
+
+  // Customers
+  CUSTOMER_REWARD:           'customer.reward',
 
   // Payments
   PAYMENT_RECEIVED:          'payment.received',

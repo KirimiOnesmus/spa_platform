@@ -1,201 +1,143 @@
-import { useEffect, useState } from "react";
-import Skeleton from "../../components/ui/Skeleton";
+import { useCallback, useEffect, useState } from 'react'
 import {
   RiBarChartLine,
-  RiMoneyDollarCircleLine,
   RiCalendarLine,
+  RiDownloadLine,
+  RiMoneyDollarCircleLine,
   RiShoppingCartLine,
   RiUserLine,
-} from "react-icons/ri";
+} from 'react-icons/ri'
+import Button from '../../components/ui/Button'
+import { Select } from '../../components/ui/FormField'
+import { ErrorState, LoadingState } from '../../components/ui/States'
+import { ApiError, branchesApi, downloadCsv, reportsApi } from '../../lib/api'
+import { money, todayIso, unwrapList, useAutoRefresh } from '../../lib/owner'
 
-// TODO: Install recharts — npm install recharts
-// Then replace placeholder with:
-// import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, BarChart, Bar } from 'recharts'
-
-const REVENUE_DATA = [
-  { month: "Mar", revenue: 62000 },
-  { month: "Apr", revenue: 71000 },
-  { month: "May", revenue: 68000 },
-  { month: "Jun", revenue: 79000 },
-  { month: "Jul", revenue: 83000 },
-  { month: "Aug", revenue: 84500 },
-];
-
-const TOP_SERVICES = [
-  { name: "Swedish Massage", bookings: 89, revenue: 267000 },
-  { name: "Facial Treatment", bookings: 72, revenue: 180000 },
-  { name: "Deep Tissue Massage", bookings: 54, revenue: 243000 },
-  { name: "Body Scrub", bookings: 41, revenue: 164000 },
-  { name: "Manicure", bookings: 38, revenue: 45600 },
-];
-
-function ChartPlaceholder({ label }) {
-  return (
-    <div className="h-44 flex items-center justify-center border-2 border-dashed border-slate-700 rounded-xl">
-      <div className="text-center">
-        <RiBarChartLine className="text-3xl text-slate-700 mx-auto mb-2" />
-        <p className="text-xs text-slate-700">
-          Install <code className="font-mono">recharts</code> to render {label}
-        </p>
-      </div>
-    </div>
-  );
+function daysAgo(n) {
+  const d = new Date()
+  d.setDate(d.getDate() - n)
+  return d.toISOString().slice(0, 10)
 }
 
-const STAT_CARDS = [
-  {
-    label: "Total Revenue",
-    value: "KES 447,500",
-    sub: "Last 6 months",
-    icon: RiMoneyDollarCircleLine,
-    color: "text-emerald-400",
-    bg: "bg-emerald-500/10 border-emerald-500/20",
-  },
-  {
-    label: "Appointments",
-    value: "294",
-    sub: "Last 6 months",
-    icon: RiCalendarLine,
-    color: "text-indigo-400",
-    bg: "bg-indigo-500/10 border-indigo-500/20",
-  },
-  {
-    label: "Orders",
-    value: "138",
-    sub: "Last 6 months",
-    icon: RiShoppingCartLine,
-    color: "text-violet-400",
-    bg: "bg-violet-500/10 border-violet-500/20",
-  },
-  {
-    label: "New Customers",
-    value: "76",
-    sub: "Last 6 months",
-    icon: RiUserLine,
-    color: "text-amber-400",
-    bg: "bg-amber-500/10 border-amber-500/20",
-  },
-];
-
 export default function AnalyticsPage() {
-  const [loading, setLoading] = useState(true);
-  useEffect(() => {
-    const t = setTimeout(() => setLoading(false), 400);
-    return () => clearTimeout(t);
-  }, []);
-  if (loading)
-    return (
-      <div className="p-6 space-y-3">
-        <Skeleton className="h-10 w-full" />
-        <Skeleton className="h-32 w-full" />
-        <Skeleton className="h-32 w-full" />
-      </div>
-    );
+  const [kpis, setKpis] = useState(null)
+  const [trend, setTrend] = useState([])
+  const [services, setServices] = useState([])
+  const [branches, setBranches] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState(null)
+  const [branchId, setBranchId] = useState('')
+  const [from, setFrom] = useState(daysAgo(180))
+  const [to, setTo] = useState(todayIso())
+
+  const load = useCallback(async () => {
+    try {
+      const params = { from, to, branchId: branchId || undefined }
+      const [dash, revenue, byService, branchRes] = await Promise.all([
+        reportsApi.getDashboard({ branchId: branchId || undefined }),
+        reportsApi.getRevenueTrend({ ...params, granularity: 'monthly' }),
+        reportsApi.getRevenueByService(params),
+        branchesApi.list({ limit: 100 }),
+      ])
+      setKpis(dash)
+      setTrend(Array.isArray(revenue) ? revenue : revenue?.data ?? [])
+      setServices(Array.isArray(byService) ? byService : byService?.data ?? [])
+      setBranches(unwrapList(branchRes))
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not load analytics')
+    } finally {
+      setLoading(false)
+    }
+  }, [branchId, from, to])
+
+  useEffect(() => { load() }, [load])
+  useAutoRefresh(load, 15000)
+
+  const maxRevenue = Math.max(...trend.map((d) => Number(d.revenue || 0)), 1)
+
+  if (loading && !kpis) return <LoadingState label="Loading analytics…" />
+
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-xl font-bold text-white">Analytics</h1>
-        <p className="text-sm text-slate-500 mt-0.5">
-          Business performance overview
-        </p>
+      <div className="flex items-center justify-between gap-3 flex-wrap">
+        <div>
+          <h1 className="text-xl font-bold text-white">Analytics</h1>
+          <p className="text-sm text-slate-500 mt-0.5">Live tenant performance. Auto-refreshes while this page is open.</p>
+        </div>
+        <Button variant="secondary" icon={RiDownloadLine} onClick={() => downloadCsv('/reports/revenue/trend', { from, to, branchId: branchId || undefined, granularity: 'monthly' }, 'revenue-trend')}>Download report</Button>
       </div>
-
-      {/* Summary cards */}
+      {error && <ErrorState message={error} />}
+      <div className="flex flex-wrap gap-3">
+        <Select value={branchId} onChange={(e) => setBranchId(e.target.value)}>
+          <option value="">All branches</option>
+          {branches.map((b) => <option key={b.branch_id} value={b.branch_id}>{b.name}</option>)}
+        </Select>
+        <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-sm text-slate-200" />
+        <input type="date" value={to} onChange={(e) => setTo(e.target.value)} className="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-sm text-slate-200" />
+      </div>
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        {STAT_CARDS.map((s) => (
-          <div
-            key={s.label}
-            className={`bg-slate-900 border rounded-2xl p-4 ${s.bg}`}
-          >
-            <div
-              className={`w-8 h-8 rounded-lg flex items-center justify-center mb-3 bg-slate-800`}
-            >
-              <s.icon className={`text-lg ${s.color}`} />
-            </div>
-            <p className="text-xl font-bold text-white">{s.value}</p>
-            <p className="text-xs text-slate-500 mt-0.5">{s.label}</p>
-            <p className="text-xs text-slate-600 mt-0.5">{s.sub}</p>
-          </div>
-        ))}
+        <Stat label="This month" value={money(kpis?.thisMonth?.revenue)} sub={kpis?.thisMonth?.revenueGrowth != null ? `${kpis.thisMonth.revenueGrowth}% vs last month` : 'Revenue'} icon={RiMoneyDollarCircleLine} color="text-emerald-400" />
+        <Stat label="Today's bookings" value={kpis?.today?.appointments?.total ?? 0} sub="Appointments today" icon={RiCalendarLine} color="text-indigo-400" />
+        <Stat label="Open orders" value={kpis?.operations?.pendingOrders ?? 0} sub="In progress" icon={RiShoppingCartLine} color="text-violet-400" />
+        <Stat label="Avg rating" value={kpis?.quality?.avgRating ?? '—'} sub="This month" icon={RiUserLine} color="text-amber-400" />
       </div>
-
-      {/* Revenue trend */}
       <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5">
-        <h2 className="font-semibold text-white mb-1">Revenue Trend</h2>
-        <p className="text-xs text-slate-500 mb-4">Monthly revenue (KES)</p>
-
-        {/* Revenue table as fallback while recharts is not installed */}
-        <div className="space-y-2 mb-4">
-          {REVENUE_DATA.map((d) => {
-            const pct = Math.round((d.revenue / 90000) * 100);
+        <h2 className="font-semibold text-white mb-1">Revenue trend</h2>
+        <p className="text-xs text-slate-500 mb-4">Confirmed payments in the selected range</p>
+        <div className="space-y-2">
+          {trend.map((d) => {
+            const pct = Math.round((Number(d.revenue) / maxRevenue) * 100)
             return (
-              <div key={d.month} className="flex items-center gap-3">
-                <span className="text-xs text-slate-500 w-8">{d.month}</span>
+              <div key={d.period} className="flex items-center gap-3">
+                <span className="text-xs text-slate-500 w-20">{d.period}</span>
                 <div className="flex-1 bg-slate-800 rounded-full h-5 overflow-hidden">
-                  <div
-                    className="h-full bg-indigo-600 rounded-full flex items-center justify-end pr-2 transition-all"
-                    style={{ width: `${pct}%` }}
-                  >
-                    <span className="text-xs text-white font-mono font-medium">
-                      {(d.revenue / 1000).toFixed(0)}k
-                    </span>
+                  <div className="h-full bg-indigo-600 rounded-full flex items-center justify-end pr-2" style={{ width: `${Math.max(pct, 8)}%` }}>
+                    <span className="text-xs text-white font-mono">{money(d.revenue)}</span>
                   </div>
                 </div>
               </div>
-            );
+            )
           })}
+          {trend.length === 0 && <p className="text-sm text-slate-500">No revenue in this range.</p>}
         </div>
-        {/* Uncomment once recharts is installed:
-        <ChartPlaceholder label="revenue line chart" /> */}
       </div>
-
-      {/* Top services */}
       <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden">
-        <div className="px-5 py-4 border-b border-slate-800">
-          <h2 className="font-semibold text-white">Top Services</h2>
-          <p className="text-xs text-slate-500 mt-0.5">
-            By booking volume, last 6 months
-          </p>
+        <div className="px-5 py-4 border-b border-slate-800 flex items-center gap-2">
+          <RiBarChartLine className="text-indigo-400" />
+          <h2 className="font-semibold text-white">Top services</h2>
         </div>
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-slate-800">
-              <th className="text-left px-5 py-3 text-xs font-semibold uppercase tracking-widest text-slate-600">
-                Service
-              </th>
-              <th className="text-right px-5 py-3 text-xs font-semibold uppercase tracking-widest text-slate-600">
-                Bookings
-              </th>
-              <th className="text-right px-5 py-3 text-xs font-semibold uppercase tracking-widest text-slate-600">
-                Revenue
-              </th>
+              <th className="text-left px-5 py-3 text-xs uppercase tracking-widest text-slate-600">Service</th>
+              <th className="text-right px-5 py-3 text-xs uppercase tracking-widest text-slate-600">Bookings</th>
+              <th className="text-right px-5 py-3 text-xs uppercase tracking-widest text-slate-600">Revenue</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-800">
-            {TOP_SERVICES.map((s, i) => (
-              <tr
-                key={s.name}
-                className="hover:bg-slate-800/40 transition-colors"
-              >
-                <td className="px-5 py-3.5">
-                  <div className="flex items-center gap-3">
-                    <span className="text-xs font-mono text-slate-600 w-4">
-                      {i + 1}
-                    </span>
-                    <span className="text-slate-200 font-medium">{s.name}</span>
-                  </div>
-                </td>
-                <td className="px-5 py-3.5 text-right text-slate-400">
-                  {s.bookings}
-                </td>
-                <td className="px-5 py-3.5 text-right text-emerald-400 font-medium">
-                  KES {s.revenue.toLocaleString()}
-                </td>
+            {services.slice(0, 8).map((s, i) => (
+              <tr key={s.service_id || s.service_name || i}>
+                <td className="px-5 py-3.5 text-slate-200">{s.service_name}</td>
+                <td className="px-5 py-3.5 text-right text-slate-400">{s.appointment_count ?? s.booking_count ?? '—'}</td>
+                <td className="px-5 py-3.5 text-right text-emerald-400">{money(s.total_revenue ?? s.revenue)}</td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
     </div>
-  );
+  )
+}
+
+function Stat({ label, value, sub, icon: Icon, color }) {
+  return (
+    <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4">
+      <div className="w-8 h-8 rounded-lg flex items-center justify-center mb-3 bg-slate-800">
+        <Icon className={`text-lg ${color}`} />
+      </div>
+      <p className="text-xl font-bold text-white">{value}</p>
+      <p className="text-xs text-slate-500 mt-0.5">{label}</p>
+      <p className="text-xs text-slate-600 mt-0.5">{sub}</p>
+    </div>
+  )
 }

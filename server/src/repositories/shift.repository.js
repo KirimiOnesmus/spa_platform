@@ -177,6 +177,73 @@ async function autoCloseStaleShifts(maxDurationHours) {
   return stale.length;
 }
 
+async function listBreaks(shiftId) {
+  return db.query(
+    `SELECT break_id, break_type, started_at, ended_at
+       FROM shift_breaks WHERE shift_id = ? ORDER BY started_at ASC`,
+    [shiftId],
+  );
+}
+
+async function openBreak({ shiftId, breakType }) {
+  const breakId = generateId();
+  await db.query(
+    `INSERT INTO shift_breaks (break_id, shift_id, break_type, started_at) VALUES (?, ?, ?, NOW())`,
+    [breakId, shiftId, breakType],
+  );
+  return breakId;
+}
+
+async function closeBreak(breakId) {
+  const result = await db.query(
+    `UPDATE shift_breaks SET ended_at = NOW() WHERE break_id = ? AND ended_at IS NULL`,
+    [breakId],
+  );
+  return Boolean(result.affectedRows);
+}
+
+async function findOpenBreak(shiftId) {
+  return db.queryOne(
+    `SELECT break_id, break_type, started_at FROM shift_breaks WHERE shift_id = ? AND ended_at IS NULL ORDER BY started_at DESC LIMIT 1`,
+    [shiftId],
+  );
+}
+
+function workedMinutes(shift, breaks = []) {
+  const start = new Date(shift.clock_in_at).getTime();
+  const end = shift.clock_out_at ? new Date(shift.clock_out_at).getTime() : Date.now();
+  let breakMs = 0;
+  for (const row of breaks) {
+    const bStart = new Date(row.started_at).getTime();
+    const bEnd = row.ended_at ? new Date(row.ended_at).getTime() : Date.now();
+    breakMs += Math.max(0, bEnd - bStart);
+  }
+  return Math.max(0, Math.round(((end - start) - breakMs) / 60000));
+}
+
+async function listOpenByBranches(tenantId, branchIds) {
+  const conditions = ['s.tenant_id = ?', 's.clock_out_at IS NULL'];
+  const params = [tenantId];
+  if (branchIds !== null && branchIds !== undefined) {
+    if (!branchIds.length) conditions.push('1 = 0');
+    else {
+      conditions.push(`s.branch_id IN (${branchIds.map(() => '?').join(',')})`);
+      params.push(...branchIds);
+    }
+  }
+  return db.query(
+    `SELECT s.shift_id, s.user_id, s.branch_id, s.clock_in_at, u.name, u.job_title, u.role, b.name AS branch_name,
+            br.break_id, br.break_type
+       FROM staff_shifts s
+       JOIN users u ON u.user_id = s.user_id
+       JOIN branches b ON b.branch_id = s.branch_id
+       LEFT JOIN shift_breaks br ON br.shift_id = s.shift_id AND br.ended_at IS NULL
+      WHERE ${conditions.join(' AND ')}
+      ORDER BY u.name ASC`,
+    params,
+  );
+}
+
 module.exports = {
   findOpenByUser,
   findById,
@@ -185,4 +252,10 @@ module.exports = {
   clockOut,
   applyEdit,
   autoCloseStaleShifts,
+  listBreaks,
+  openBreak,
+  closeBreak,
+  findOpenBreak,
+  workedMinutes,
+  listOpenByBranches,
 };

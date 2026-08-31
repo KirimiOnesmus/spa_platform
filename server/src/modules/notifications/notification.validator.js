@@ -46,6 +46,22 @@ const saveEmailCredentialsBody = Joi.object({
     fromEmail: Joi.string().email().lowercase().trim().required(),
   });
 
+const composeInboxBody = Joi.object({
+  audience: Joi.string().valid('user', 'tenant', 'platform').optional(),
+  recipientUserId: Joi.string().uuid().optional(),
+  tenantId: Joi.string().uuid().optional(),
+  title: Joi.string().trim().min(2).max(200).required(),
+  body: Joi.string().trim().min(1).max(4000).required(),
+  link: Joi.string().trim().max(500).allow('', null).optional(),
+});
+
+const inboxMessageParams = Joi.object({ messageId: schemas.uuidParam });
+
+const listInboxQuery = Joi.object({
+  page: Joi.number().integer().min(1).default(1),
+  limit: Joi.number().integer().min(1).max(100).default(30),
+});
+
 module.exports = {
   listHistoryQuery,
   getTemplateParams,
@@ -54,4 +70,7 @@ module.exports = {
   updateTemplateBody,
   saveSmsCredentialsBody,
   saveEmailCredentialsBody,
+  composeInboxBody,
+  inboxMessageParams,
+  listInboxQuery,
 };

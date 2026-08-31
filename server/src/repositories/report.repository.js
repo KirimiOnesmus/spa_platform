@@ -1,6 +1,7 @@
 "use strict";
 
 const db = require("../config/database");
+const { applyInFilter } = require("../utils/branchAccess");
 
 
 
@@ -552,9 +553,13 @@ async function getServiceRatings(tenantId, { from, to, limit = 20 }) {
 }
 
 
-async function getDashboardKPIs(tenantId, { branchId }) {
-  const branchFilter = branchId ? "AND branch_id = ?" : "";
-  const branchParams = branchId ? [branchId] : [];
+async function getDashboardKPIs(tenantId, { branchId, branchIds } = {}) {
+  const conditions = [];
+  const params = [];
+  if (branchId) applyInFilter(conditions, params, "branch_id", [branchId]);
+  else applyInFilter(conditions, params, "branch_id", branchIds);
+  const branchFilter = conditions.length ? `AND ${conditions.join(" AND ")}` : "";
+  const branchParams = params;
 
   const today = new Date().toISOString().split("T")[0];
   const monthStart = today.substring(0, 7) + "-01";

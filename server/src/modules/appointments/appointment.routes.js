@@ -15,6 +15,8 @@ const common = [authenticate, requireTenantContext, resolveBranchScope];
 
 router.get('/', ...common, tenantStaff, validate({ query: validator.listAppointmentsQuery }), asyncHandler(controller.listAppointments));
 
+router.get('/staff-availability', ...common, tenantStaff, validate({ query: validator.staffAvailabilityQuery }), asyncHandler(controller.listStaffAvailability));
+
 router.get('/:appointmentId', ...common, tenantStaff, validate({ params: validator.getAppointmentParams }), asyncHandler(controller.getAppointment));
 
 router.post('/', ...common, tenantStaff, validate({ body: validator.createAppointmentBody }), asyncHandler(controller.createAppointment));

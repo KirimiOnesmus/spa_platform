@@ -297,7 +297,7 @@ describe('POST /api/v1/auth/password/change', () => {
     expect(res.status).toBe(400);
   });
 
-  test('204 — valid password change succeeds', async () => {
+  test('200 — valid password change succeeds and issues a new session', async () => {
     const res = await request(app)
       .post('/api/v1/auth/password/change')
       .set('Authorization', `Bearer ${accessToken}`)
@@ -306,7 +306,10 @@ describe('POST /api/v1/auth/password/change', () => {
         newPassword:     NEW_PASSWORD,
         confirmPassword: NEW_PASSWORD,
       });
-    expect(res.status).toBe(204);
+    expect(res.status).toBe(200);
+    expect(res.body.data.accessToken).toBeTruthy();
+    expect(res.body.data.refreshToken).toBeTruthy();
+    expect(res.body.data.user.mustChangePassword).toBe(false);
   });
 
   test('can login with new password after change', async () => {

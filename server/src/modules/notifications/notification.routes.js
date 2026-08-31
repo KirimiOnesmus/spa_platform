@@ -5,7 +5,7 @@ const controller = require('./notification.controller');
 const { asyncHandler } = require('../../middleware/asyncHandler');
 const validator = require('./notification.validator');
 const { authenticate }    = require('../../middleware/authenticate');
-const { managerAndAbove, ownerAndAbove } = require('../../middleware/authorize');
+const { managerAndAbove, ownerAndAbove, tenantStaff } = require('../../middleware/authorize');
 const { requireTenantContext }  = require('../../middleware/tenantContext');
 const { resolveBranchScope }    = require('../../middleware/branchScope');
 const { validate } = require('../../middleware/validateRequest');
@@ -28,5 +28,9 @@ router.post('/credentials/sms', ...common, ownerAndAbove, validate({ body: valid
 router.post('/credentials/email', ...common, ownerAndAbove, validate({ body: validator.saveEmailCredentialsBody }), asyncHandler(controller.saveEmailCredentials));
 
 router.get('/credentials', ...common, ownerAndAbove, asyncHandler(controller.getCredentials));
+
+router.get('/inbox', ...common, tenantStaff, validate({ query: validator.listInboxQuery }), asyncHandler(controller.listInbox));
+router.post('/inbox', ...common, managerAndAbove, validate({ body: validator.composeInboxBody }), asyncHandler(controller.composeInbox));
+router.post('/inbox/:messageId/read', ...common, tenantStaff, validate({ params: validator.inboxMessageParams }), asyncHandler(controller.markInboxRead));
 
 module.exports = router;

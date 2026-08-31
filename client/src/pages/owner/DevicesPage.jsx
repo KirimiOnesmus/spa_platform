@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useState } from 'react'
-import { RiAddLine, RiQrScanLine, RiRefreshLine } from 'react-icons/ri'
+import { useNavigate, useParams } from 'react-router-dom'
+import { RiAddLine, RiArrowLeftLine, RiQrScanLine, RiRefreshLine } from 'react-icons/ri'
 import { TableShell, Table } from '../../components/ui/DataTable'
 import Button from '../../components/ui/Button'
 import StatusBadge from '../../components/ui/StatusBadge'
 import { EmptyState, ErrorState, LoadingState } from '../../components/ui/States'
 import { FormField, Input, Select } from '../../components/ui/FormField'
 import { ApiError, branchesApi, devicesApi } from '../../lib/api'
+import { useSession } from '../../stores/session'
+import { ROLES } from '../../lib/auth'
 
 function CopyField({ label, value }) {
   const [copied, setCopied] = useState(false)
@@ -30,6 +33,11 @@ function CopyField({ label, value }) {
 }
 
 export default function DevicesPage() {
+  const { tenantId } = useParams()
+  const { user } = useSession()
+  const navigate = useNavigate()
+  const tenantQuery = tenantId ? { tenantId } : {}
+  const isPlatform = user?.role === ROLES.SYSTEM_ADMIN
   const [devices, setDevices] = useState([])
   const [branches, setBranches] = useState([])
   const [loading, setLoading] = useState(true)
@@ -45,8 +53,8 @@ export default function DevicesPage() {
     setError(null)
     try {
       const [devRes, branchRes] = await Promise.all([
-        devicesApi.list({ limit: 50 }),
-        branchesApi.list({ limit: 100 }),
+        devicesApi.list({ limit: 50, ...tenantQuery }),
+        branchesApi.list({ limit: 100, ...tenantQuery }),
       ])
       setDevices(devRes.data ?? devRes)
       const branchRows = branchRes.data ?? branchRes
@@ -57,7 +65,7 @@ export default function DevicesPage() {
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [tenantId])
 
   useEffect(() => { load() }, [load])
 
@@ -70,7 +78,7 @@ export default function DevicesPage() {
     setSaving(true)
     setError(null)
     try {
-      const data = await devicesApi.provision({ name: name.trim(), branchId })
+      const data = await devicesApi.provision({ name: name.trim(), branchId }, tenantQuery)
       setSecretNotice(data)
       setCreating(false)
       setName('')
@@ -86,7 +94,7 @@ export default function DevicesPage() {
     if (!window.confirm(`Revoke ${device.name}? It will stop accepting scans immediately.`)) return
     setError(null)
     try {
-      await devicesApi.revoke(device.device_id)
+      await devicesApi.revoke(device.device_id, tenantQuery)
       await load()
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not revoke scanner')
@@ -117,11 +125,23 @@ export default function DevicesPage() {
   return (
     <div className="space-y-5">
       <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-xl font-bold text-white">Scanners</h1>
-          <p className="text-sm text-slate-500 mt-0.5">
-            Each scanner is bound to one branch. Staff ID cards from another branch are rejected.
-          </p>
+        <div className="flex items-start gap-3">
+          {isPlatform && (
+            <button
+              type="button"
+              aria-label="Back to tenant"
+              onClick={() => navigate(`/platform/tenants/${tenantId}`)}
+              className="rounded-xl p-2 text-slate-500 hover:bg-slate-800 hover:text-slate-200"
+            >
+              <RiArrowLeftLine />
+            </button>
+          )}
+          <div>
+            <h1 className="text-xl font-bold text-white">Scanners</h1>
+            <p className="text-sm text-slate-500 mt-0.5">
+              Each scanner is bound to one branch. Staff ID cards from another branch are rejected.
+            </p>
+          </div>
         </div>
         <div className="flex gap-2">
           <Button variant="secondary" icon={RiRefreshLine} onClick={load}>Refresh</Button>

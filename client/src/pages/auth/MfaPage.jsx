@@ -1,14 +1,16 @@
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useLocation } from "react-router-dom";
 import { RiShieldKeyholeLine } from "react-icons/ri";
 import { useSession } from "../../stores/session";
-import { getHomeForRole } from "../../lib/auth";
+import { postLoginPath } from "../../lib/auth";
 import Button from "../../components/ui/Button";
 import { FormField, Input } from "../../components/ui/FormField";
 
 export default function MfaPage() {
   const { mfaPending, verifyMfa, cancelMfa } = useSession();
   const navigate = useNavigate();
+  const location = useLocation();
+  const fromPath = location.state?.from?.pathname;
   const [code, setCode] = useState("");
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -27,12 +29,7 @@ export default function MfaPage() {
     setSubmitting(true);
     try {
       const user = await verifyMfa(code);
-      navigate(
-        user.mustChangePassword
-          ? "/change-password"
-          : getHomeForRole(user.role),
-        { replace: true },
-      );
+      navigate(postLoginPath(user, fromPath), { replace: true });
     } catch (err) {
       setError(err.message ?? "MFA verification failed.");
     } finally {

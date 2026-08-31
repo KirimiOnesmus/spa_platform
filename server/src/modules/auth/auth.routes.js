@@ -6,6 +6,7 @@ const { asyncHandler } = require('../../middleware/asyncHandler');
 const validator  = require('./auth.validator');
 const { validate }        = require('../../middleware/validateRequest');
 const { authenticate }    = require('../../middleware/authenticate');
+const { resolveBranchScope } = require('../../middleware/branchScope');
 const { authLimiter, passwordResetLimiter } = require('../../middleware/rateLimiter');
 
 const router = Router();
@@ -50,6 +51,7 @@ router.post(
 router.get(
   '/me',
   authenticate,
+  resolveBranchScope,
   asyncHandler(controller.getMe),
 );
 

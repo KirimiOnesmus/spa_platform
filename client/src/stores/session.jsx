@@ -36,8 +36,11 @@ function normaliseUser(raw, tenantName = null) {
     role: normaliseRole(raw.role),
     totpEnabled: raw.totpEnabled ?? false,
     mustChangePassword: raw.mustChangePassword ?? false,
+    phone: raw.phone ?? null,
+    jobTitle: raw.jobTitle ?? raw.job_title ?? null,
+    photoUrl: raw.photoUrl ?? raw.photo_url ?? null,
     tenant: raw.tenantId
-      ? { id: raw.tenantId, name: tenantName ?? raw.tenantName ?? raw.tenantId }
+      ? { id: raw.tenantId, name: tenantName ?? raw.tenantName ?? null }
       : null,
     branchScope: raw.branchScope ?? null,
   }
@@ -85,7 +88,6 @@ export function SessionProvider({ children }) {
         const rawUser = await authApi.me()
         if (!cancelled) setUser(normaliseUser(rawUser))
       } catch {
-        clearTokens()
         if (!cancelled) setUser(null)
       } finally {
         if (!cancelled) setLoading(false)
@@ -108,13 +110,7 @@ export function SessionProvider({ children }) {
         return { mfaRequired: true }
       }
 
-      setTokens({ accessToken: data.accessToken, refreshToken: data.refreshToken })
-      writeMfaPending(null)
-      setMfaPendingState(null)
-
-      const normalised = normaliseUser(data.user)
-      setUser(normalised)
-      return normalised
+      return applyAuthResult(data)
     } finally {
       setLoading(false)
     }
@@ -127,15 +123,25 @@ export function SessionProvider({ children }) {
     setLoading(true)
     try {
       const data = await authApi.verifyMfa(pending.mfaPendingToken, code)
-      setTokens({ accessToken: data.accessToken, refreshToken: data.refreshToken })
-      writeMfaPending(null)
-      setMfaPendingState(null)
-      const normalised = normaliseUser(data.user)
-      setUser(normalised)
-      return normalised
+      return applyAuthResult(data)
     } finally {
       setLoading(false)
     }
+  }
+
+  function applyAuthResult(data) {
+    setTokens({ accessToken: data.accessToken, refreshToken: data.refreshToken })
+    writeMfaPending(null)
+    setMfaPendingState(null)
+    const normalised = normaliseUser(data.user)
+    setUser(normalised)
+    authApi.me().then((raw) => setUser(normaliseUser(raw))).catch(() => {})
+    return normalised
+  }
+
+  async function changePassword(body) {
+    const data = await authApi.changePassword(body)
+    return applyAuthResult(data)
   }
 
   function cancelMfa() {
@@ -161,6 +167,7 @@ export function SessionProvider({ children }) {
       login,
       verifyMfa,
       cancelMfa,
+      changePassword,
       mfaPending,
       logout,
       loading,

@@ -3,19 +3,48 @@
 const orderRepo     = require('../../repositories/order.repository');
 const customerRepo  = require('../../repositories/customer.repository');
 const inventoryRepo = require('../../repositories/inventory.repository');
+const userRepo      = require('../../repositories/user.repository');
 const db            = require('../../config/database');
 const notifyEvents  = require('../../utils/notifyEvents');
+const { hasBranchAccess, resolveScopedBranchIds } = require('../../utils/branchAccess');
+const { ROLES } = require('../../config/constants');
 
-function hasBranchAccess(branchId, userBranches) {
-  return userBranches === null || userBranches.includes(branchId);
+function nairobiNow() {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Africa/Nairobi',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).formatToParts(new Date());
+  const hour = Number(parts.find((p) => p.type === 'hour')?.value || 0);
+  const minute = Number(parts.find((p) => p.type === 'minute')?.value || 0);
+  return { hour, minute };
+}
+
+function isReleaseWindowOpen() {
+  const { hour, minute } = nairobiNow();
+  return hour > 15 || (hour === 15 && minute >= 30);
+}
+
+function codesMatchItems(codes, items) {
+  const expected = items
+    .map((item) => String(item.sku || item.product_id).trim().toLowerCase())
+    .filter(Boolean)
+    .sort();
+  const got = [...codes].map((c) => String(c).trim().toLowerCase()).sort();
+  if (got.length < expected.length) return false;
+  return expected.every((sku) => got.includes(sku));
 }
 
 async function listOrders(ctx) {
-  const { ctxTenantId, ctxUserId, ctxUserBranches, ctxRole, ctxParams, ctxQuery, ctxBody } = ctx;
+  const { ctxTenantId, ctxUserId, ctxUserBranches, ctxRole, ctxQuery } = ctx;
 
   const { branchId, status, orderType, page, limit } = ctxQuery;
-  const resolvedBranchId = branchId && hasBranchAccess(branchId, ctxUserBranches) ? branchId : undefined;
-  const { rows, total } = await orderRepo.findByTenant(ctxTenantId, { branchId: resolvedBranchId, status, orderType, page, limit });
+  const branchIds = resolveScopedBranchIds(branchId, ctxUserBranches);
+  const assignedDispatchId = ctxRole === ROLES.DISPATCH_OFFICER ? ctxUserId : undefined;
+  const { rows, total } = await orderRepo.findByTenant(ctxTenantId, {
+    branchIds, status, orderType, assignedDispatchId, page, limit,
+  });
   return { success: true, data: rows, meta: { total, page, limit } };
 }
 
@@ -24,7 +53,10 @@ async function getOrder(ctx) {
 
   const order = await orderRepo.findById(ctxParams.orderId, ctxTenantId);
   if (!order) return { success: false, reason: 'ORDERS_GETORDER_NOTFOUND_1' };
-  if (!hasBranchAccess(order.branch_id, ctxUserBranches)) return { success: false, reason: 'ORDERS_GETORDER_FORBIDDEN_2' };
+  const assignedToMe = ctxRole === ROLES.DISPATCH_OFFICER && order.assigned_dispatch_id === ctxUserId;
+  if (!assignedToMe && !hasBranchAccess(order.branch_id, ctxUserBranches)) {
+    return { success: false, reason: 'ORDERS_GETORDER_FORBIDDEN_2' };
+  }
   return { success: true, data: order };
 }
 
@@ -49,20 +81,20 @@ async function createOrder(ctx) {
 
   
   const identity = await customerRepo.findOrCreateGlobalIdentity({ name: customerName, phone: customerPhone, email: customerEmail });
-  const tc       = await customerRepo.findOrCreateTenantCustomer({ ctxTenantId, customerId: identity.customer_id });
+  const tc       = await customerRepo.findOrCreateTenantCustomer({ tenantId: ctxTenantId, customerId: identity.customer_id });
   if (tc.status === 'blocked') return { success: false, reason: 'ORDERS_CREATEORDER_FORBIDDEN_4' };
 
 
   const result = await db.withTransaction(async (conn) => {
     const orderResult = await orderRepo.create({
-      ctxTenantId, branchId, tenantCustomerId: tc.tenant_customer_id,
+      tenantId: ctxTenantId, branchId, tenantCustomerId: tc.tenant_customer_id,
       orderType, deliveryAddress, discountAmount, notes, items, createdBy: ctxUserId,
     });
 
  
     for (const item of items) {
       await inventoryRepo.adjustStock({
-        ctxTenantId, productId: item.productId, branchId,
+        tenantId: ctxTenantId, productId: item.productId, branchId,
         movementType: 'sale', quantity: -item.quantity,
         referenceType: 'order', referenceId: orderResult.orderId,
         createdBy: ctxUserId,
@@ -100,11 +132,17 @@ async function updateOrderStatus(ctx) {
     confirmed:        ['preparing','cancelled'],
     preparing:        ['ready_for_pickup','cancelled'],
     ready_for_pickup: ['out_for_delivery','completed','cancelled'],
-    out_for_delivery: ['completed','cancelled'],
+    out_for_delivery: ['in_transit','completed'],
+    in_transit:       ['completed','returned'],
     completed:        [],
     cancelled:        [],
     refunded:         [],
+    returned:         [],
   };
+
+  if (status === 'cancelled' && ['out_for_delivery', 'in_transit', 'completed', 'cancelled', 'refunded', 'returned'].includes(order.status)) {
+    return { success: false, reason: 'ORDERS_UPDATEORDERSTATUS_DISPATCHED_4', params: { order, status } };
+  }
 
   if (!transitions[order.status]?.includes(status)) {
     return { success: false, reason: 'ORDERS_UPDATEORDERSTATUS_BADREQUEST_3', params: { order: order, status: status } };
@@ -121,7 +159,7 @@ async function updateOrderStatus(ctx) {
     }
   }
 
-  await orderRepo.updateStatus(orderId, ctxTenantId, { status, userId: ctxUserId, reason });
+  await orderRepo.updateStatus(orderId, ctxTenantId, { status, userId: ctxUserId, reason, previousStatus: order.status });
   notifyEvents.onOrderStatusChanged({
     orderId,
     tenantCustomerId: order.tenant_customer_id,
@@ -131,9 +169,99 @@ async function updateOrderStatus(ctx) {
   return { success: true, data: { orderId, status } };
 }
 
+async function releaseOrder(ctx) {
+  const { ctxTenantId, ctxUserId, ctxUserBranches, ctxRole, ctxParams, ctxBody } = ctx;
+  if (![ROLES.OWNER, ROLES.MANAGER, ROLES.SYSTEM_ADMIN].includes(ctxRole)) {
+    return { success: false, reason: 'ORDERS_RELEASE_FORBIDDEN_1' };
+  }
+  if (!isReleaseWindowOpen()) {
+    return { success: false, reason: 'ORDERS_RELEASE_TOO_EARLY' };
+  }
+
+  const order = await orderRepo.findById(ctxParams.orderId, ctxTenantId);
+  if (!order) return { success: false, reason: 'ORDERS_GETORDER_NOTFOUND_1' };
+  if (!hasBranchAccess(order.branch_id, ctxUserBranches)) return { success: false, reason: 'ORDERS_GETORDER_FORBIDDEN_2' };
+  if (!['confirmed', 'preparing', 'ready_for_pickup'].includes(order.status)) {
+    return { success: false, reason: 'ORDERS_UPDATEORDERSTATUS_BADREQUEST_3', params: { order, status: 'out_for_delivery' } };
+  }
+
+  const officer = await userRepo.findById(ctxBody.dispatchUserId);
+  if (!officer || officer.tenant_id !== ctxTenantId || officer.role !== ROLES.DISPATCH_OFFICER) {
+    return { success: false, reason: 'ORDERS_RELEASE_BAD_DISPATCH' };
+  }
+
+  await orderRepo.updateFulfillment(order.order_id, ctxTenantId, {
+    assigned_dispatch_id: officer.user_id,
+    released_at: new Date(),
+    dispatched_at: new Date(),
+    dispatched_by: ctxUserId,
+  });
+  await orderRepo.updateStatus(order.order_id, ctxTenantId, {
+    status: 'out_for_delivery',
+    userId: ctxUserId,
+    reason: 'Released to dispatch',
+    previousStatus: order.status,
+  });
+  notifyEvents.onOrderStatusChanged({
+    orderId: order.order_id,
+    tenantCustomerId: order.tenant_customer_id,
+    branchName: order.branch_name,
+  }, 'out_for_delivery', ctxTenantId).catch(() => {});
+
+  return { success: true, data: { orderId: order.order_id, status: 'out_for_delivery', assignedDispatchId: officer.user_id } };
+}
+
+async function pickupScan(ctx) {
+  const { ctxTenantId, ctxUserId, ctxRole, ctxParams, ctxBody } = ctx;
+  const order = await orderRepo.findById(ctxParams.orderId, ctxTenantId);
+  if (!order) return { success: false, reason: 'ORDERS_GETORDER_NOTFOUND_1' };
+  if (ctxRole === ROLES.DISPATCH_OFFICER && order.assigned_dispatch_id !== ctxUserId) {
+    return { success: false, reason: 'ORDERS_GETORDER_FORBIDDEN_2' };
+  }
+  if (order.status !== 'out_for_delivery') {
+    return { success: false, reason: 'ORDERS_UPDATEORDERSTATUS_BADREQUEST_3', params: { order, status: 'out_for_delivery' } };
+  }
+  if (!codesMatchItems(ctxBody.codes, order.items || [])) {
+    return { success: false, reason: 'ORDERS_PICKUP_SCAN_MISMATCH' };
+  }
+  await orderRepo.updateFulfillment(order.order_id, ctxTenantId, { pickup_verified_at: new Date() });
+  return { success: true, data: { orderId: order.order_id, pickupVerified: true } };
+}
+
+async function handoffCourier(ctx) {
+  const { ctxTenantId, ctxUserId, ctxRole, ctxParams, ctxBody } = ctx;
+  const order = await orderRepo.findById(ctxParams.orderId, ctxTenantId);
+  if (!order) return { success: false, reason: 'ORDERS_GETORDER_NOTFOUND_1' };
+  if (ctxRole === ROLES.DISPATCH_OFFICER && order.assigned_dispatch_id !== ctxUserId) {
+    return { success: false, reason: 'ORDERS_GETORDER_FORBIDDEN_2' };
+  }
+  if (order.status !== 'out_for_delivery' || !order.pickup_verified_at) {
+    return { success: false, reason: 'ORDERS_HANDOFF_NOT_READY' };
+  }
+  await orderRepo.updateFulfillment(order.order_id, ctxTenantId, {
+    courier_name: ctxBody.courierName,
+    courier_notes: ctxBody.courierNotes || null,
+  });
+  await orderRepo.updateStatus(order.order_id, ctxTenantId, {
+    status: 'in_transit',
+    userId: ctxUserId,
+    reason: `Handoff to ${ctxBody.courierName}`,
+    previousStatus: order.status,
+  });
+  notifyEvents.onOrderInTransit({
+    orderId: order.order_id,
+    tenantCustomerId: order.tenant_customer_id,
+    courierName: ctxBody.courierName,
+  }, ctxTenantId).catch(() => {});
+  return { success: true, data: { orderId: order.order_id, status: 'in_transit', courierName: ctxBody.courierName } };
+}
+
 module.exports = {
   listOrders,
   getOrder,
   createOrder,
   updateOrderStatus,
+  releaseOrder,
+  pickupScan,
+  handoffCourier,
 };

@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
-import Skeleton from "../../components/ui/Skeleton";
 import { useNavigate, useParams } from "react-router-dom";
 import { RiCheckLine, RiShieldCheckLine } from "react-icons/ri";
 import Button from "../../components/ui/Button";
 import { FormField, Input, Select } from "../../components/ui/FormField";
 import { platformApi } from "../../lib/api";
+import { tenantIdOf } from "../../lib/records";
 import {
   BackLink,
   ClientSecretNotice,
@@ -13,32 +13,35 @@ import {
 } from "./api/apiManagementShared";
 
 export default function ApiClientFormPage() {
-  const [pageLoading, setPageLoading] = useState(true);
-    const { clientId } = useParams();
+  const { clientId } = useParams();
   const editing = Boolean(clientId);
   const navigate = useNavigate();
   const [tenants, setTenants] = useState([]);
+  const [scopeCatalog, setScopeCatalog] = useState([]);
   const [form, setForm] = useState({
     tenantId: "",
     name: "",
     environment: "production",
     origins: "",
+    scopes: [],
   });
   const [saving, setSaving] = useState(false);
-  const [loading, setLoading] = useState(editing);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [created, setCreated] = useState(null);
 
   useEffect(() => {
-    const t = setTimeout(() => setPageLoading(false), 400);
-    return () => clearTimeout(t);
-  }, []);
-
-    useEffect(() => {
     (async () => {
       try {
-        const t = await platformApi.listTenants({ limit: 100 });
-        setTenants(t.data ?? t ?? []);
+        const [tenantResult, scopeResult] = await Promise.all([
+          platformApi.listTenants({ limit: 500 }),
+          platformApi.listApiScopes(),
+        ]);
+        setTenants(tenantResult?.data ?? tenantResult ?? []);
+        const scopes = Array.isArray(scopeResult)
+          ? scopeResult
+          : (scopeResult?.data ?? []);
+        setScopeCatalog(scopes);
         if (editing) {
           const c = await platformApi.getApiClient(clientId);
           const d = c.data ?? c;
@@ -47,6 +50,7 @@ export default function ApiClientFormPage() {
             name: d.name || "",
             environment: d.environment || "production",
             origins: (d.allowedOrigins || []).join("\n"),
+            scopes: Array.isArray(d.scopes) ? d.scopes : [],
           });
         }
       } catch (e) {
@@ -57,21 +61,19 @@ export default function ApiClientFormPage() {
     })();
   }, [clientId, editing]);
 
-  if (pageLoading)
-    return (
-      <div className="p-6 space-y-3">
-        <Skeleton className="h-10 w-full" />
-        <Skeleton className="h-32 w-full" />
-        <Skeleton className="h-32 w-full" />
-      </div>
-    );
-
-
-
-
   function set(key, value) {
     setForm((f) => ({ ...f, [key]: value }));
   }
+
+  function toggleScope(scope) {
+    setForm((f) => ({
+      ...f,
+      scopes: f.scopes.includes(scope)
+        ? f.scopes.filter((s) => s !== scope)
+        : [...f.scopes, scope],
+    }));
+  }
+
   async function submit(e) {
     e.preventDefault();
     setSaving(true);
@@ -85,6 +87,7 @@ export default function ApiClientFormPage() {
           .split("\n")
           .map((x) => x.trim())
           .filter(Boolean),
+        scopes: form.scopes,
       };
       const result = editing
         ? await platformApi.updateApiClient(clientId, body)
@@ -93,6 +96,7 @@ export default function ApiClientFormPage() {
       if (!editing && (data.clientSecret || data.secret))
         setCreated({
           clientId: data.clientId,
+          clientKey: data.clientKey,
           secret: data.clientSecret || data.secret,
         });
       else navigate(`/platform/api-clients/${clientId || data.clientId}`);
@@ -115,6 +119,7 @@ export default function ApiClientFormPage() {
         />
         <ClientSecretNotice
           clientId={created.clientId}
+          clientKey={created.clientKey}
           secret={created.secret}
         />
         <Button
@@ -146,11 +151,14 @@ export default function ApiClientFormPage() {
               onChange={(e) => set("tenantId", e.target.value)}
             >
               <option value="">Select tenant</option>
-              {tenants.map((t) => (
-                <option key={t.tenantId} value={t.tenantId}>
-                  {t.name}
-                </option>
-              ))}
+              {tenants.map((t) => {
+                const id = tenantIdOf(t);
+                return (
+                  <option key={id} value={id}>
+                    {t.name}
+                  </option>
+                );
+              })}
             </Select>
           </FormField>
           <FormField label="Client name" required>
@@ -172,7 +180,7 @@ export default function ApiClientFormPage() {
         </div>
         <FormField
           label="Allowed origins"
-          hint="One origin per line. Use exact origins; do not include paths."
+          hint="One origin per line, for example https://app.example.com. Leave empty only for server-to-server clients. Browser callers must match exactly, including protocol and port."
         >
           <textarea
             className="w-full px-3.5 py-2.5 rounded-xl bg-slate-900/60 border border-slate-700 text-slate-200 text-sm placeholder:text-slate-600 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/10 outline-none resize-none"
@@ -182,6 +190,39 @@ export default function ApiClientFormPage() {
             placeholder={"https://example.com\nhttps://www.example.com"}
           />
         </FormField>
+        <div>
+          <p className="text-sm font-medium text-slate-200">Scopes</p>
+          <p className="text-xs text-slate-500 mt-1">
+            Grant only the permissions this client needs. Leave empty to deny all scoped API access.
+          </p>
+          <div className="mt-3 grid md:grid-cols-2 gap-2">
+            {scopeCatalog.map((item) => {
+              const id = item.scope ?? item[0];
+              const label = item.label ?? item[1];
+              const description = item.description ?? item[2];
+              return (
+                <label
+                  key={id}
+                  className="flex items-start gap-3 rounded-xl border border-slate-800 bg-slate-950/40 px-3 py-3 cursor-pointer hover:border-slate-700"
+                >
+                  <input
+                    type="checkbox"
+                    className="mt-1"
+                    checked={form.scopes.includes(id)}
+                    onChange={() => toggleScope(id)}
+                  />
+                  <span>
+                    <code className="text-xs text-indigo-300">{id}</code>
+                    <span className="block text-sm text-slate-200 mt-0.5">{label}</span>
+                    {description && (
+                      <span className="block text-xs text-slate-500 mt-0.5">{description}</span>
+                    )}
+                  </span>
+                </label>
+              );
+            })}
+          </div>
+        </div>
         <div className="rounded-xl border border-slate-800 bg-slate-950/40 px-4 py-3 text-xs text-slate-500 flex gap-2">
           <RiShieldCheckLine className="text-emerald-400 shrink-0" /> Client
           secrets are generated by the backend and are never stored in the

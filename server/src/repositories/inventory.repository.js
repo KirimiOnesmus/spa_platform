@@ -18,13 +18,14 @@ async function findProductById(productId) {
   );
 }
 
-async function findProductsByTenant(tenantId, { categoryId, activeOnly = true, page = 1, limit = 20 } = {}) {
+async function findProductsByTenant(tenantId, { categoryId, sku, activeOnly = true, page = 1, limit = 20 } = {}) {
   const offset     = (page - 1) * limit;
   const conditions = ['p.tenant_id = ?'];
   const params     = [tenantId];
 
   if (activeOnly)  { conditions.push('p.is_active = 1'); }
   if (categoryId)  { conditions.push('p.category_id = ?'); params.push(categoryId); }
+  if (sku) { conditions.push('LOWER(p.sku) = LOWER(?)'); params.push(sku); }
 
   const where = `WHERE ${conditions.join(' AND ')}`;
 
@@ -255,17 +256,27 @@ async function findTransferById(transferId, tenantId) {
   return { ...transfer, items };
 }
 
-async function findTransfersByTenant(tenantId, { status, page = 1, limit = 20 } = {}) {
+async function findTransfersByTenant(tenantId, { status, branchIds, page = 1, limit = 20 } = {}) {
   const offset     = (page - 1) * limit;
   const conditions = ['st.tenant_id = ?'];
   const params     = [tenantId];
   if (status) { conditions.push('st.status = ?'); params.push(status); }
+  if (branchIds !== null && branchIds !== undefined) {
+    if (!branchIds.length) {
+      conditions.push('1 = 0');
+    } else {
+      const placeholders = branchIds.map(() => '?').join(',');
+      conditions.push(`(st.from_branch_id IN (${placeholders}) OR st.to_branch_id IN (${placeholders}))`);
+      params.push(...branchIds, ...branchIds);
+    }
+  }
   const where = `WHERE ${conditions.join(' AND ')}`;
 
   const [rows, [{ total }]] = await Promise.all([
     db.query(
-      `SELECT st.transfer_id, st.status, st.notes, st.created_at, st.dispatched_at, st.received_at,
-              fb.name AS from_branch_name, tb.name AS to_branch_name
+      `SELECT st.transfer_id, st.from_branch_id, st.to_branch_id, st.status, st.notes, st.created_at, st.dispatched_at, st.received_at,
+              fb.name AS from_branch_name, tb.name AS to_branch_name,
+              (SELECT COALESCE(SUM(quantity_sent), 0) FROM stock_transfer_items sti WHERE sti.transfer_id = st.transfer_id) AS item_count
          FROM stock_transfers st
          LEFT JOIN branches fb ON fb.branch_id = st.from_branch_id
          JOIN  branches tb     ON tb.branch_id  = st.to_branch_id
@@ -310,8 +321,19 @@ async function updateTransferStatus(transferId, tenantId, { status, userId, rece
   enqueueWrite({ collection: 'stock_transfers', operation: 'UPDATE', payload: { transfer_id: transferId, tenant_id: tenantId, status }, primaryKey: transferId, tenantId });
 }
 
+async function findProductBySku(tenantId, sku) {
+  return db.queryOne(
+    `SELECT p.product_id, p.tenant_id, p.category_id, p.name, p.sku,
+            p.description, p.unit_price, p.is_serialized, p.is_active
+       FROM products p
+      WHERE p.tenant_id = ? AND p.sku = ? AND p.is_active = 1
+      LIMIT 1`,
+    [tenantId, sku],
+  );
+}
+
 module.exports = {
-  findProductById, findProductsByTenant, createProduct, updateProduct,
+  findProductById, findProductBySku, findProductsByTenant, createProduct, updateProduct,
   adjustStock, getMovements, getLowStockProducts,
   createTransfer, findTransferById, findTransfersByTenant, updateTransferStatus,
 };

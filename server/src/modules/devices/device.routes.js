@@ -5,13 +5,13 @@ const controller = require('./device.controller');
 const validator  = require('./device.validator');
 const { asyncHandler }         = require('../../middleware/asyncHandler');
 const { authenticate }         = require('../../middleware/authenticate');
-const { managerAndAbove }      = require('../../middleware/authorize');
+const { ownerAndAbove }        = require('../../middleware/authorize');
 const { requireTenantContext } = require('../../middleware/tenantContext');
 const { resolveBranchScope }   = require('../../middleware/branchScope');
 const { validate }             = require('../../middleware/validateRequest');
 
 const router = Router();
-const common = [authenticate, requireTenantContext, resolveBranchScope, managerAndAbove];
+const common = [authenticate, requireTenantContext, resolveBranchScope, ownerAndAbove];
 
 router.get(
   '/',

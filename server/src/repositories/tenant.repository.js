@@ -22,14 +22,28 @@ async function findBySlug(slug) {
   );
 }
 
-async function findAll({ status, page = 1, limit = 20 } = {}) {
+async function findAll({ status, search, page = 1, limit = 20 } = {}) {
   const offset = (page - 1) * limit;
   const conditions = [];
   const params = [];
 
   if (status) {
-    conditions.push("status = ?");
+    conditions.push("t.status = ?");
     params.push(status);
+  }
+
+  if (search) {
+    const q = `%${search}%`;
+    conditions.push(`(
+      t.name LIKE ? OR t.slug LIKE ? OR
+      EXISTS (
+        SELECT 1 FROM users u
+         WHERE u.tenant_id = t.tenant_id
+           AND u.role = 'owner'
+           AND (u.name LIKE ? OR u.email LIKE ?)
+      )
+    )`);
+    params.push(q, q, q, q);
   }
 
   const where = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";
@@ -44,12 +58,12 @@ async function findAll({ status, page = 1, limit = 20 } = {}) {
          (SELECT u.email FROM users u WHERE u.tenant_id = t.tenant_id AND u.role = 'owner' ORDER BY u.created_at ASC LIMIT 1) AS owner_email,
          (SELECT COUNT(*) FROM branches b WHERE b.tenant_id = t.tenant_id) AS branch_count,
          (SELECT COUNT(*) FROM users u WHERE u.tenant_id = t.tenant_id) AS user_count
-         FROM tenants t ${where.replaceAll('status = ?', 't.status = ?')}
+         FROM tenants t ${where}
         ORDER BY t.created_at DESC
         LIMIT ? OFFSET ?`,
       [...params, limit, offset],
     ),
-    db.query(`SELECT COUNT(*) AS total FROM tenants t ${where.replaceAll('status = ?', 't.status = ?')}`, params),
+    db.query(`SELECT COUNT(*) AS total FROM tenants t ${where}`, params),
   ]);
 
   return { rows, total };

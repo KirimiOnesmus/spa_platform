@@ -5,7 +5,7 @@ const controller = require('./order.controller');
 const { asyncHandler } = require('../../middleware/asyncHandler');
 const validator = require('./order.validator');
 const { authenticate }    = require('../../middleware/authenticate');
-const { tenantStaff, dispatchAndAbove } = require('../../middleware/authorize');
+const { tenantStaff, dispatchAndAbove, managerAndAbove } = require('../../middleware/authorize');
 const { requireTenantContext }  = require('../../middleware/tenantContext');
 const { resolveBranchScope } = require('../../middleware/branchScope');
 const { validate } = require('../../middleware/validateRequest');
@@ -20,5 +20,9 @@ router.get('/:orderId', ...common, tenantStaff, validate({ params: validator.get
 router.post('/', ...common, tenantStaff, validate({ body: validator.createOrderBody }), asyncHandler(controller.createOrder));
 
 router.patch('/:orderId/status', ...common, dispatchAndAbove, validate({ params: validator.updateOrderStatusParams, body: validator.updateOrderStatusBody }), asyncHandler(controller.updateOrderStatus));
+
+router.post('/:orderId/release', ...common, managerAndAbove, validate({ params: validator.getOrderParams, body: validator.releaseOrderBody }), asyncHandler(controller.releaseOrder));
+router.post('/:orderId/pickup-scan', ...common, dispatchAndAbove, validate({ params: validator.getOrderParams, body: validator.pickupScanBody }), asyncHandler(controller.pickupScan));
+router.post('/:orderId/handoff', ...common, dispatchAndAbove, validate({ params: validator.getOrderParams, body: validator.handoffBody }), asyncHandler(controller.handoffCourier));
 
 module.exports = router;

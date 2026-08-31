@@ -19,6 +19,10 @@ async function validatePromoCode({ tenantId, promoCode, tenantCustomerId, amount
     return { valid: false, reason: 'INVALID_CODE' };
   }
 
+  if (promotion.tenant_customer_id && promotion.tenant_customer_id !== tenantCustomerId) {
+    return { valid: false, reason: 'NOT_APPLICABLE' };
+  }
+
 
   if (promotion.usage_limit !== null && promotion.usage_count >= promotion.usage_limit) {
     return { valid: false, reason: 'USAGE_LIMIT_REACHED' };

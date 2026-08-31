@@ -9,6 +9,7 @@ const {
   ID_CARD_STATUS,
   USER_STATUS,
   SHIFT_STATUS,
+  SHIFT_SOURCE,
   AUDIT_ACTION,
   LIMITS,
 } = require('../../config/constants');
@@ -208,10 +209,96 @@ async function editShift(ctx) {
   };
 }
 
+async function currentShift(ctx) {
+  const { ctxTenantId, ctxUserId } = ctx;
+  const shift = await shiftRepo.findOpenByUser(ctxUserId, ctxTenantId);
+  if (!shift) return { success: true, data: { clockedIn: false } };
+  const breaks = await shiftRepo.listBreaks(shift.shift_id);
+  const openBreak = breaks.find((b) => !b.ended_at) || null;
+  return {
+    success: true,
+    data: {
+      clockedIn: true,
+      shiftId: shift.shift_id,
+      branchId: shift.branch_id,
+      clockInAt: shift.clock_in_at,
+      workedMinutes: shiftRepo.workedMinutes(shift, breaks),
+      onBreak: Boolean(openBreak),
+      breakType: openBreak?.break_type || null,
+      breaks,
+    },
+  };
+}
+
+async function appClockIn(ctx) {
+  const { ctxTenantId, ctxUserId, ctxUserBranches, ctxBody } = ctx;
+  const branchId = ctxBody.branchId;
+  if (!hasBranchAccess(branchId, ctxUserBranches)) return { success: false, reason: 'BRANCH_FORBIDDEN' };
+  const open = await shiftRepo.findOpenByUser(ctxUserId, ctxTenantId);
+  if (open) return { success: false, reason: 'ALREADY_CLOCKED_IN' };
+  const shiftId = await shiftRepo.clockIn({
+    tenantId: ctxTenantId,
+    branchId,
+    userId: ctxUserId,
+    source: SHIFT_SOURCE.APP,
+  });
+  return currentShift({ ctxTenantId, ctxUserId });
+}
+
+async function appClockOut(ctx) {
+  const { ctxTenantId, ctxUserId } = ctx;
+  const open = await shiftRepo.findOpenByUser(ctxUserId, ctxTenantId);
+  if (!open) return { success: false, reason: 'SHIFT_NOT_FOUND' };
+  const openBreak = await shiftRepo.findOpenBreak(open.shift_id);
+  if (openBreak) await shiftRepo.closeBreak(openBreak.break_id);
+  await shiftRepo.clockOut(open.shift_id, ctxTenantId, {});
+  return { success: true, data: { clockedIn: false } };
+}
+
+async function toggleBreak(ctx) {
+  const { ctxTenantId, ctxUserId, ctxBody } = ctx;
+  const { breakType, action } = ctxBody;
+  const open = await shiftRepo.findOpenByUser(ctxUserId, ctxTenantId);
+  if (!open) return { success: false, reason: 'SHIFT_NOT_FOUND' };
+  const current = await shiftRepo.findOpenBreak(open.shift_id);
+  if (action === 'start') {
+    if (current) return { success: false, reason: 'BREAK_ALREADY_OPEN' };
+    await shiftRepo.openBreak({ shiftId: open.shift_id, breakType });
+  } else {
+    if (!current) return { success: false, reason: 'BREAK_NOT_OPEN' };
+    await shiftRepo.closeBreak(current.break_id);
+  }
+  return currentShift({ ctxTenantId, ctxUserId });
+}
+
+async function floorStatus(ctx) {
+  const { ctxTenantId, ctxUserBranches } = ctx;
+  const rows = await shiftRepo.listOpenByBranches(ctxTenantId, ctxUserBranches);
+  return {
+    success: true,
+    data: rows.map((row) => ({
+      userId: row.user_id,
+      name: row.name,
+      jobTitle: row.job_title,
+      role: row.role,
+      branchId: row.branch_id,
+      branchName: row.branch_name,
+      clockInAt: row.clock_in_at,
+      onBreak: Boolean(row.break_id),
+      breakType: row.break_type,
+    })),
+  };
+}
+
 module.exports = {
   scan,
   listShifts,
   getShift,
   editShift,
+  currentShift,
+  appClockIn,
+  appClockOut,
+  toggleBreak,
+  floorStatus,
   GENERIC_SCAN_REJECTED,
 };

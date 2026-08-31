@@ -9,8 +9,8 @@ import Skeleton from '../../components/ui/Skeleton'
 
 const SERVICE_META = {
   mysql: { name: 'MySQL', description: 'Primary application database', icon: RiGlobalLine },
-  redis: { name: 'Redis', description: 'Cache, sessions and queues', icon: RiServerLine },
-  secondaryStore: { name: 'Secondary Store', description: 'Replicated / auxiliary data store', icon: RiServerLine },
+  redis: { name: 'Redis', description: 'Cache, sessions, rate limits and queues', icon: RiServerLine },
+  secondaryStore: { name: 'Secondary store', description: 'MongoDB document mirror via store-proxy', icon: RiServerLine },
 }
 
 function formatUptime(seconds = 0) {

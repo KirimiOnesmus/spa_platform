@@ -3,6 +3,14 @@
 const Joi = require('joi');
 const { schemas } = require('../../middleware/validateRequest');
 
+const imageUrl = Joi.string().max(400000).allow('', null)
+  .custom((value, helpers) => {
+    if (!value) return value;
+    if (value.startsWith('data:image/') || /^https?:\/\//i.test(value)) return value;
+    return helpers.error('any.invalid');
+  })
+  .messages({ 'any.invalid': 'Image must be an uploaded image or URL' });
+
 const createCategoryBody = Joi.object({
     name:         Joi.string().trim().min(2).max(150).required(),
     description:  Joi.string().trim().max(500).optional(),
@@ -22,11 +30,13 @@ const createServiceBody = Joi.object({
     name:             Joi.string().trim().min(2).max(150).required(),
     categoryId:       Joi.string().uuid().optional(),
     description:      Joi.string().trim().max(2000).optional(),
+    imageUrl,
     durationMinutes:  Joi.number().integer().min(5).max(480).required(),
     basePrice:        Joi.number().min(0).precision(2).required(),
     depositRequired:  Joi.boolean().default(false),
     depositAmount:    Joi.when('depositRequired', { is: true, then: Joi.number().min(0).precision(2).required(), otherwise: Joi.optional() }),
     displayOrder:     Joi.number().integer().min(0).default(0),
+    branchIds:        Joi.array().items(Joi.string().uuid()).default([]),
   });
 
 const updateServiceParams = Joi.object({ serviceId: schemas.uuidParam });
@@ -34,6 +44,7 @@ const updateServiceParams = Joi.object({ serviceId: schemas.uuidParam });
 const updateServiceBody = Joi.object({
     name:            Joi.string().trim().min(2).max(150),
     description:     Joi.string().trim().max(2000),
+    imageUrl,
     durationMinutes: Joi.number().integer().min(5).max(480),
     basePrice:       Joi.number().min(0).precision(2),
     depositRequired: Joi.boolean(),

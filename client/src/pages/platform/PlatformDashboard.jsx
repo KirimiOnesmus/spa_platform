@@ -3,6 +3,7 @@ import {
   RiBuildingLine, RiTeamLine, RiAppsLine, RiHeartPulseLine,
   RiCheckboxCircleLine, RiCloseCircleLine, RiAlertLine, RiRefreshLine,
 } from 'react-icons/ri'
+import { useNavigate } from 'react-router-dom'
 import StatCard from '../../components/ui/StatCard'
 import StatusBadge from '../../components/ui/StatusBadge'
 import Skeleton from '../../components/ui/Skeleton'
@@ -86,6 +87,7 @@ function PlatformDashboardSkeleton() {
 }
 
 export default function PlatformDashboard() {
+  const navigate = useNavigate()
   const [tenants, setTenants] = useState([])
   const [health, setHealth]   = useState(null)
   const [audit, setAudit]     = useState([])
@@ -106,21 +108,24 @@ export default function PlatformDashboard() {
       setHealth(healthData)
 
       const [auditResult, apiClientsResult] = await Promise.allSettled([
-        platformApi.getStoreCollection('audit_logs', { limit: 6 }),
-        platformApi.getStoreCollection('tenant_api_clients', { limit: 1 }),
+        platformApi.listAuditLogs({ limit: 6, page: 1 }),
+        platformApi.listApiClients(),
       ])
 
       if (auditResult.status === 'fulfilled') {
-        const rows = Array.isArray(auditResult.value) ? auditResult.value : (auditResult.value?.data ?? [])
+        const rows = Array.isArray(auditResult.value)
+          ? auditResult.value
+          : (auditResult.value?.data ?? [])
         setAudit(rows)
       } else {
         setAudit([])
       }
 
       if (apiClientsResult.status === 'fulfilled') {
-        const meta = apiClientsResult.value?.meta
-        const rows = Array.isArray(apiClientsResult.value) ? apiClientsResult.value : (apiClientsResult.value?.data ?? [])
-        setApiClientCount(meta?.total ?? rows.length ?? null)
+        const rows = Array.isArray(apiClientsResult.value)
+          ? apiClientsResult.value
+          : (apiClientsResult.value?.data ?? [])
+        setApiClientCount(rows.length)
       } else {
         setApiClientCount(null)
       }
@@ -141,9 +146,14 @@ export default function PlatformDashboard() {
 
   const healthChecks = health
     ? [
-        { service: 'MySQL',           ok: !!health.mysql?.ok },
-        { service: 'Redis',           ok: !!health.redis?.ok },
-        { service: 'Secondary Store', ok: !!health.secondaryStore?.ok || health.secondaryStore?.status === 'ok' },
+        { service: 'MySQL', ok: !!health.mysql?.ok, error: health.mysql?.error, latencyMs: health.mysql?.latencyMs },
+        { service: 'Redis', ok: !!health.redis?.ok, error: health.redis?.error, latencyMs: health.redis?.latencyMs },
+        {
+          service: 'Secondary store',
+          ok: !!health.secondaryStore?.ok,
+          error: health.secondaryStore?.error,
+          latencyMs: health.secondaryStore?.latencyMs,
+        },
       ]
     : []
   const healthyCount = healthChecks.filter(h => h.ok).length
@@ -175,8 +185,15 @@ export default function PlatformDashboard() {
       <div className="grid lg:grid-cols-3 gap-5">
   
         <div className="lg:col-span-2 bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden">
-          <div className="px-5 py-4 border-b border-slate-800">
+          <div className="px-5 py-4 border-b border-slate-800 flex items-center justify-between">
             <h2 className="font-semibold text-white text-sm">Tenant Activity</h2>
+            <button
+              type="button"
+              onClick={() => navigate('/platform/tenants')}
+              className="text-xs font-semibold text-indigo-400 hover:text-indigo-300"
+            >
+              View all
+            </button>
           </div>
           {tenants.length === 0 ? (
             <EmptyRow message="No tenants found." />
@@ -190,8 +207,12 @@ export default function PlatformDashboard() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800">
-                {tenants.map(t => (
-                  <tr key={t.tenant_id} className="hover:bg-slate-800/40 transition-colors">
+                {tenants.slice(0, 8).map(t => (
+                  <tr
+                    key={t.tenant_id}
+                    className="hover:bg-slate-800/40 transition-colors cursor-pointer"
+                    onClick={() => navigate(`/platform/tenants/${t.tenant_id}`)}
+                  >
                     <td className="px-5 py-3.5 font-medium text-slate-200">{t.tenant_name}</td>
                     <td className="px-5 py-3.5 text-slate-400">{t.branch_count}</td>
                     <td className="px-5 py-3.5 text-slate-400">{t.user_count}</td>
@@ -210,24 +231,38 @@ export default function PlatformDashboard() {
 
 
         <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden">
-          <div className="px-5 py-4 border-b border-slate-800 flex items-center gap-2">
-            <RiHeartPulseLine className="text-emerald-400" />
-            <h2 className="font-semibold text-white text-sm">Service Health</h2>
+          <div className="px-5 py-4 border-b border-slate-800 flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <RiHeartPulseLine className="text-emerald-400" />
+              <h2 className="font-semibold text-white text-sm">Service Health</h2>
+            </div>
+            <button
+              type="button"
+              onClick={() => navigate('/platform/health')}
+              className="text-xs font-semibold text-indigo-400 hover:text-indigo-300"
+            >
+              Details
+            </button>
           </div>
           {healthChecks.length === 0 ? (
             <EmptyRow message="Health data unavailable." />
           ) : (
             <div className="divide-y divide-slate-800">
               {healthChecks.map(h => (
-                <div key={h.service} className="flex items-center justify-between px-5 py-3.5">
-                  <div className="flex items-center gap-2">
-                    {h.ok
-                      ? <RiCheckboxCircleLine className="text-emerald-400 text-sm" />
-                      : <RiCloseCircleLine className="text-red-400 text-sm" />}
-                    <span className="text-sm text-slate-300">{h.service}</span>
+                <div key={h.service} className="flex items-center justify-between gap-3 px-5 py-3.5">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      {h.ok
+                        ? <RiCheckboxCircleLine className="text-emerald-400 text-sm shrink-0" />
+                        : <RiCloseCircleLine className="text-red-400 text-sm shrink-0" />}
+                      <span className="text-sm text-slate-300">{h.service}</span>
+                    </div>
+                    {!h.ok && h.error && (
+                      <p className="text-[11px] text-red-400/80 mt-1 truncate" title={h.error}>{h.error}</p>
+                    )}
                   </div>
-                  <span className={`text-xs font-mono ${h.ok ? 'text-emerald-400' : 'text-red-400'}`}>
-                    {h.ok ? 'Active' : 'Unreachable'}
+                  <span className={`text-xs font-mono shrink-0 ${h.ok ? 'text-emerald-400' : 'text-red-400'}`}>
+                    {h.ok ? (h.latencyMs != null ? `${Math.round(h.latencyMs)} ms` : 'Active') : 'Unreachable'}
                   </span>
                 </div>
               ))}
@@ -237,8 +272,15 @@ export default function PlatformDashboard() {
       </div>
 
       <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden">
-        <div className="px-5 py-4 border-b border-slate-800">
+        <div className="px-5 py-4 border-b border-slate-800 flex items-center justify-between">
           <h2 className="font-semibold text-white text-sm">Recent Audit Events</h2>
+          <button
+            type="button"
+            onClick={() => navigate('/platform/audit-logs')}
+            className="text-xs font-semibold text-indigo-400 hover:text-indigo-300"
+          >
+            View all
+          </button>
         </div>
         {audit.length === 0 ? (
           <EmptyRow message="No recent audit events." />
@@ -252,7 +294,7 @@ export default function PlatformDashboard() {
                 <div className="flex-1 min-w-0">
                   <p className="text-sm font-medium text-slate-200">{titleCaseAction(a.action)}</p>
                   <p className="text-xs text-slate-500 truncate">
-                    {a.actor_role ?? a.actor_id ?? 'system'} · {a.target_type ?? '—'}{a.target_id ? ` #${a.target_id}` : ''}
+                    {a.actor_name ?? a.actor_email ?? a.actor_role ?? 'System'} · {a.target_type ?? '—'}{a.target_id ? ` #${a.target_id}` : ''}
                   </p>
                 </div>
                 <span className="text-xs text-slate-600 shrink-0">{fmtRelativeTime(a.created_at)}</span>

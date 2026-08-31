@@ -7,12 +7,12 @@ const branchRepo = require('../../repositories/branch.repository');
  * branches the acting user is scoped to (req.userBranches, resolved by
  * the resolveBranchScope middleware — null means "all branches").
  */
-async function listBranches(ctxTenantId, { page, limit }, userBranches) {
+async function listBranches(ctxTenantId, { page, limit, scope = 'assigned' }, userBranches) {
   const { rows, total } = await branchRepo.findByTenant(ctxTenantId, {
     activeOnly: true, page, limit,
   });
 
-  const filtered = userBranches === null
+  const filtered = (scope === 'tenant' || userBranches === null)
     ? rows
     : rows.filter((b) => userBranches.includes(b.branch_id));
 
@@ -39,7 +39,7 @@ async function getBranchById({ ctxTenantId, branchId }) {
 
 async function createBranch(ctxTenantId, body) {
   const branchId = await branchRepo.create({
-    ctxTenantId,
+    tenantId: ctxTenantId,
     ...body,
   });
 
@@ -55,6 +55,7 @@ const UPDATABLE_FIELD_MAP = {
   minAdvanceNoticeHours:   'min_advance_notice_hours',
   maxAdvanceBookingDays:   'max_advance_booking_days',
   cancellationWindowHours: 'cancellation_window_hours',
+  isPublic:                'is_public',
 };
 
 /**

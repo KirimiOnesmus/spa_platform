@@ -206,3 +206,243 @@ html, body, .theme-transition {
 }
 
 button,[role='button'],a{cursor:pointer;}
+
+/* Sidebar tenant wordmark — theme-aware, full tenant name. */
+.brand-wordmark {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 1.12rem;
+  font-weight: 700;
+  font-style: italic;
+  line-height: 1.2;
+  letter-spacing: 0.02em;
+  background: linear-gradient(90deg, var(--color-indigo-500) 0%, var(--color-white) 55%, var(--color-slate-300) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+html.dark .brand-wordmark {
+  background: linear-gradient(90deg, var(--color-indigo-400) 0%, #fff 55%, var(--color-slate-300) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+.brand-wordmark-sm {
+  font-size: 0.95rem;
+}
+.brand-caption {
+  margin-top: 0.3rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--color-slate-500);
+}
+
+/* Staff / dispatch ID — on-screen print preview (front + back). */
+.id-print-sheet {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 24px;
+  padding: 20px;
+  border-radius: 18px;
+  background: #ece7dc;
+}
+.id-card {
+  width: 280px;
+}
+.id-face-label {
+  margin: 0 0 8px;
+  text-align: center;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #6b5a4e;
+}
+.id-card-body {
+  position: relative;
+  height: 440px;
+  overflow: hidden;
+  border-radius: 20px;
+  background: #fff;
+  color: #111;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.16);
+}
+.id-hole {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  z-index: 2;
+  width: 16px;
+  height: 16px;
+  border: 2px solid;
+  border-radius: 50%;
+  background: #ece7dc;
+  transform: translateX(-50%);
+}
+.id-front-head {
+  padding: 32px 16px 18px;
+  text-align: center;
+  border-bottom: 3px solid;
+}
+.id-logo,
+.id-logo-mark {
+  display: flex;
+  width: 44px;
+  height: 44px;
+  margin: 0 auto 8px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  font-weight: 700;
+}
+.id-logo {
+  object-fit: cover;
+  background: #fff;
+}
+.id-tenant {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+.id-tag {
+  margin: 4px 0 0;
+  font-size: 9px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  opacity: 0.9;
+}
+.id-portrait {
+  display: flex;
+  width: 112px;
+  height: 112px;
+  margin: 18px auto 10px;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border: 3px solid;
+  border-radius: 50%;
+  font-size: 28px;
+  font-weight: 600;
+  color: #fff;
+}
+.id-portrait img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.id-who {
+  text-align: center;
+}
+.id-who h2 {
+  margin: 0;
+  font-size: 18px;
+}
+.id-who p {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: #475569;
+}
+.id-meta {
+  display: flex;
+  justify-content: space-between;
+  padding: 16px 22px;
+  font-size: 11px;
+}
+.id-meta span {
+  display: block;
+  font-size: 9px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+.id-meta strong {
+  display: block;
+  margin-top: 4px;
+  color: #111;
+}
+.id-front-foot,
+.id-back-foot {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  color: #fff;
+  text-align: center;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.id-front-foot {
+  padding: 10px 14px;
+  font-size: 9px;
+}
+.id-back {
+  padding: 32px 18px 56px;
+}
+.id-pill {
+  display: inline-block;
+  padding: 5px 10px;
+  border-radius: 999px;
+  font-size: 9px;
+  letter-spacing: 0.14em;
+  color: #fff;
+  text-transform: uppercase;
+}
+.id-rows {
+  margin: 14px 0;
+  font-size: 11px;
+}
+.id-rows div {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 0;
+  border-bottom: 1px solid #f1f5f9;
+}
+.id-rows span {
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.id-rule {
+  height: 2px;
+  margin: 8px 0 6px;
+}
+.id-qr {
+  display: block;
+  width: 128px;
+  height: 128px;
+  margin: 10px auto 4px;
+}
+.id-qr-missing,
+.id-scan {
+  margin: 8px 0 0;
+  text-align: center;
+  font-size: 11px;
+  color: #475569;
+}
+.id-property {
+  margin-top: 10px;
+  text-align: center;
+  font-size: 10px;
+}
+.id-back-foot {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+  padding: 8px 6px;
+  font-size: 7px;
+}
+
+@media (max-width: 640px) {
+  .id-card { width: 100%; max-width: 280px; }
+}

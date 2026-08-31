@@ -1,5 +1,4 @@
-import { useEffect, useState, useCallback, useMemo } from "react";
-import Skeleton from "../../components/ui/Skeleton";
+import { useEffect, useState, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   RiAddLine,
@@ -8,6 +7,7 @@ import {
   RiEditLine,
   RiPauseCircleLine,
   RiCheckboxCircleLine,
+  RiCloseCircleLine,
   RiRefreshLine,
 } from "react-icons/ri";
 import { TableShell, Table } from "../../components/ui/DataTable";
@@ -35,10 +35,6 @@ function fmtDate(value) {
 }
 
 export default function TenantsPage() {
-
-  const [pageLoading, setPageLoading] = useState(true);
-
-
   const [loading, setLoading] = useState(false);
 
   const navigate = useNavigate();
@@ -51,18 +47,21 @@ export default function TenantsPage() {
     limit: 20,
   });
   const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [status, setStatus] = useState("");
   const [error, setError] = useState(null);
   const [busyId, setBusyId] = useState(null);
 
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(search.trim());
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [search]);
 
   useEffect(() => {
-    const t = setTimeout(() => {
-      setPageLoading(false);
-    }, 400);
-
-    return () => clearTimeout(t);
-  }, []);
+    setMeta((m) => (m.page === 1 ? m : { ...m, page: 1 }));
+  }, [debouncedSearch, status]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -73,6 +72,7 @@ export default function TenantsPage() {
         page: meta.page,
         limit: meta.limit,
         status: status || undefined,
+        search: debouncedSearch || undefined,
       });
 
       const data = Array.isArray(result)
@@ -89,29 +89,20 @@ export default function TenantsPage() {
     } finally {
       setLoading(false);
     }
-  }, [meta.page, meta.limit, status]);
+  }, [meta.page, meta.limit, status, debouncedSearch]);
 
   useEffect(() => {
     load();
   }, [load]);
 
-
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-
-    if (!q) return rows;
-
-    return rows.filter((t) =>
-      [t.name, t.slug, t.owner_name, t.owner_email].some((v) =>
-        String(v ?? "")
-          .toLowerCase()
-          .includes(q),
-      ),
-    );
-  }, [rows, search]);
-
-  // Change tenant status
   async function changeStatus(row, nextStatus) {
+    if (nextStatus === "closed") {
+      const confirmed = window.confirm(
+        `Close ${row.name}? Owners and staff will be blocked from signing in until the tenant is activated again.`,
+      );
+      if (!confirmed) return;
+    }
+
     const reason = window.prompt(
       `Reason for changing ${row.name} to ${nextStatus}:`,
       "",
@@ -252,7 +243,7 @@ export default function TenantsPage() {
             >
               <RiPauseCircleLine />
             </button>
-          ) : r.status === "suspended" ? (
+          ) : r.status === "suspended" || r.status === "closed" ? (
             <button
               type="button"
               disabled={busyId === r.tenant_id}
@@ -263,21 +254,22 @@ export default function TenantsPage() {
               <RiCheckboxCircleLine />
             </button>
           ) : null}
+          {r.status !== "closed" ? (
+            <button
+              type="button"
+              disabled={busyId === r.tenant_id}
+              aria-label="Close tenant"
+              onClick={() => changeStatus(r, "closed")}
+              className="p-1.5 rounded-lg text-slate-600 hover:text-red-400 hover:bg-red-500/10 disabled:opacity-40"
+            >
+              <RiCloseCircleLine />
+            </button>
+          ) : null}
         </div>
       ),
     },
   ];
 
-
-  if (pageLoading) {
-    return (
-      <div className="p-6 space-y-3">
-        <Skeleton className="h-10 w-full" />
-        <Skeleton className="h-32 w-full" />
-        <Skeleton className="h-32 w-full" />
-      </div>
-    );
-  }
 
   if (loading && rows.length === 0) {
     return <LoadingState label="Loading tenants…" />;
@@ -344,7 +336,7 @@ export default function TenantsPage() {
           </select>
         }
       >
-        {filtered.length === 0 ? (
+        {rows.length === 0 ? (
           <EmptyState
             icon={RiBuildingLine}
             title="No tenants found."
@@ -357,7 +349,7 @@ export default function TenantsPage() {
         ) : (
           <Table
             cols={cols}
-            rows={filtered}
+            rows={rows}
           />
         )}
       </TableShell>

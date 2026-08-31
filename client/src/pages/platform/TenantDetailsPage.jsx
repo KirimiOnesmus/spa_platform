@@ -11,7 +11,11 @@ import {
   RiCalendarCheckLine,
   RiPauseCircleLine,
   RiCheckboxCircleLine,
+  RiCloseCircleLine,
   RiRefreshLine,
+  RiFileList3Line,
+  RiKey2Line,
+  RiQrScanLine,
 } from "react-icons/ri";
 import Button from "../../components/ui/Button";
 import StatusBadge from "../../components/ui/StatusBadge";
@@ -77,6 +81,13 @@ export default function TenantDetailsPage() {
   }, [load]);
 
   async function changeStatus(status) {
+    if (status === "closed") {
+      const confirmed = window.confirm(
+        "Close this tenant? Owners and staff will be blocked from signing in until the tenant is activated again.",
+      );
+      if (!confirmed) return;
+    }
+
     const reason = window.prompt(
       `Reason for changing tenant status to ${status}:`,
       "",
@@ -182,7 +193,7 @@ export default function TenantDetailsPage() {
             >
               Suspend
             </Button>
-          ) : tenant.status === "suspended" ? (
+          ) : tenant.status === "suspended" || tenant.status === "closed" ? (
             <Button
               icon={RiCheckboxCircleLine}
               loading={statusSaving}
@@ -191,10 +202,58 @@ export default function TenantDetailsPage() {
               Activate
             </Button>
           ) : null}
+          {tenant.status !== "closed" && (
+            <Button
+              variant="danger"
+              icon={RiCloseCircleLine}
+              loading={statusSaving}
+              onClick={() => changeStatus("closed")}
+            >
+              Close tenant
+            </Button>
+          )}
         </div>
       </div>
 
       {error && <ErrorState message={error} />}
+
+      <div className="flex flex-wrap gap-2">
+        <Button
+          variant="secondary"
+          icon={RiQrScanLine}
+          onClick={() => navigate(`/platform/tenants/${tenantId}/scanners`)}
+        >
+          Scanners
+        </Button>
+        <Button
+          variant="secondary"
+          icon={RiTeamLine}
+          onClick={() => navigate(`/platform/users?tenantId=${tenantId}`)}
+        >
+          Users
+        </Button>
+        <Button
+          variant="secondary"
+          icon={RiFileList3Line}
+          onClick={() => navigate(`/platform/audit-logs?tenantId=${tenantId}`)}
+        >
+          Audit logs
+        </Button>
+        <Button
+          variant="secondary"
+          icon={RiKey2Line}
+          onClick={() => navigate(`/platform/api-clients/activity?tenantId=${tenantId}`)}
+        >
+          API activity
+        </Button>
+        <Button
+          variant="secondary"
+          icon={RiMoneyDollarCircleLine}
+          onClick={() => navigate(`/platform/payments?tenantId=${tenantId}`)}
+        >
+          Payments
+        </Button>
+      </div>
 
 
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">

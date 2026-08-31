@@ -69,10 +69,16 @@ router.post(
 
 router.get(
   '/tenants',
+  validate({ query: validator.listTenantsQuery }),
   asyncHandler(controller.listTenants),
 );
 
 router.get('/api-scopes', asyncHandler(controller.listApiScopes));
+router.get(
+  '/api-clients/activity',
+  validate({ query: validator.listApiClientActivityQuery }),
+  asyncHandler(controller.listApiClientActivity),
+);
 router.get('/api-clients', asyncHandler(controller.listApiClients));
 router.get('/api-clients/:clientId', asyncHandler(controller.getApiClient));
 router.post('/api-clients', validate({ body: apiClientValidator.createApiClient }), asyncHandler(controller.createApiClient));
@@ -170,6 +176,17 @@ router.get(
 router.get(
   '/health/detailed',
   asyncHandler(controller.getDetailedHealth),
+);
+
+router.get(
+  '/notices',
+  asyncHandler(controller.listPlatformNotices),
+);
+
+router.post(
+  '/notices',
+  validate({ body: validator.platformNoticeBody }),
+  asyncHandler(controller.postPlatformNotice),
 );
 
 module.exports = router;

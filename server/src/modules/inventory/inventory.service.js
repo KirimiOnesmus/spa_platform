@@ -2,10 +2,8 @@
 
 const { AUDIT_ACTION }         = require('../../config/constants');
 const inventoryRepo = require('../../repositories/inventory.repository');
-
-function hasBranchAccess(branchId, userBranches) {
-  return userBranches === null || userBranches.includes(branchId);
-}
+const branchRepo = require('../../repositories/branch.repository');
+const { hasBranchAccess, resolveScopedBranchIds } = require('../../utils/branchAccess');
 
 async function listProducts(ctx) {
   const { ctxTenantId, ctxUserId, ctxUserBranches, ctxRole, ctxParams, ctxQuery, ctxBody } = ctx;
@@ -66,7 +64,7 @@ async function adjustProduct(ctx) {
   if (branchId && !hasBranchAccess(branchId, ctxUserBranches)) return { success: false, reason: 'INVENTORY_ADJUSTPRODUCT_FORBIDDEN_2' };
 
   const result = await inventoryRepo.adjustStock({
-    ctxTenantId, productId, branchId: branchId ?? null,
+    tenantId: ctxTenantId, productId, branchId: branchId ?? null,
     movementType, quantity, notes, createdBy: ctxUserId,
   });
 
@@ -83,29 +81,51 @@ async function listMovements(ctx) {
 }
 
 async function listTransfers(ctx) {
-  const { ctxTenantId, ctxUserId, ctxUserBranches, ctxRole, ctxParams, ctxQuery, ctxBody } = ctx;
-
-  const { rows, total } = await inventoryRepo.findTransfersByTenant(ctxTenantId, ctxQuery);
+  const { ctxTenantId, ctxUserBranches, ctxQuery } = ctx;
+  const branchIds = resolveScopedBranchIds(undefined, ctxUserBranches);
+  const { rows, total } = await inventoryRepo.findTransfersByTenant(ctxTenantId, { ...ctxQuery, branchIds });
   return { success: true, data: rows, meta: { total, page: ctxQuery.page, limit: ctxQuery.limit } };
 }
 
 async function getTransfer(ctx) {
-  const { ctxTenantId, ctxUserId, ctxUserBranches, ctxRole, ctxParams, ctxQuery, ctxBody } = ctx;
+  const { ctxTenantId, ctxUserBranches, ctxParams } = ctx;
 
   const transfer = await inventoryRepo.findTransferById(ctxParams.transferId, ctxTenantId);
   if (!transfer) return { success: false, reason: 'INVENTORY_GETTRANSFER_NOTFOUND_1' };
+  const involved = [transfer.from_branch_id, transfer.to_branch_id].filter(Boolean);
+  const canSee = involved.some((id) => hasBranchAccess(id, ctxUserBranches));
+  if (!canSee) return { success: false, reason: 'INVENTORY_GETTRANSFER_FORBIDDEN_2' };
   return { success: true, data: transfer };
 }
 
 async function createTransfer(ctx) {
-  const { ctxTenantId, ctxUserId, ctxUserBranches, ctxRole, ctxParams, ctxQuery, ctxBody } = ctx;
-
+  const { ctxTenantId, ctxUserId, ctxUserBranches, ctxBody } = ctx;
   const { fromBranchId, toBranchId, notes, items } = ctxBody;
 
-  if (toBranchId && !hasBranchAccess(toBranchId, ctxUserBranches)) return { success: false, reason: 'INVENTORY_CREATETRANSFER_FORBIDDEN_1' };
+  if (!fromBranchId || !hasBranchAccess(fromBranchId, ctxUserBranches)) {
+    return { success: false, reason: 'INVENTORY_CREATETRANSFER_FORBIDDEN_1' };
+  }
+  const dest = await branchRepo.findById(toBranchId);
+  if (!dest || dest.tenant_id !== ctxTenantId) {
+    return { success: false, reason: 'INVENTORY_CREATETRANSFER_NOTFOUND_2' };
+  }
+  if (fromBranchId === toBranchId) {
+    return { success: false, reason: 'INVENTORY_CREATETRANSFER_BADREQUEST_3' };
+  }
+
+  const resolvedItems = [];
+  for (const item of items) {
+    let productId = item.productId;
+    if (!productId && item.sku) {
+      const product = await inventoryRepo.findProductBySku(ctxTenantId, item.sku);
+      if (!product) return { success: false, reason: 'INVENTORY_CREATETRANSFER_SKU_4', params: { sku: item.sku } };
+      productId = product.product_id;
+    }
+    resolvedItems.push({ productId, quantity: item.quantity });
+  }
 
   const transferId = await inventoryRepo.createTransfer({
-    ctxTenantId, fromBranchId, toBranchId, items, notes, createdBy: ctxUserId,
+    tenantId: ctxTenantId, fromBranchId, toBranchId, items: resolvedItems, notes, createdBy: ctxUserId,
   });
 
   const audit = { action: 'inventory.transfer_created', targetType: 'stock_transfer', targetId: transferId, changes: { fromBranchId, toBranchId, itemCount: items.length } };

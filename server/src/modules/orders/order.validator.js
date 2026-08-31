@@ -5,7 +5,7 @@ const { schemas } = require('../../middleware/validateRequest');
 
 const listOrdersQuery = Joi.object({
     branchId:  Joi.string().uuid().optional(),
-    status:    Joi.string().valid('pending_payment','confirmed','preparing','ready_for_pickup','out_for_delivery','completed','cancelled','refunded').optional(),
+    status:    Joi.string().valid('pending_payment','confirmed','preparing','ready_for_pickup','out_for_delivery','in_transit','completed','cancelled','refunded','returned').optional(),
     orderType: Joi.string().valid('retail','delivery').optional(),
     page:      Joi.number().integer().min(1).default(1),
     limit:     Joi.number().integer().min(1).max(100).default(20),
@@ -15,7 +15,7 @@ const getOrderParams = Joi.object({ orderId: schemas.uuidParam });
 
 const createOrderBody = Joi.object({
     branchId:        Joi.string().uuid().required(),
-    customerPhone:   Joi.string().trim().max(20).required(),
+    customerPhone:   schemas.phone.required(),
     customerName:    Joi.string().trim().max(150).required(),
     customerEmail:   Joi.string().email().lowercase().trim().max(150).optional(),
     orderType:       Joi.string().valid('retail','delivery').default('retail'),
@@ -32,9 +32,22 @@ const createOrderBody = Joi.object({
 const updateOrderStatusParams = Joi.object({ orderId: schemas.uuidParam });
 
 const updateOrderStatusBody = Joi.object({
-    status: Joi.string().valid('confirmed','preparing','ready_for_pickup','out_for_delivery','completed','cancelled').required(),
+    status: Joi.string().valid('confirmed','preparing','ready_for_pickup','out_for_delivery','in_transit','completed','cancelled','returned').required(),
     reason: Joi.string().trim().max(500).optional(),
   });
+
+const releaseOrderBody = Joi.object({
+  dispatchUserId: Joi.string().uuid().required(),
+});
+
+const pickupScanBody = Joi.object({
+  codes: Joi.array().items(Joi.string().trim().min(1).max(80)).min(1).required(),
+});
+
+const handoffBody = Joi.object({
+  courierName: Joi.string().trim().min(2).max(150).required(),
+  courierNotes: Joi.string().trim().max(1000).allow('', null).optional(),
+});
 
 module.exports = {
   listOrdersQuery,
@@ -42,4 +55,7 @@ module.exports = {
   createOrderBody,
   updateOrderStatusParams,
   updateOrderStatusBody,
+  releaseOrderBody,
+  pickupScanBody,
+  handoffBody,
 };

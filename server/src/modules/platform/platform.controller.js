@@ -196,9 +196,10 @@ async function resetSystemUserPassword(req, res) {
 async function listTenants(req, res) {
   const page   = parseInt(req.query.page  || '1',  10);
   const limit  = parseInt(req.query.limit || '20', 10);
-  const status = req.query.status;
+  const status = req.query.status || undefined;
+  const search = req.query.search || undefined;
 
-  const { rows, total } = await platformService.listTenants({ status, page, limit });
+  const { rows, total } = await platformService.listTenants({ status, search, page, limit });
   return response.paginated(res, rows, { total, page, limit });
 }
 
@@ -363,11 +364,46 @@ async function listApiScopes(req, res) {
   return response.success(res, platformService.listApiScopes());
 }
 
+async function listApiClientActivity(req, res) {
+  const page = Number(req.query.page || 1);
+  const limit = Number(req.query.limit || 25);
+  const result = await platformService.listApiClientActivity({
+    page,
+    limit,
+    search: req.query.search,
+    clientId: req.query.clientId,
+    tenantId: req.query.tenantId,
+    outcome: req.query.outcome,
+    statusCode: req.query.statusCode,
+    dateFrom: req.query.dateFrom,
+    dateTo: req.query.dateTo,
+  });
+  return response.paginated(res, result.rows, { total: result.total, page, limit });
+}
+
 async function revokeApiClient(req, res) {
   const result = await platformService.revokeApiClient(req.params.clientId);
   if (!result.success) return response.notFound(res, 'API client not found');
   auditLog({ req, action: AUDIT_ACTION.API_CLIENT_REVOKED, targetType: 'api_client', targetId: req.params.clientId, changes: { isActive: false } });
   return response.success(res, { clientId: req.params.clientId, isActive: false });
+}
+
+async function postPlatformNotice(req, res) {
+  const notificationService = require('../notifications/notification.service');
+  const result = await notificationService.composeInbox({
+    ctxTenantId: req.body.tenantId || null,
+    ctxUserId: req.user.userId,
+    ctxRole: req.user.role,
+    ctxBody: { ...req.body, audience: 'platform' },
+  });
+  if (!result.success) return response.forbidden(res, 'Could not send the notice');
+  return response.created(res, result.data);
+}
+
+async function listPlatformNotices(req, res) {
+  const notificationService = require('../notifications/notification.service');
+  const result = await notificationService.listPlatformNotices();
+  return response.success(res, result.data);
 }
 
 module.exports = {
@@ -395,4 +431,7 @@ module.exports = {
   updateApiClient,
   revokeApiClient,
   listApiScopes,
+  listApiClientActivity,
+  postPlatformNotice,
+  listPlatformNotices,
 };

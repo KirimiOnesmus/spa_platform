@@ -19,7 +19,7 @@ const listPaymentsQuery = Joi.object({
   });
 
 const createPaymentBody = Joi.object({
-    accountId:      Joi.string().uuid().required(),
+    accountId:      Joi.string().uuid().optional(),
     referenceType:  Joi.string().valid('appointment','order').required(),
     referenceId:    Joi.string().uuid().required(),
     amount:         Joi.number().min(0).precision(2).required(),

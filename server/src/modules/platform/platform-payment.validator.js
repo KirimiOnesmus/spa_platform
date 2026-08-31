@@ -30,6 +30,7 @@ const updateAccountBody = Joi.object({
   merchantReference: Joi.string().trim().max(150).allow('', null).optional(),
   isDefault: Joi.boolean().optional(),
   isActive: Joi.boolean().optional(),
+  verificationStatus: Joi.string().valid('unverified', 'verified', 'rejected').optional(),
   credentials: Joi.object().optional(),
 }).min(1);
 

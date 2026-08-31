@@ -12,7 +12,7 @@ async function findById(userId, { includeSensitive = false } = {}) {
     : '';
 
   return db.queryOne(
-    `SELECT user_id, tenant_id, role, name, email, phone,
+    `SELECT user_id, tenant_id, role, name, email, phone, job_title, photo_url,
             status, totp_enabled, totp_verified_at,
             failed_login_attempts, locked_until,
             last_login_at, password_changed_at, must_change_password, email_verified,
@@ -140,57 +140,87 @@ async function listUserOptions() {
   return { tenants, branches };
 }
 
-async function findByTenant(tenantId, { role, status, page = 1, limit = 20 } = {}) {
+async function findByTenant(tenantId, { role, status, branchIds, page = 1, limit = 20 } = {}) {
   const offset     = (page - 1) * limit;
-  const conditions = ['tenant_id = ?'];
+  const conditions = ['u.tenant_id = ?'];
   const params     = [tenantId];
 
-  if (role)   { conditions.push('role = ?');   params.push(role);   }
-  if (status) { conditions.push('status = ?'); params.push(status); }
+  if (role)   { conditions.push('u.role = ?');   params.push(role);   }
+  if (status) { conditions.push('u.status = ?'); params.push(status); }
+  if (branchIds !== null && branchIds !== undefined) {
+    if (!branchIds.length) {
+      conditions.push('1 = 0');
+    } else {
+      conditions.push(`EXISTS (
+        SELECT 1 FROM user_branch_assignments scoped
+         WHERE scoped.user_id = u.user_id
+           AND scoped.branch_id IN (${branchIds.map(() => '?').join(',')})
+      )`);
+      params.push(...branchIds);
+    }
+  }
 
   const where = `WHERE ${conditions.join(' AND ')}`;
 
   const [rows, [{ total }]] = await Promise.all([
     db.query(
-      `SELECT user_id, tenant_id, role, name, email, phone, status,
-              totp_enabled, last_login_at, created_at
-         FROM users ${where}
-        ORDER BY created_at DESC
+      `SELECT u.user_id, u.tenant_id, u.role, u.name, u.email, u.phone,
+              u.job_title, u.photo_url, u.status, u.totp_enabled, u.last_login_at, u.created_at,
+              COALESCE(GROUP_CONCAT(DISTINCT uba.branch_id ORDER BY b.name SEPARATOR ','), '') AS branch_ids,
+              COALESCE(GROUP_CONCAT(DISTINCT b.name ORDER BY b.name SEPARATOR ', '), '') AS branch_names
+         FROM users u
+         LEFT JOIN user_branch_assignments uba ON uba.user_id = u.user_id
+         LEFT JOIN branches b ON b.branch_id = uba.branch_id AND b.is_active = 1
+        ${where}
+        GROUP BY u.user_id
+        ORDER BY u.created_at DESC
         LIMIT ? OFFSET ?`,
       [...params, limit, offset],
     ),
-    db.query(`SELECT COUNT(*) AS total FROM users ${where}`, params),
+    db.query(`SELECT COUNT(*) AS total FROM users u ${where}`, params),
   ]);
 
-  return { rows, total };
+  return {
+    rows: rows.map((row) => ({
+      ...row,
+      branch_ids: row.branch_ids ? row.branch_ids.split(',').filter(Boolean) : [],
+      branch_names: row.branch_names || '',
+    })),
+    total,
+  };
 }
 
 async function create({
-  tenantId, role, name, email, phone,
-  passwordHash, status = 'active', createdBy,
+  tenantId, ctxTenantId, role, name, email, phone, jobTitle, photoUrl,
+  passwordHash, status = 'active', createdBy, mustChangePassword = true,
 }) {
   const userId = generateId();
+  const resolvedTenantId = tenantId ?? ctxTenantId ?? null;
 
   const payload = {
     user_id:       userId,
-    tenant_id:     tenantId  ?? null,
+    tenant_id:     resolvedTenantId,
     role,
     name,
     email:         email.toLowerCase(),
     phone:         phone     ?? null,
+    job_title:     jobTitle  ?? null,
+    photo_url:     photoUrl  ?? null,
     password_hash: passwordHash,
     status,
+    must_change_password: mustChangePassword ? 1 : 0,
     created_by:    createdBy ?? null,
   };
 
   await db.query(
     `INSERT INTO users
-       (user_id, tenant_id, role, name, email, phone, password_hash, status, created_by)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       (user_id, tenant_id, role, name, email, phone, job_title, photo_url,
+        password_hash, status, must_change_password, created_by)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       payload.user_id, payload.tenant_id, payload.role,
-      payload.name, payload.email, payload.phone,
-      payload.password_hash, payload.status, payload.created_by,
+      payload.name, payload.email, payload.phone, payload.job_title, payload.photo_url,
+      payload.password_hash, payload.status, payload.must_change_password, payload.created_by,
     ],
   );
 
@@ -201,14 +231,14 @@ async function create({
     operation:   'INSERT',
     payload:     mirrorPayload,
     primaryKey:  userId,
-    tenantId:    tenantId ?? 'platform',
+    tenantId:    resolvedTenantId ?? 'platform',
   });
 
   return userId;
 }
 
 async function update(userId, fields) {
-  const allowed = ['name', 'phone', 'status', 'role', 'tenant_id', 'must_change_password', 'email_verified',
+  const allowed = ['name', 'phone', 'job_title', 'photo_url', 'status', 'role', 'tenant_id', 'must_change_password', 'email_verified',
                    'failed_login_attempts', 'locked_until', 'last_login_at',
                    'password_changed_at', 'password_hash', 'totp_enabled', 'totp_secret', 'totp_verified_at'];
 
@@ -253,22 +283,23 @@ async function getBranchAssignments(userId) {
   );
 }
 
-async function assignBranch({ userId, tenantId, branchId, assignedBy }) {
+async function assignBranch({ userId, tenantId, ctxTenantId, branchId, assignedBy }) {
   const assignmentId = generateId();
+  const resolvedTenantId = tenantId ?? ctxTenantId;
 
   await db.query(
     `INSERT INTO user_branch_assignments
        (assignment_id, user_id, tenant_id, branch_id, assigned_by)
      VALUES (?, ?, ?, ?, ?)`,
-    [assignmentId, userId, tenantId, branchId, assignedBy ?? null],
+    [assignmentId, userId, resolvedTenantId, branchId, assignedBy ?? null],
   );
 
   enqueueWrite({
     collection: 'user_branch_assignments',
     operation:  'INSERT',
-    payload:    { assignment_id: assignmentId, user_id: userId, tenant_id: tenantId, branch_id: branchId },
+    payload:    { assignment_id: assignmentId, user_id: userId, tenant_id: resolvedTenantId, branch_id: branchId },
     primaryKey: assignmentId,
-    tenantId,
+    tenantId: resolvedTenantId,
   });
 
   return assignmentId;

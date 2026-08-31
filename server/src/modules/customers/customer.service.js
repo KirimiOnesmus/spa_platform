@@ -1,6 +1,9 @@
 'use strict';
 
 const customerRepo = require('../../repositories/customer.repository');
+const promotionRepo = require('../../repositories/promotion.repository');
+const { queueNotification } = require('../../utils/notificationService');
+const { TEMPLATE_KEYS } = require('../../config/notifications');
 
 function hasBranchAccess(branchId, userBranches) {
   return userBranches === null || userBranches.includes(branchId);
@@ -58,10 +61,63 @@ async function updateCustomer(ctx) {
   return { success: true, data: { tenantCustomerId, updated: true } };
 }
 
+async function rewardCustomer(ctx) {
+  const { ctxTenantId, ctxUserId, ctxParams, ctxBody } = ctx;
+  const customer = await customerRepo.findTenantCustomerById(ctxParams.tenantCustomerId, ctxTenantId);
+  if (!customer) return { success: false, reason: 'CUSTOMERS_REWARD_NOTFOUND_1' };
+
+  const validFrom = new Date();
+  const validTo = new Date(Date.now() + (ctxBody.validDays || 30) * 24 * 60 * 60 * 1000);
+  const promoCode = `RWD${String(Date.now()).slice(-6)}`;
+  const label = ctxBody.discountType === 'percentage'
+    ? `${ctxBody.discountValue}% off`
+    : `KES ${ctxBody.discountValue} off`;
+
+  const promotionId = await promotionRepo.create({
+    tenantId: ctxTenantId,
+    tenantCustomerId: customer.tenant_customer_id,
+    name: `Reward for ${customer.name}`,
+    description: ctxBody.message || `Personal reward: ${label}`,
+    promoCode,
+    discountType: ctxBody.discountType,
+    discountValue: ctxBody.discountValue,
+    usageLimit: 1,
+    perCustomerLimit: 1,
+    appliesTo: 'all',
+    validFrom: validFrom.toISOString().slice(0, 19).replace('T', ' '),
+    validTo: validTo.toISOString().slice(0, 19).replace('T', ' '),
+    createdBy: ctxUserId,
+  });
+
+  const channels = ctxBody.channels?.length ? ctxBody.channels : ['sms'];
+  for (const channel of channels) {
+    try {
+      await queueNotification({
+        tenantId: ctxTenantId,
+        recipientType: 'customer',
+        recipientId: customer.tenant_customer_id,
+        channel,
+        templateKey: TEMPLATE_KEYS.CUSTOMER_REWARD,
+        variables: {
+          customer_name: customer.name,
+          reward: label,
+          promo_code: promoCode,
+          message: ctxBody.message || `You have received ${label}. Use code ${promoCode}.`,
+        },
+      });
+    } catch {
+      // Channel may not be configured; the reward still exists.
+    }
+  }
+
+  return { success: true, data: { promotionId, promoCode, label } };
+}
+
 module.exports = {
   listCustomers,
   getCustomer,
   getCustomerHistory,
   createCustomer,
   updateCustomer,
+  rewardCustomer,
 };

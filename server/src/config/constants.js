@@ -56,6 +56,21 @@ const APPOINTMENT_STATUS = Object.freeze({
   NO_SHOW:     'no_show',
 });
 
+const APPOINTMENT_SOURCE = Object.freeze({
+  WALK_IN: 'walk_in',
+  PHONE:   'phone',
+  ONLINE:  'online',
+});
+
+const PACKAGE_TYPE = Object.freeze({
+  WEDDING:        'wedding',
+  RURACIO:        'ruracio',
+  BRIDAL_SHOWER:  'bridal_shower',
+  BIRTHDAY:       'birthday',
+  CORPORATE:      'corporate',
+  OTHER:          'other',
+});
+
 
 const ORDER_STATUS = Object.freeze({
   PENDING_PAYMENT:   'pending_payment',
@@ -63,9 +78,11 @@ const ORDER_STATUS = Object.freeze({
   PREPARING:         'preparing',
   READY_FOR_PICKUP:  'ready_for_pickup',
   OUT_FOR_DELIVERY:  'out_for_delivery',
+  IN_TRANSIT:        'in_transit',
   COMPLETED:         'completed',
   CANCELLED:         'cancelled',
   REFUNDED:          'refunded',
+  RETURNED:          'returned',
 });
 
 
@@ -75,6 +92,12 @@ const PAYMENT_STATUS = Object.freeze({
   REFUNDED:       'refunded',
   PARTIAL_REFUND: 'partial_refund',
   FAILED:         'failed',
+});
+
+const PAYMENT_VERIFICATION = Object.freeze({
+  UNVERIFIED: 'unverified',
+  VERIFIED:   'verified',
+  REJECTED:   'rejected',
 });
 
 
@@ -178,6 +201,7 @@ const SHIFT_STATUS = Object.freeze({
 const SHIFT_SOURCE = Object.freeze({
   SCAN:   'scan',
   MANUAL: 'manual',
+  APP:    'app',
 });
 
 
@@ -336,8 +360,11 @@ module.exports = {
   BRANCH_TYPE,
   USER_STATUS,
   APPOINTMENT_STATUS,
+  APPOINTMENT_SOURCE,
+  PACKAGE_TYPE,
   ORDER_STATUS,
   PAYMENT_STATUS,
+  PAYMENT_VERIFICATION,
   PAYMENT_METHOD,
   PAYMENT_PURPOSE,
   PAYMENT_REFERENCE_TYPE,

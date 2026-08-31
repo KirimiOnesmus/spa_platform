@@ -8,6 +8,8 @@ const FAILURE = {
   NOTIFICATIONS_CREATETEMPLATE_CONFLICT_1: (r) => response.conflict(r.res, 'A template for this key, channel and language already exists'),
   NOTIFICATIONS_UPDATETEMPLATE_NOTFOUND_1: (r) => response.notFound(r.res, 'Template not found'),
   NOTIFICATIONS_UPDATETEMPLATE_FORBIDDEN_2: (r) => response.forbidden(r.res, 'System templates cannot be modified. Create a tenant override instead.'),
+  INBOX_FORBIDDEN: (r) => response.forbidden(r.res, 'You cannot send this notice'),
+  INBOX_BAD_RECIPIENT: (r) => response.badRequest(r.res, 'Select who should receive this message'),
 };
 
 function sendFailure(res, result) {
@@ -136,6 +138,36 @@ async function getCredentials(req, res) {
   return response.success(res, result.data);
 }
 
+function inboxCtx(req) {
+  return {
+    ctxTenantId: req.tenant?.tenantId,
+    ctxUserId: req.user?.userId,
+    ctxRole: req.user?.role,
+    ctxUserBranches: req.userBranches ?? null,
+    ctxParams: req.params,
+    ctxQuery: req.query,
+    ctxBody: req.body,
+  };
+}
+
+async function listInbox(req, res) {
+  const result = await notificationService.listInbox(inboxCtx(req));
+  if (!result.success) return sendFailure(res, result);
+  return response.paginated(res, result.data, result.meta);
+}
+
+async function markInboxRead(req, res) {
+  const result = await notificationService.markInboxRead(inboxCtx(req));
+  if (!result.success) return sendFailure(res, result);
+  return response.success(res, result.data);
+}
+
+async function composeInbox(req, res) {
+  const result = await notificationService.composeInbox(inboxCtx(req));
+  if (!result.success) return sendFailure(res, result);
+  return response.created(res, result.data);
+}
+
 module.exports = {
   listHistory,
   listTemplates,
@@ -145,4 +177,7 @@ module.exports = {
   saveSmsCredentials,
   saveEmailCredentials,
   getCredentials,
+  listInbox,
+  markInboxRead,
+  composeInbox,
 };

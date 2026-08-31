@@ -30,7 +30,9 @@ const publicRoutes      = require('./modules/public/public.routes');
 // Routes — Phase 3
 const pricingRoutes    = require('./modules/pricing/pricing.routes');
 const promotionRoutes  = require('./modules/promotions/promotion.routes');
-const packageRoutes       = require('./modules/packages/package.routes');
+const packageRoutes    = require('./modules/packages/package.routes');
+const catalogueRoutes  = require('./modules/catalogue/catalogue.routes');
+const ratingRoutes     = require('./modules/ratings/rating.routes');
 
 // Routes — Phase 4
 const notificationRoutes  = require('./modules/notifications/notification.routes');
@@ -41,6 +43,8 @@ const reportRoutes        = require('./modules/reports/report.routes');
 const staffIdCardRoutes   = require('./modules/staff-id-cards/staffIdCard.routes');
 const deviceRoutes        = require('./modules/devices/device.routes');
 const attendanceRoutes    = require('./modules/attendance/attendance.routes');
+const integrationRoutes   = require('./modules/integrations/integration.routes');
+const { apiClientRequestLog } = require('./middleware/apiClientRequestLog');
 
 function createApp() {
   const app = express();
@@ -74,7 +78,7 @@ function createApp() {
       },
       crossOriginEmbedderPolicy: true,
       crossOriginOpenerPolicy:   { policy: 'same-origin' },
-      crossOriginResourcePolicy: { policy: 'same-origin' },
+      crossOriginResourcePolicy: { policy: 'cross-origin' },
       dnsPrefetchControl:        { allow: false },
       frameguard:                { action: 'deny' },
       hidePoweredBy:             true,
@@ -96,18 +100,28 @@ function createApp() {
   app.use(
     cors({
       origin(origin, callback) {
-       
         if (!origin) return callback(null, true);
 
         if (env.cors.allowedOrigins.includes(origin)) {
-          return callback(null, true);
+          return callback(null, origin);
+        }
+
+        if (env.node.isDev) {
+          try {
+            const { hostname } = new URL(origin);
+            if (hostname === 'localhost' || hostname === '127.0.0.1') {
+              return callback(null, origin);
+            }
+          } catch {
+            // Fall through to reject.
+          }
         }
 
         logger.warn({ origin }, 'CORS rejected origin');
-        return callback(new Error(`Origin ${origin} not allowed`));
+        return callback(null, false);
       },
       methods:            ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-      allowedHeaders:     ['Content-Type', 'Authorization', 'X-Request-ID', 'X-Device-Key', 'X-Device-Secret'],
+      allowedHeaders:     ['Content-Type', 'Authorization', 'X-Request-ID', 'X-Device-Key', 'X-Device-Secret', 'X-Client-Key', 'X-Client-Secret'],
       exposedHeaders:     ['X-Request-ID', 'X-RateLimit-Limit', 'X-RateLimit-Remaining'],
       credentials:        true,
       maxAge:             86400, // 24h preflight cache
@@ -117,7 +131,7 @@ function createApp() {
 
   app.use(
     express.json({
-      limit:  '1mb',
+      limit:  '2mb',
       strict: true, 
     }),
   );
@@ -160,6 +174,7 @@ function createApp() {
   app.use('/api/v1/webhooks/payments', paymentWebhookRoutes);
 
   app.use(generalLimiter);
+  app.use(apiClientRequestLog);
 
 
   app.get('/health', (req, res) => {
@@ -185,6 +200,8 @@ function createApp() {
   app.use('/api/v1/pricing',       pricingRoutes);
   app.use('/api/v1/promotions',    promotionRoutes);
   app.use('/api/v1/packages',      packageRoutes);
+  app.use('/api/v1/catalogue',     catalogueRoutes);
+  app.use('/api/v1/reviews',       ratingRoutes);
 
   app.use('/api/v1/notifications', notificationRoutes);
 
@@ -194,6 +211,7 @@ function createApp() {
   app.use('/api/v1/staff',         staffIdCardRoutes);
   app.use('/api/v1/devices',       deviceRoutes);
   app.use('/api/v1/attendance',    attendanceRoutes);
+  app.use('/api/v1/integrations',  integrationRoutes);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

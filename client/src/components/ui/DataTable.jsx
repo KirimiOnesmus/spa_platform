@@ -28,7 +28,7 @@ export function TableShell({ title, action, search, onSearch, children }) {
   )
 }
 
-export function Table({ cols, rows, emptyLabel = 'No records found.' }) {
+export function Table({ cols, rows, emptyLabel = 'No records found.', onRowClick }) {
   return (
     <table className="w-full text-sm">
       <thead>
@@ -51,7 +51,14 @@ export function Table({ cols, rows, emptyLabel = 'No records found.' }) {
             </td>
           </tr>
         ) : rows.map((row, i) => (
-          <tr key={row.id ?? i} className="hover:bg-slate-800/40 transition-colors">
+          <tr
+            key={row.id ?? i}
+            className={`hover:bg-slate-800/40 transition-colors ${onRowClick ? 'cursor-pointer' : ''}`}
+            onClick={onRowClick ? (e) => {
+              if (e.target.closest('button, a, input, select, textarea, label')) return
+              onRowClick(row)
+            } : undefined}
+          >
             {cols.map(c => (
               <td key={c.key} className="px-5 py-3.5 text-slate-300">
                 {c.render ? c.render(row) : row[c.key]}

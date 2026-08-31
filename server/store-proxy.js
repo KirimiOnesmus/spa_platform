@@ -4,14 +4,20 @@ require('dotenv').config();
 
 const http       = require('http');
 const mongoose   = require('mongoose');
-const { STORE_SYNC } = require('../src/config/constants');
+const { STORE_SYNC } = require('./src/config/constants');
 
 
 
-const STORE_URI = process.env.STORE_SYNC_URI;
+const STORE_URI = (() => {
+  const dedicated = process.env.STORE_SYNC_URI;
+  const primary = process.env.MONGODB_URI;
+  if (dedicated && !/user:password@/i.test(dedicated)) return dedicated;
+  if (primary) return primary;
+  return dedicated;
+})();
 
 if (!STORE_URI) {
-  console.error('[store-proxy] STORE_SYNC_URI is not configured. Exiting.');
+  console.error('[store-proxy] STORE_SYNC_URI (or MONGODB_URI) is not configured. Exiting.');
   process.exit(1);
 }
 

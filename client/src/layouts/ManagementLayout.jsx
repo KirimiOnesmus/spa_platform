@@ -1,22 +1,18 @@
-import logo from '../assets/logo.svg'
 import { useState, useEffect } from 'react'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
-import {
-  RiBellLine, RiMenuLine, RiCloseLine, RiLogoutBoxLine,
-  RiShieldLine,
-  
-} from 'react-icons/ri'
-import { IoMdNotifications } from "react-icons/io";
+import { RiMenuLine, RiCloseLine, RiLogoutBoxLine } from 'react-icons/ri'
+import { IoMdNotifications } from 'react-icons/io'
 import { useSession } from '../stores/session'
 import { NAV_BY_ROLE, ROLES } from '../lib/auth'
 import NavIcon from '../components/ui/NavIcon'
+import BrandLockup from '../components/ui/BrandLockup'
 import ThemeToggle from '../components/ui/ThemeToggle'
 
 
 function groupNavItems(items) {
   const groups = {}
   for (const item of items) {
-    const g = item.group ?? 'Other'
+    const g = item.group ?? ''
     if (!groups[g]) groups[g] = []
     groups[g].push(item)
   }
@@ -55,14 +51,14 @@ function Sidebar({ open, onClose }) {
         ${open ? 'translate-x-0' : '-translate-x-full'}
         lg:translate-x-0 lg:sticky lg:top-0 lg:z-auto
       `}>
-       
+
         <div className="flex items-center justify-between px-4 py-4 border-b border-slate-800">
-          <img src={logo} alt="Logo" className="h-10 w-auto" />
+          <BrandLockup role={user?.role} tenantName={user?.tenant?.name} />
           <button
             type="button"
             aria-label="Close menu"
             onClick={onClose}
-            className="lg:hidden text-slate-500 hover:text-slate-300 p-1 rounded-lg hover:bg-slate-800"
+            className="lg:hidden text-slate-500 hover:text-slate-300 p-1 rounded-sm hover:bg-slate-800"
           >
             <RiCloseLine />
           </button>
@@ -70,18 +66,26 @@ function Sidebar({ open, onClose }) {
 
 
 
-        <nav className="flex-1 min-h-0 overflow-y-auto py-3 px-3 space-y-4">
+        <nav className="flex-1 min-h-0 overflow-y-auto py-3 px-1 space-y-4">
           {groups.map(([groupName, items]) => (
-            <div key={groupName}>
-              <p className="px-3 mb-1.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-500">
-                {groupName}
-              </p>
+            <div key={groupName || 'main'}>
+              {groupName ? (
+                <p className="px-3 mb-1.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-500">
+                  {groupName}
+                </p>
+              ) : null}
               <div className="space-y-0.5">
                 {items.map(item => (
                   <NavLink
                     key={item.path}
                     to={item.path}
-                    end={item.path.endsWith('/dashboard') || item.path === '/platform' || item.path === '/staff/schedule'}
+                    end={
+                      item.path.endsWith('/dashboard')
+                      || item.path === '/platform'
+                      || item.path === '/staff/schedule'
+                      || item.path === '/app/transfers'
+                      || item.path === '/app/transfers/new'
+                    }
                     onClick={onClose}
                     className={({ isActive }) =>
                       `${linkBase} ${isActive ? activeLink : inactiveLink}`
@@ -114,13 +118,19 @@ function Sidebar({ open, onClose }) {
 function TopBar({ onMenuOpen }) {
   const { user } = useSession()
   const location = useLocation()
+  const navigate = useNavigate()
 
   const seg = location.pathname.split('/').filter(Boolean)
   const rawTitle = seg[seg.length - 1] ?? 'Dashboard'
   const pageTitle = rawTitle.replace(/-/g, ' ').replace(/\b\w/g, c => c.toUpperCase())
+  const inboxPath = user?.role === ROLES.SYSTEM_ADMIN
+    ? '/platform/notices'
+    : user?.role === ROLES.STAFF
+      ? '/staff/inbox'
+      : '/app/inbox'
 
   return (
-    <header className="sticky top-0 z-30 flex h-18 shrink-0 items-center justify-between border-b border-slate-800 bg-slate-900/95 px-4 backdrop-blur md:px-6">
+    <header className="sticky top-0 z-30 flex h-19 shrink-0 items-center justify-between border-b border-slate-800 bg-slate-900/95 px-4 backdrop-blur md:px-6">
       <div className="flex min-w-0 items-center gap-3">
         <button
           type="button"
@@ -130,10 +140,8 @@ function TopBar({ onMenuOpen }) {
         >
           <RiMenuLine className="text-lg" />
         </button>
-        <div className="min-w-0">
-          <p className="truncate text-sm font-semibold text-white">{pageTitle}</p>
-          <p className="hidden text-[11px] text-slate-500 sm:block">Management overview</p>
-        </div>
+
+
       </div>
 
       <div className="flex items-center gap-1.5 sm:gap-2">
@@ -141,6 +149,7 @@ function TopBar({ onMenuOpen }) {
         <button
           type="button"
           aria-label="Notifications"
+          onClick={() => navigate(inboxPath)}
           className="relative rounded-xl p-2 text-slate-500 transition-colors hover:bg-slate-800 hover:text-slate-300"
         >
           <IoMdNotifications className="text-base" />

@@ -8,6 +8,7 @@ const { generateToken, hashToken } = require('../../utils/crypto');
 const { generateCardNumber } = require('../../utils/cardNumber');
 const { enqueueCardImage }   = require('../../utils/cardImageQueue');
 const { ROLES, LIMITS, ID_CARD_STATUS, AUDIT_ACTION } = require('../../config/constants');
+const tenantRepo = require('../../repositories/tenant.repository');
 
 const CARD_NUMBER_MAX_ATTEMPTS = 5;
 
@@ -33,7 +34,7 @@ function hasBranchAccess(branchId, userBranches) {
 // failure reason rather than throwing, matching the module convention.
 async function loadStaffMember({ ctxTenantId, ctxUserBranches, userId }) {
   const staff = await db.queryOne(
-    `SELECT u.user_id, u.tenant_id, u.name, u.role, u.status
+    `SELECT u.user_id, u.tenant_id, u.name, u.role, u.status, u.job_title, u.photo_url, u.created_at
        FROM users u
       WHERE u.user_id = ? AND u.tenant_id = ?`,
     [userId, ctxTenantId],
@@ -56,6 +57,27 @@ async function loadStaffMember({ ctxTenantId, ctxUserBranches, userId }) {
   }
 
   return { ok: true, staff, branchIds };
+}
+
+async function brandingFor(tenantId, staff, branchId) {
+  const tenant = await tenantRepo.findById(tenantId);
+  const branch = branchId
+    ? await db.queryOne('SELECT name FROM branches WHERE branch_id = ?', [branchId])
+    : null;
+  return {
+    tenantName: tenant?.name ?? '',
+    logoPath: tenant?.logo_path ?? null,
+    primaryColor: tenant?.primary_color || '#4c1d95',
+    secondaryColor: tenant?.secondary_color || '#c9a227',
+    jobTitle: staff.job_title || (
+      staff.role === 'manager' ? 'Manager'
+        : staff.role === 'dispatch_officer' ? 'Dispatch officer'
+          : 'Staff'
+    ),
+    photoUrl: staff.photo_url || null,
+    joinedAt: staff.created_at,
+    branchName: branch?.name ?? null,
+  };
 }
 
 async function issueCard(ctx) {
@@ -113,6 +135,7 @@ async function issueCard(ctx) {
   }
 
   const qrCode = await renderQrCode(rawToken);
+  const branding = await brandingFor(ctxTenantId, resolved.staff, homeBranchId);
   enqueueCardImage({
     cardId:     outcome.cardId,
     tenantId:   ctxTenantId,
@@ -131,8 +154,8 @@ async function issueCard(ctx) {
       branchId:   homeBranchId,
       status:     ID_CARD_STATUS.ACTIVE,
       qrCode,
-      // Returned exactly once, at issue time. It is never retrievable afterwards.
       qrToken:    rawToken,
+      ...branding,
     },
     audit: {
       action:     AUDIT_ACTION.ID_CARD_ISSUED,
@@ -163,6 +186,7 @@ async function regenerateQr(ctx) {
   ));
 
   const qrCode = await renderQrCode(rawToken);
+  const branding = await brandingFor(ctxTenantId, resolved.staff, card.branch_id);
   enqueueCardImage({
     cardId:     card.card_id,
     tenantId:   ctxTenantId,
@@ -178,6 +202,8 @@ async function regenerateQr(ctx) {
       version,
       qrCode,
       qrToken:    rawToken,
+      staffName:  resolved.staff.name,
+      ...branding,
     },
     audit: {
       action:     AUDIT_ACTION.ID_CARD_REGENERATED,
@@ -221,18 +247,33 @@ async function getCardForUser(ctx) {
   const { ctxTenantId, ctxUserId, ctxUserBranches, ctxRole, ctxParams } = ctx;
   const { userId } = ctxParams;
 
-  // Staff may read their own card and nobody else's.
-  if (ctxRole === ROLES.STAFF && userId !== ctxUserId) {
+  const selfReadable = ctxRole === ROLES.STAFF || ctxRole === ROLES.DISPATCH_OFFICER;
+  if (selfReadable && userId !== ctxUserId) {
     return { success: false, reason: 'STAFF_NOT_FOUND' };
   }
 
-  if (ctxRole !== ROLES.STAFF) {
+  if (!selfReadable) {
     const resolved = await loadStaffMember({ ctxTenantId, ctxUserBranches, userId });
     if (!resolved.ok) return { success: false, reason: resolved.reason };
   }
 
   const cards = await cardRepo.findByUser(userId, ctxTenantId);
-  return { success: true, data: cards };
+  const staff = await db.queryOne(
+    `SELECT user_id, name, role, job_title, photo_url, created_at
+       FROM users WHERE user_id = ? AND tenant_id = ?`,
+    [userId, ctxTenantId],
+  );
+  const branding = staff
+    ? await brandingFor(ctxTenantId, staff, cards[0]?.branch_id)
+    : {};
+  return {
+    success: true,
+    data: cards.map((card) => ({
+      ...card,
+      staffName: staff?.name ?? card.staff_name,
+      ...branding,
+    })),
+  };
 }
 
 async function listCards(ctx) {

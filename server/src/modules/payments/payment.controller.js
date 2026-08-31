@@ -5,6 +5,9 @@ const { auditLog } = require('../../middleware/auditLogger');
 const response = require('../../utils/response');
 
 const FAILURE = {
+  PAYMENT_REF_NOT_FOUND: (r) => response.notFound(r.res, 'Appointment or order not found'),
+  PAYMENT_BRANCH_FORBIDDEN: (r) => response.forbidden(r.res, 'You can only record payments for your branches'),
+  PAYMENT_ACCOUNT_REQUIRED: (r) => response.badRequest(r.res, 'A payment account is required for this method'),
 };
 
 function sendFailure(res, result) {

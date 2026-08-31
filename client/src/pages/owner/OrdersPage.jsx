@@ -1,131 +1,75 @@
-import { useEffect, useState } from "react";
-import Skeleton from "../../components/ui/Skeleton";
-import { RiShoppingCartLine } from "react-icons/ri";
-import { TableShell, Table } from "../../components/ui/DataTable";
-import StatusBadge from "../../components/ui/StatusBadge";
-import { EmptyState } from "../../components/ui/States";
-
-const ORDERS = [
-  {
-    id: "ORD-1023",
-    customer: "Jane Doe",
-    product: "Royal Argan Oil",
-    branch: "Westlands",
-    amount: "KES 2,500",
-    date: "25 Aug 2026",
-    status: "Processing",
-  },
-  {
-    id: "ORD-1022",
-    customer: "Mary Wanjiku",
-    product: "Hair Treatment Kit",
-    branch: "Nairobi CBD",
-    amount: "KES 4,000",
-    date: "25 Aug 2026",
-    status: "Paid",
-  },
-  {
-    id: "ORD-1021",
-    customer: "Ann Njeri",
-    product: "Body Scrub Set",
-    branch: "Westlands",
-    amount: "KES 3,200",
-    date: "24 Aug 2026",
-    status: "Delivered",
-  },
-  {
-    id: "ORD-1020",
-    customer: "Rose Kamau",
-    product: "Facial Kit",
-    branch: "Thika Road",
-    amount: "KES 1,800",
-    date: "24 Aug 2026",
-    status: "Dispatched",
-  },
-  {
-    id: "ORD-1019",
-    customer: "Faith Mwangi",
-    product: "Nail Kit",
-    branch: "Westlands",
-    amount: "KES 900",
-    date: "23 Aug 2026",
-    status: "Cancelled",
-  },
-];
-
-const COLS = [
-  {
-    key: "id",
-    label: "Order",
-    render: (r) => (
-      <span className="font-mono text-xs text-slate-400">{r.id}</span>
-    ),
-  },
-  {
-    key: "customer",
-    label: "Customer",
-    render: (r) => (
-      <span className="font-medium text-slate-200">{r.customer}</span>
-    ),
-  },
-  { key: "product", label: "Product" },
-  { key: "branch", label: "Branch" },
-  {
-    key: "amount",
-    label: "Amount",
-    render: (r) => (
-      <span className="text-emerald-400 font-medium">{r.amount}</span>
-    ),
-  },
-  {
-    key: "date",
-    label: "Date",
-    render: (r) => <span className="text-slate-500 text-xs">{r.date}</span>,
-  },
-  {
-    key: "status",
-    label: "Status",
-    render: (r) => <StatusBadge status={r.status} />,
-  },
-];
+import { useCallback, useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { RiShoppingCartLine } from 'react-icons/ri'
+import { TableShell, Table } from '../../components/ui/DataTable'
+import StatusBadge from '../../components/ui/StatusBadge'
+import { EmptyState, ErrorState, LoadingState } from '../../components/ui/States'
+import { Select } from '../../components/ui/FormField'
+import { ApiError, branchesApi, ordersApi } from '../../lib/api'
+import { formatDate, money, unwrapList, useAutoRefresh } from '../../lib/owner'
 
 export default function OrdersPage() {
-  const [loading, setLoading] = useState(true);
-   const [search, setSearch] = useState("");
-   
-  useEffect(() => {
-    const t = setTimeout(() => setLoading(false), 400);
-    return () => clearTimeout(t);
-  }, []);
-  if (loading)
-    return (
-      <div className="p-6 space-y-3">
-        <Skeleton className="h-10 w-full" />
-        <Skeleton className="h-32 w-full" />
-        <Skeleton className="h-32 w-full" />
-      </div>
-    );
- 
-  const filtered = ORDERS.filter(
-    (o) =>
-      o.id.toLowerCase().includes(search.toLowerCase()) ||
-      o.customer.toLowerCase().includes(search.toLowerCase()),
-  );
+  const navigate = useNavigate()
+  const [rows, setRows] = useState([])
+  const [branches, setBranches] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState(null)
+  const [search, setSearch] = useState('')
+  const [status, setStatus] = useState('')
+  const [branchId, setBranchId] = useState('')
+
+  const load = useCallback(async () => {
+    try {
+      const [list, branchRes] = await Promise.all([
+        ordersApi.list({ limit: 100, status: status || undefined, branchId: branchId || undefined }),
+        branchesApi.list({ limit: 100 }),
+      ])
+      setRows(unwrapList(list).map((r) => ({ ...r, id: r.order_id })))
+      setBranches(unwrapList(branchRes))
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not load orders')
+    } finally {
+      setLoading(false)
+    }
+  }, [status, branchId])
+
+  useEffect(() => { load() }, [load])
+  useAutoRefresh(load, 8000)
+
+  const filtered = rows.filter((r) => !search || r.customer_name?.toLowerCase().includes(search.toLowerCase()) || String(r.order_id).includes(search))
+  const cols = [
+    { key: 'id', label: 'Order', render: (r) => <span className="font-mono text-xs text-slate-400">{String(r.order_id).slice(0, 8)}</span> },
+    { key: 'customer', label: 'Customer', render: (r) => <span className="font-medium text-slate-200">{r.customer_name}</span> },
+    { key: 'branch', label: 'Branch', render: (r) => r.branch_name },
+    { key: 'amount', label: 'Amount', render: (r) => <span className="text-emerald-400 font-medium">{money(r.total_amount)}</span> },
+    { key: 'date', label: 'Date', render: (r) => <span className="text-slate-500 text-xs">{formatDate(r.created_at)}</span> },
+    { key: 'status', label: 'Status', render: (r) => <StatusBadge status={r.status} /> },
+  ]
+
+  if (loading) return <LoadingState label="Loading orders…" />
 
   return (
     <div className="space-y-5">
       <div>
         <h1 className="text-xl font-bold text-white">Orders</h1>
-        <p className="text-sm text-slate-500 mt-0.5">{ORDERS.length} orders</p>
+        <p className="text-sm text-slate-500 mt-0.5">{filtered.length} orders · auto-refreshing</p>
       </div>
-
+      {error && <ErrorState message={error} />}
+      <div className="flex gap-3">
+        <Select value={branchId} onChange={(e) => setBranchId(e.target.value)}>
+          <option value="">All branches</option>
+          {branches.map((b) => <option key={b.branch_id} value={b.branch_id}>{b.name}</option>)}
+        </Select>
+        <Select value={status} onChange={(e) => setStatus(e.target.value)}>
+          <option value="">All statuses</option>
+          {['pending_payment','confirmed','preparing','ready_for_pickup','out_for_delivery','in_transit','completed','cancelled','returned'].map((s) => <option key={s} value={s}>{s.replace(/_/g, ' ')}</option>)}
+        </Select>
+      </div>
       <TableShell search={search} onSearch={setSearch}>
-        {filtered.length === 0 ? (
-          <EmptyState icon={RiShoppingCartLine} title="No orders found." />
-        ) : (
-          <Table cols={COLS} rows={filtered} />
+        {filtered.length === 0 ? <EmptyState icon={RiShoppingCartLine} title="No orders found." /> : (
+          <Table cols={cols} rows={filtered} onRowClick={(r) => navigate(`/app/orders/${r.order_id}`)} />
         )}
       </TableShell>
     </div>
-  );
+  )
 }

@@ -5,8 +5,9 @@ const { proxyRead, proxyHealth } = require('../../config/storeClient');
 const db    = require('../../config/database');
 const redis = require('../../config/redis');
 const crypto = require('crypto');
-const { generateId } = require('../../utils/crypto');
+const { generateId, hashToken } = require('../../utils/crypto');
 const { API_SCOPE_DEFINITIONS, sanitizeScopes } = require('../../config/apiScopes');
+const apiClientRequestLogRepo = require('../../repositories/apiClientRequestLog.repository');
 
 
 
@@ -105,8 +106,8 @@ const ALLOWED_COLLECTIONS = [
   'refresh_tokens', 'tenant_api_clients',
 ];
 
-async function listTenants({ status, page, limit }) {
-  const { rows, total } = await tenantRepo.findAll({ status, page, limit });
+async function listTenants({ status, search, page, limit }) {
+  const { rows, total } = await tenantRepo.findAll({ status, search, page, limit });
   return { rows, total };
 }
 
@@ -216,13 +217,13 @@ async function timedCheck(check) {
 }
 
 async function getDetailedHealth() {
-  const [mysql, redis, secondaryStore] = await Promise.all([
+  const [mysql, redisHealth, secondaryStore] = await Promise.all([
     timedCheck(() => db.checkConnection()),
     timedCheck(() => redis.checkConnection()),
     timedCheck(async () => {
       const result = await proxyHealth();
       if (!result || result.status === 'unreachable' || result.storeReady === false) {
-        throw new Error('Secondary store unavailable');
+        throw new Error(result?.error || 'Secondary store unavailable');
       }
       return result;
     }),
@@ -235,9 +236,9 @@ async function getDetailedHealth() {
   const heapTotalMb = Math.round((memory.heapTotal / 1024 / 1024) * 10) / 10;
 
   return {
-    status: mysql.ok && redis.ok && secondaryStore.ok ? 'healthy' : 'degraded',
+    status: mysql.ok && redisHealth.ok && secondaryStore.ok ? 'healthy' : 'degraded',
     mysql,
-    redis,
+    redis: redisHealth,
     secondaryStore,
     application: {
       environment: process.env.NODE_ENV || 'development',
@@ -265,7 +266,7 @@ async function listApiClients({ search, tenantId, status } = {}) {
   const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
   return db.query(
     `SELECT c.client_id AS clientId, c.tenant_id AS tenantId, t.name AS tenantName,
-            c.name, c.client_key AS clientKey, c.allowed_origins AS allowedOrigins,
+            c.name, c.environment, c.client_key AS clientKey, c.allowed_origins AS allowedOrigins,
             c.scopes, c.is_active AS isActive, c.last_used_at AS lastUsedAt,
             c.created_at AS createdAt, c.updated_at AS updatedAt
        FROM tenant_api_clients c
@@ -292,12 +293,15 @@ function parseOrigins(value) {
 }
 
 function clientKey() { return `client_${crypto.randomBytes(18).toString('hex')}`; }
-function clientSecret() { return `sk_live_${crypto.randomBytes(32).toString('hex')}`; }
+function clientSecret(environment = 'production') {
+  const prefix = environment === 'sandbox' ? 'sk_test_' : 'sk_live_';
+  return `${prefix}${crypto.randomBytes(32).toString('hex')}`;
+}
 
 async function getApiClient(clientId) {
   const row = await db.queryOne(
     `SELECT c.client_id AS clientId, c.tenant_id AS tenantId, t.name AS tenantName,
-            c.name, c.client_key AS clientKey, c.allowed_origins AS allowedOrigins,
+            c.name, c.environment, c.client_key AS clientKey, c.allowed_origins AS allowedOrigins,
             c.scopes, c.is_active AS isActive, c.last_used_at AS lastUsedAt,
             c.revoked_at AS revokedAt,
             c.created_at AS createdAt, c.updated_at AS updatedAt
@@ -313,17 +317,18 @@ async function createApiClient({ tenantId, name, environment = 'production', all
   if (!tenantId || !name) return { success: false, reason: 'INVALID' };
   const tenant = await tenantRepo.findById(tenantId);
   if (!tenant) return { success: false, reason: 'TENANT_NOT_FOUND' };
+  const envName = environment === 'sandbox' ? 'sandbox' : 'production';
   const id = generateId();
   const key = clientKey();
-  const secret = clientSecret();
-  const hash = crypto.createHash('sha256').update(secret).digest('hex');
+  const secret = clientSecret(envName);
+  const hash = hashToken(secret);
   await db.query(
     `INSERT INTO tenant_api_clients
-      (client_id, tenant_id, name, client_key, client_secret_hash, allowed_origins, scopes, is_active, created_by)
-     VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)`,
-    [id, tenantId, name.trim(), key, hash, JSON.stringify(Array.isArray(allowedOrigins) ? allowedOrigins : []), JSON.stringify(sanitizeScopes(scopes)), createdBy || null],
+      (client_id, tenant_id, name, environment, client_key, client_secret_hash, allowed_origins, scopes, is_active, created_by)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`,
+    [id, tenantId, name.trim(), envName, key, hash, JSON.stringify(Array.isArray(allowedOrigins) ? allowedOrigins : []), JSON.stringify(sanitizeScopes(scopes)), createdBy || null],
   );
-  return { success: true, clientId: id, clientKey: key, clientSecret: secret, environment, scopes: sanitizeScopes(scopes) };
+  return { success: true, clientId: id, clientKey: key, clientSecret: secret, environment: envName, scopes: sanitizeScopes(scopes) };
 }
 
 async function updateApiClient(clientId, { name, environment, allowedOrigins, scopes }) {
@@ -331,6 +336,7 @@ async function updateApiClient(clientId, { name, environment, allowedOrigins, sc
   if (!existing) return { success: false, reason: 'NOT_FOUND' };
   const fields = []; const values = [];
   if (name !== undefined) { fields.push('name = ?'); values.push(String(name).trim()); }
+  if (environment !== undefined) { fields.push('environment = ?'); values.push(environment === 'sandbox' ? 'sandbox' : 'production'); }
   if (allowedOrigins !== undefined) { fields.push('allowed_origins = ?'); values.push(JSON.stringify(Array.isArray(allowedOrigins) ? allowedOrigins : [])); }
   if (scopes !== undefined) { fields.push('scopes = ?'); values.push(JSON.stringify(sanitizeScopes(scopes))); }
   if (fields.length) { values.push(clientId); await db.query(`UPDATE tenant_api_clients SET ${fields.join(', ')} WHERE client_id = ?`, values); }
@@ -345,6 +351,10 @@ async function revokeApiClient(clientId) {
 
 function listApiScopes() {
   return API_SCOPE_DEFINITIONS;
+}
+
+async function listApiClientActivity(query) {
+  return apiClientRequestLogRepo.findAll(query);
 }
 
 module.exports = {
@@ -362,6 +372,7 @@ module.exports = {
   updateApiClient,
   revokeApiClient,
   listApiScopes,
+  listApiClientActivity,
   getPlatformSettings,
   updatePlatformSettings,
 };

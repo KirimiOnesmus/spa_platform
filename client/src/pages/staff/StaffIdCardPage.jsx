@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react'
-import { RiIdCardLine } from 'react-icons/ri'
-import StatusBadge from '../../components/ui/StatusBadge'
+import { RiDownloadLine, RiIdCardLine } from 'react-icons/ri'
+import Button from '../../components/ui/Button'
+import StaffIdPreview from '../../components/ops/StaffIdPreview'
 import { EmptyState, ErrorState, LoadingState } from '../../components/ui/States'
 import { ApiError, staffIdApi } from '../../lib/api'
+import { printStaffIdCard } from '../../lib/staffIdPrint'
 import { useSession } from '../../stores/session'
 
 export default function StaffIdCardPage() {
@@ -41,41 +43,39 @@ export default function StaffIdCardPage() {
       <EmptyState
         icon={RiIdCardLine}
         title="No ID card issued yet."
-        body="Ask a manager to issue your staff ID card. You will use the printed QR to clock in and out."
+        body="Ask an owner or manager to issue your staff ID card. You will use the printed QR to clock in and out."
       />
     )
   }
 
-  return (
-    <div className="max-w-md space-y-5">
-      <div>
-        <h1 className="text-xl font-bold text-white">My ID Card</h1>
-        <p className="text-sm text-slate-500 mt-0.5">
-          Present the printed QR at your branch scanner to clock in and out. The QR itself is not stored here after printing.
-        </p>
-      </div>
+  function download() {
+    printStaffIdCard({
+      name: active.staffName || user?.name,
+      jobTitle: active.jobTitle,
+      cardNumber: active.card_number || active.cardNumber,
+      branchName: active.branch_name || active.branchName,
+      tenantName: active.tenantName,
+      joinedAt: active.joinedAt,
+      photoUrl: active.photoUrl,
+      qrCode: active.qrCode,
+      primaryColor: active.primaryColor,
+      secondaryColor: active.secondaryColor,
+      logoPath: active.logoPath,
+    })
+  }
 
-      <article className="rounded-2xl border border-slate-800 bg-slate-900 p-6 space-y-4">
-        <div className="flex items-start justify-between">
-          <div>
-            <p className="text-xs uppercase tracking-widest text-slate-500">Card number</p>
-            <p className="mt-1 font-mono tracking-[0.35em] text-lg text-white">{active.card_number}</p>
-          </div>
-          <StatusBadge status={active.status} />
+  return (
+    <div className="mx-auto max-w-full space-y-5">
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-bold text-white">My ID card</h1>
+          <p className="mt-0.5 text-sm text-slate-500">
+            Front and back in print layout. Download places both faces on a single page.
+          </p>
         </div>
-        <div className="grid grid-cols-2 gap-4 text-sm">
-          <div>
-            <p className="text-xs uppercase tracking-widest text-slate-500">Branch</p>
-            <p className="mt-1 text-slate-200">{active.branch_name || '—'}</p>
-          </div>
-          <div>
-            <p className="text-xs uppercase tracking-widest text-slate-500">Issued</p>
-            <p className="mt-1 text-slate-200">
-              {active.issued_at ? new Date(active.issued_at).toLocaleDateString('en-KE') : '—'}
-            </p>
-          </div>
-        </div>
-      </article>
+        <Button size="sm" icon={RiDownloadLine} onClick={download}>Download ID</Button>
+      </div>
+      <StaffIdPreview card={active} name={user?.name} />
     </div>
   )
 }

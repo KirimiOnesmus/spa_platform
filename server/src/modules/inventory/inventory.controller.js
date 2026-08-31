@@ -10,7 +10,11 @@ const FAILURE = {
   INVENTORY_ADJUSTPRODUCT_NOTFOUND_1: (r) => response.notFound(r.res, 'Product not found'),
   INVENTORY_ADJUSTPRODUCT_FORBIDDEN_2: (r) => response.forbidden(r.res, 'Branch access denied'),
   INVENTORY_GETTRANSFER_NOTFOUND_1: (r) => response.notFound(r.res, 'Transfer not found'),
-  INVENTORY_CREATETRANSFER_FORBIDDEN_1: (r) => response.forbidden(r.res, 'Branch access denied'),
+  INVENTORY_CREATETRANSFER_FORBIDDEN_1: (r) => response.forbidden(r.res, 'You can only transfer stock from your assigned branches'),
+  INVENTORY_CREATETRANSFER_NOTFOUND_2: (r) => response.notFound(r.res, 'Destination branch not found'),
+  INVENTORY_CREATETRANSFER_BADREQUEST_3: (r) => response.badRequest(r.res, 'From and to branches must be different'),
+  INVENTORY_CREATETRANSFER_SKU_4: (r) => response.badRequest(r.res, `No product found for code ${r.params.sku}`),
+  INVENTORY_GETTRANSFER_FORBIDDEN_2: (r) => response.forbidden(r.res, 'Transfer is outside your branches'),
   INVENTORY_UPDATETRANSFERSTATUS_NOTFOUND_1: (r) => response.notFound(r.res, 'Transfer not found'),
 };
 

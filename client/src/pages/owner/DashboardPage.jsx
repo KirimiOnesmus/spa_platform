@@ -1,4 +1,5 @@
 import { useEffect, useState, useCallback } from 'react'
+import { useNavigate } from 'react-router-dom'
 import {
   RiArrowRightLine,
   RiCalendarLine,
@@ -13,10 +14,14 @@ import {
   RiRefreshLine,
 } from 'react-icons/ri'
 import { useSession } from '../../stores/session'
+import { ROLES } from '../../lib/auth'
+import ManagerDashboard from './ManagerDashboard'
+import DispatchDashboard from '../dispatch/DispatchDashboard'
 import { reportsApi, appointmentsApi, ordersApi } from '../../lib/api'
 import StatusBadge from '../../components/ui/StatusBadge'
 import AvatarStack from '../../components/ui/AvatarStack'
 import DashboardSkeleton from './DashboardSkeleton'
+import { useAutoRefresh } from '../../lib/owner'
 
 
 const ACCENT = {
@@ -124,6 +129,14 @@ function EmptyRow({ message }) {
 
 export default function DashboardPage() {
   const { user } = useSession()
+  if (user?.role === ROLES.MANAGER) return <ManagerDashboard />
+  if (user?.role === ROLES.DISPATCH) return <DispatchDashboard />
+  return <OwnerDashboard />
+}
+
+function OwnerDashboard() {
+  const { user } = useSession()
+  const navigate = useNavigate()
 
   const [kpis,         setKpis]         = useState(null)
   const [appointments, setAppointments] = useState([])
@@ -133,9 +146,11 @@ export default function DashboardPage() {
   const [loading, setLoading] = useState(true)
   const [error,   setError]   = useState(null)
 
-  const load = useCallback(async () => {
-    setLoading(true)
-    setError(null)
+  const load = useCallback(async (silent = false) => {
+    if (!silent) {
+      setLoading(true)
+      setError(null)
+    }
     try {
       const today = new Date().toISOString().split('T')[0]
 
@@ -167,13 +182,15 @@ export default function DashboardPage() {
         : (orderData?.orders ?? orderData?.data ?? [])
       setOrders(orderList)
     } catch (err) {
-      setError(err.message ?? 'Failed to load dashboard data')
+      if (!silent) setError(err.message ?? 'Failed to load dashboard data')
     } finally {
-      setLoading(false)
+      if (!silent) setLoading(false)
     }
   }, [])
 
+  const refresh = useCallback(() => load(true), [load])
   useEffect(() => { load() }, [load])
+  useAutoRefresh(refresh, 15000)
 
   if (loading) return <DashboardSkeleton />
 
@@ -255,7 +272,7 @@ export default function DashboardPage() {
       </section>
 
       {/* Error banner */}
-      {error && <ErrorBanner message={error} onRetry={load} />}
+      {error && <ErrorBanner message={error} onRetry={() => load()} />}
 
       {/* KPI cards */}
       <section aria-label="Key metrics" className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -269,7 +286,7 @@ export default function DashboardPage() {
 
         {/* Today's schedule */}
         <div className="dashboard-card overflow-hidden">
-          <SectionHeader icon={RiCalendarLine} title="Today's schedule" action="View all" />
+          <SectionHeader icon={RiCalendarLine} title="Today's schedule" action="View all" onAction={() => navigate('/app/appointments')} />
           <div className="divide-y divide-slate-800">
             {appointments.length === 0
               ? <EmptyRow message="No appointments scheduled for today." />
@@ -284,7 +301,11 @@ export default function DashboardPage() {
                   return (
                     <div
                       key={apt.appointment_id ?? apt.id}
-                      className="grid grid-cols-[72px_minmax(0,1fr)_auto] items-center gap-3 px-5 py-4 transition-colors hover:bg-slate-800/30 sm:grid-cols-[88px_minmax(0,1fr)_auto]"
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => apt.appointment_id && navigate(`/app/appointments/${apt.appointment_id}`)}
+                      onKeyDown={(e) => { if (e.key === 'Enter' && apt.appointment_id) navigate(`/app/appointments/${apt.appointment_id}`) }}
+                      className="grid grid-cols-[72px_minmax(0,1fr)_auto] items-center gap-3 px-5 py-4 transition-colors hover:bg-slate-800/30 sm:grid-cols-[88px_minmax(0,1fr)_auto] cursor-pointer"
                     >
                       <div>
                         <p className="text-sm font-semibold text-slate-200">{displayTime || '—'}</p>
@@ -314,7 +335,7 @@ export default function DashboardPage() {
 
         {/* Recent orders */}
         <div className="dashboard-card overflow-hidden">
-          <SectionHeader icon={RiShoppingBag3Line} title="Recent orders" action="Open orders" />
+          <SectionHeader icon={RiShoppingBag3Line} title="Recent orders" action="Open orders" onAction={() => navigate('/app/orders')} />
           <div className="divide-y divide-slate-800">
             {orders.length === 0
               ? <EmptyRow message="No recent orders." />
@@ -325,7 +346,14 @@ export default function DashboardPage() {
                   const status   = order.status ?? 'pending'
 
                   return (
-                    <div key={order.order_id ?? order.id} className="px-5 py-4 transition-colors hover:bg-slate-800/30">
+                    <div
+                      key={order.order_id ?? order.id}
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => order.order_id && navigate(`/app/orders/${order.order_id}`)}
+                      onKeyDown={(e) => { if (e.key === 'Enter' && order.order_id) navigate(`/app/orders/${order.order_id}`) }}
+                      className="px-5 py-4 transition-colors hover:bg-slate-800/30 cursor-pointer"
+                    >
                       <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0">
                           <p className="font-mono text-[11px] text-slate-500">{orderId}</p>
@@ -342,7 +370,7 @@ export default function DashboardPage() {
             }
           </div>
           <div className="border-t border-slate-800 px-5 py-3">
-            <button type="button" className="text-xs font-semibold text-indigo-400 hover:text-indigo-300">
+            <button type="button" onClick={() => navigate('/app/orders')} className="text-xs font-semibold text-indigo-400 hover:text-indigo-300">
               All orders
             </button>
           </div>

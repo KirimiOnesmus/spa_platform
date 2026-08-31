@@ -2,19 +2,10 @@ import { useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { RiLockPasswordLine } from "react-icons/ri";
 import { authApi } from "../../lib/api";
+import { describePasswordProblem } from "../../lib/passwordPolicy";
 import Button from "../../components/ui/Button";
-import { FormField, Input } from "../../components/ui/FormField";
-
-const MIN_LENGTH = 12;
-
-function describePasswordProblem(password) {
-  if (password.length < MIN_LENGTH) return `Use at least ${MIN_LENGTH} characters.`;
-  if (!/[a-z]/.test(password)) return "Include a lowercase letter.";
-  if (!/[A-Z]/.test(password)) return "Include an uppercase letter.";
-  if (!/\d/.test(password)) return "Include a number.";
-  if (!/[^A-Za-z0-9]/.test(password)) return "Include a special character.";
-  return null;
-}
+import { FormField } from "../../components/ui/FormField";
+import { PasswordChecklist, PasswordField } from "../../components/ui/PasswordField";
 
 export default function ResetPasswordPage() {
   const [searchParams] = useSearchParams();
@@ -77,28 +68,22 @@ export default function ResetPasswordPage() {
           ) : (
             <form onSubmit={handleSubmit} className="space-y-4">
               <FormField label="New password" required>
-                <Input
-                  type="password"
+                <PasswordField
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
                   autoComplete="new-password"
                   autoFocus
                 />
+                <PasswordChecklist password={newPassword} />
               </FormField>
 
               <FormField label="Confirm new password" required>
-                <Input
-                  type="password"
+                <PasswordField
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
                   autoComplete="new-password"
                 />
               </FormField>
-
-              <p className="text-xs text-slate-600">
-                At least {MIN_LENGTH} characters with upper and lower case, a number and a
-                special character.
-              </p>
 
               {error && (
                 <p className="text-xs text-red-400 bg-red-500/10 border border-red-500/20 px-3 py-2 rounded-lg">

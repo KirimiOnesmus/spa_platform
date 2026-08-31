@@ -17,6 +17,7 @@ import {
   Textarea,
 } from "../../components/ui/FormField";
 import { ErrorState, LoadingState } from "../../components/ui/States";
+import { PasswordField } from "../../components/ui/PasswordField";
 import { platformApi } from "../../lib/api";
 
 const EMPTY = {
@@ -565,19 +566,17 @@ export default function TenantFormPage() {
 
               <FormField
                 label="New password"
-                hint="Optional. Minimum 12 characters."
+                hint="Optional. Leave blank to keep the current password."
               >
-                <Input
-                  type="password"
-                  value={
-                    form.owner.password ?? ""
-                  }
+                <PasswordField
+                  value={form.owner.password ?? ""}
                   onChange={(e) =>
                     updateOwner(
                       "password",
                       e.target.value,
                     )
                   }
+                  autoComplete="new-password"
                 />
               </FormField>
 

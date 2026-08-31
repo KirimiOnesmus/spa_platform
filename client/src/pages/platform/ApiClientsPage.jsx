@@ -1,5 +1,4 @@
 import { useEffect, useState,useMemo,useCallback } from "react";
-import Skeleton from "../../components/ui/Skeleton";
 import { Link, useNavigate } from "react-router-dom";
 import {
   RiAddLine,
@@ -14,6 +13,7 @@ import Button from "../../components/ui/Button";
 import { Input, Select } from "../../components/ui/FormField";
 import StatusBadge from "../../components/ui/StatusBadge";
 import { platformApi } from "../../lib/api";
+import { tenantIdOf } from "../../lib/records";
 import {
   ErrorBox,
   EmptyState,
@@ -38,9 +38,14 @@ export default function ApiClientsPage() {
     setLoading(true);
     setError(null);
     try {
+      const query = {
+        tenantId: filters.tenantId || undefined,
+        status: filters.status || undefined,
+        search: filters.search.trim() || undefined,
+      };
       const [clientResult, tenantResult] = await Promise.all([
-        platformApi.listApiClients(filters),
-        platformApi.listTenants({ limit: 100 }),
+        platformApi.listApiClients(query),
+        platformApi.listTenants({ limit: 500 }),
       ]);
       const clientData = clientResult?.data ?? clientResult;
       setClients(Array.isArray(clientData) ? clientData : []);
@@ -51,17 +56,20 @@ export default function ApiClientsPage() {
     } finally {
       setLoading(false);
     }
-  }, [filters]);
-
-
-  useEffect(() => {
-    const t = setTimeout(() => setLoading(false), 400);
-    return () => clearTimeout(t);
-  }, []);
+  }, [filters.tenantId, filters.status]);
 
   useEffect(() => {
     load();
   }, [load]);
+
+  const visibleClients = useMemo(() => {
+    const q = filters.search.trim().toLowerCase();
+    if (!q) return clients;
+    return clients.filter((c) =>
+      [c.name, c.tenantName, c.clientKey, c.clientId]
+        .some((v) => String(v ?? "").toLowerCase().includes(q)),
+    );
+  }, [clients, filters.search]);
 
   const stats = useMemo(
     () => ({
@@ -71,15 +79,6 @@ export default function ApiClientsPage() {
     }),
     [clients],
   );
-
-  if (loading)
-    return (
-      <div className="p-6 space-y-3">
-        <Skeleton className="h-10 w-full" />
-        <Skeleton className="h-32 w-full" />
-        <Skeleton className="h-32 w-full" />
-      </div>
-    );
 
 
 
@@ -135,11 +134,14 @@ export default function ApiClientsPage() {
             }
           >
             <option value="">All tenants</option>
-            {tenants.map((t) => (
-              <option key={t.tenantId} value={t.tenantId}>
-                {t.name}
-              </option>
-            ))}
+            {tenants.map((t) => {
+              const id = tenantIdOf(t);
+              return (
+                <option key={id} value={id}>
+                  {t.name}
+                </option>
+              );
+            })}
           </Select>
           <Select
             value={filters.status}
@@ -164,7 +166,7 @@ export default function ApiClientsPage() {
             <div className="p-8 text-sm text-slate-500">
               Loading API clients…
             </div>
-          ) : clients.length === 0 ? (
+          ) : visibleClients.length === 0 ? (
             <EmptyState
               icon={RiKey2Line}
               title="No API clients"
@@ -180,7 +182,7 @@ export default function ApiClientsPage() {
             />
           ) : (
             <div className="divide-y divide-slate-800">
-              {clients.map((client) => (
+              {visibleClients.map((client) => (
                 <div
                   key={client.clientId}
                   className="px-5 py-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4 hover:bg-slate-800/30"
@@ -202,6 +204,8 @@ export default function ApiClientsPage() {
                       </div>
                       <div className="text-sm text-slate-400 mt-1">
                         {client.tenantName || client.tenant?.name || "Tenant"} ·{" "}
+                        <span className="capitalize">{client.environment || "production"}</span>
+                        {" · "}
                         <code className="text-slate-500">
                           {client.clientKey || client.clientId}
                         </code>

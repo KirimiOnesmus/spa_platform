@@ -1,4 +1,5 @@
 import { useEffect, useState, useMemo, useCallback } from "react";
+import { useSearchParams } from "react-router-dom";
 
 import {
   RiAddLine,
@@ -264,8 +265,8 @@ function UserForm({
     email: user?.email ?? "",
     phone: user?.phone ?? "",
     role: user?.role ?? "owner",
-    tenantId: user?.tenant_id ?? "",
-    branchIds: user?.branch_ids ?? [],
+    tenantId: user?.tenant_id ?? user?.tenantId ?? "",
+    branchIds: user?.branch_ids ?? user?.branchIds ?? [],
   });
 
   const [saving, setSaving] = useState(false);
@@ -643,6 +644,7 @@ function ResetPasswordModal({
 
 export default function UsersPage() {
   const { user: currentUser } = useSession();
+  const [searchParams] = useSearchParams();
 
   const [loading, setLoading] =
     useState(true);
@@ -664,6 +666,9 @@ export default function UsersPage() {
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("");
   const [role, setRole] = useState("");
+  const [tenantId, setTenantId] = useState(
+    searchParams.get("tenantId") || "",
+  );
 
   const [error, setError] = useState(null);
   const [busyId, setBusyId] = useState(null);
@@ -709,6 +714,8 @@ export default function UsersPage() {
             status || undefined,
           role:
             role || undefined,
+          tenantId:
+            tenantId || undefined,
         });
 
       setRows(
@@ -734,6 +741,7 @@ export default function UsersPage() {
     search,
     status,
     role,
+    tenantId,
   ]);
 
 
@@ -1097,6 +1105,28 @@ export default function UsersPage() {
                   </option>
                 ),
               )}
+            </select>
+
+            <select
+              value={tenantId}
+              onChange={(e) => {
+                setMeta((current) => ({
+                  ...current,
+                  page: 1,
+                }));
+                setTenantId(e.target.value);
+              }}
+              className="px-3 py-1.5 rounded-lg bg-slate-950/40 border border-slate-700 text-sm text-slate-300 focus:border-indigo-500 focus:outline-none max-w-[12rem]"
+            >
+              <option value="">All tenants</option>
+              {(options.tenants ?? []).map((tenant) => (
+                <option
+                  key={tenant.tenant_id ?? tenant.tenantId}
+                  value={tenant.tenant_id ?? tenant.tenantId}
+                >
+                  {tenant.name}
+                </option>
+              ))}
             </select>
 
             <select

@@ -5,6 +5,16 @@ const { auditLog } = require('../../middleware/auditLogger');
 const { AUDIT_ACTION } = require('../../config/constants');
 const response     = require('../../utils/response');
 const logger       = require('../../utils/logger');
+const tenantRepo   = require('../../repositories/tenant.repository');
+
+function actorFromUser(user) {
+  if (!user) return {};
+  return {
+    actorId:   user.userId ?? user.user_id ?? null,
+    actorRole: user.role ?? null,
+    tenantId:  user.tenantId ?? user.tenant_id ?? null,
+  };
+}
 
 async function login(req, res) {
   const { email, password } = req.body;
@@ -20,6 +30,9 @@ async function login(req, res) {
       status:        'failure',
       failureReason: result.reason,
       changes:       { email },
+      targetType:    'user',
+      targetId:      result.actor?.userId ?? null,
+      ...actorFromUser(result.actor),
     });
 
     if (result.reason === 'ACCOUNT_LOCKED') {
@@ -41,7 +54,13 @@ async function login(req, res) {
     });
   }
 
-  auditLog({ req, action: AUDIT_ACTION.LOGIN, targetId: result.user.userId });
+  auditLog({
+    req,
+    action:     AUDIT_ACTION.LOGIN,
+    targetType: 'user',
+    targetId:   result.user.userId,
+    ...actorFromUser(result.user),
+  });
 
   return response.success(res, {
     accessToken:  result.accessToken,
@@ -62,7 +81,13 @@ async function verifyMfa(req, res) {
     return response.unauthorized(res, 'Invalid MFA code');
   }
 
-  auditLog({ req, action: AUDIT_ACTION.LOGIN, targetId: result.user.userId });
+  auditLog({
+    req,
+    action:     AUDIT_ACTION.LOGIN,
+    targetType: 'user',
+    targetId:   result.user.userId,
+    ...actorFromUser(result.user),
+  });
 
   return response.success(res, {
     accessToken:  result.accessToken,
@@ -97,7 +122,11 @@ async function refreshToken(req, res) {
     return response.unauthorized(res, 'Invalid or expired session');
   }
 
-  auditLog({ req, action: AUDIT_ACTION.TOKEN_REFRESHED });
+  auditLog({
+    req,
+    action: AUDIT_ACTION.TOKEN_REFRESHED,
+    ...actorFromUser(result.user),
+  });
 
   return response.success(res, {
     accessToken:  result.accessToken,
@@ -108,8 +137,12 @@ async function refreshToken(req, res) {
 
 async function logout(req, res) {
   const { refreshToken: rawToken } = req.body;
-  await authService.logout({ rawToken });
-  auditLog({ req, action: AUDIT_ACTION.LOGOUT });
+  const result = await authService.logout({ rawToken });
+  auditLog({
+    req,
+    action: AUDIT_ACTION.LOGOUT,
+    ...actorFromUser(result?.user),
+  });
   return response.noContent(res);
 }
 
@@ -145,6 +178,9 @@ async function changePassword(req, res) {
     userId:          req.user.userId,
     currentPassword,
     newPassword,
+    ipAddress:       req.ip,
+    userAgent:       req.headers['user-agent'],
+    mfaVerified:     req.user.mfaVerified === true,
   });
 
   if (!result.success) {
@@ -152,7 +188,12 @@ async function changePassword(req, res) {
   }
 
   auditLog({ req, action: AUDIT_ACTION.PASSWORD_CHANGED, targetId: req.user.userId });
-  return response.noContent(res);
+  return response.success(res, {
+    accessToken:  result.accessToken,
+    refreshToken: result.refreshToken,
+    expiresAt:    result.expiresAt,
+    user:         result.user,
+  });
 }
 
 async function requestPasswordReset(req, res) {
@@ -194,14 +235,25 @@ async function resetPassword(req, res) {
 }
 
 async function getMe(req, res) {
+  let tenantName = null;
+  if (req.user.tenantId) {
+    const tenant = await tenantRepo.findById(req.user.tenantId);
+    tenantName = tenant?.name ?? null;
+  }
+
   return response.success(res, {
     userId:      req.user.userId,
     name:        req.user.name,
     email:       req.user.email,
+    phone:       req.user.phone,
+    jobTitle:    req.user.jobTitle,
+    photoUrl:    req.user.photoUrl,
     role:        req.user.role,
     tenantId:    req.user.tenantId,
+    tenantName,
     totpEnabled: req.user.totpEnabled,
     mustChangePassword: req.user.mustChangePassword ?? false,
+    branchScope: req.userBranches ?? null,
   });
 }
 

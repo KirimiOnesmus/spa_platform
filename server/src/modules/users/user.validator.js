@@ -15,6 +15,14 @@ const userIdParam = Joi.object({
   userId: schemas.uuidParam,
 });
 
+const photoUrl = Joi.string().max(400000).allow('', null)
+  .custom((value, helpers) => {
+    if (!value) return value;
+    if (value.startsWith('data:image/') || /^https?:\/\//i.test(value)) return value;
+    return helpers.error('any.invalid');
+  })
+  .messages({ 'any.invalid': 'Photo must be an image URL or an uploaded image' });
+
 const createUser = Joi.object({
   name:      schemas.name.required(),
   email:     schemas.email.required(),
@@ -23,6 +31,8 @@ const createUser = Joi.object({
                .valid(ROLES.MANAGER, ROLES.STAFF, ROLES.DISPATCH_OFFICER)
                .required(),
   password:  schemas.password.required(),
+  jobTitle:  Joi.string().trim().max(150).allow('', null).optional(),
+  photoUrl,
   branchIds: Joi.array().items(Joi.string().uuid()).min(1).optional(),
 });
 
@@ -31,9 +41,12 @@ const updateUserParams = Joi.object({
 });
 
 const updateUserBody = Joi.object({
-  name:   schemas.name.optional(),
-  phone:  schemas.phone.optional(),
-  status: Joi.string().valid('active', 'inactive', 'suspended').optional(),
+  name:     schemas.name.optional(),
+  phone:    schemas.phone.optional(),
+  status:   Joi.string().valid('active', 'inactive', 'suspended').optional(),
+  jobTitle: Joi.string().trim().max(150).allow('', null).optional(),
+  photoUrl,
+  role:     Joi.string().valid(ROLES.MANAGER, ROLES.STAFF, ROLES.DISPATCH_OFFICER).optional(),
 }).min(1);
 
 const assignBranchParams = Joi.object({

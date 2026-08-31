@@ -50,6 +50,9 @@ async function clientAuthenticate(req, res, next) {
     const credentials = readCredentials(req);
 
     if (!credentials || !credentials.clientKey || !credentials.clientSecret) {
+      req.apiClientError = 'Client credentials required';
+      req.apiClientErrorCode = 'UNAUTHORIZED';
+      req.apiClientOutcome = 'auth_failed';
       return unauthorized(res, 'Client credentials required');
     }
 
@@ -72,14 +75,25 @@ async function clientAuthenticate(req, res, next) {
 
     if (!client || !secretValid) {
       logger.warn({ clientKey: credentials.clientKey, ip: req.ip }, 'API client authentication failed');
+      req.apiClientError = 'Invalid client credentials';
+      req.apiClientErrorCode = 'UNAUTHORIZED';
+      req.apiClientOutcome = 'auth_failed';
       return unauthorized(res, 'Invalid client credentials');
     }
 
     if (!client.is_active) {
+      req.apiClient = { clientId: client.client_id, tenantId: client.tenant_id, name: client.name, scopes: [] };
+      req.apiClientError = 'Client revoked';
+      req.apiClientErrorCode = 'UNAUTHORIZED';
+      req.apiClientOutcome = 'auth_failed';
       return unauthorized(res, 'Invalid client credentials');
     }
 
     if (client.tenant_status === TENANT_STATUS.SUSPENDED || client.tenant_status === TENANT_STATUS.CLOSED) {
+      req.apiClient = { clientId: client.client_id, tenantId: client.tenant_id, name: client.name, scopes: parseScopes(client.scopes) };
+      req.apiClientError = 'Tenant is not active';
+      req.apiClientErrorCode = 'FORBIDDEN';
+      req.apiClientOutcome = 'forbidden';
       return forbidden(res, 'Tenant is not active');
     }
 
@@ -87,6 +101,10 @@ async function clientAuthenticate(req, res, next) {
     const allowedOrigins = parseAllowedOrigins(client.allowed_origins);
     if (origin && allowedOrigins.length > 0 && !allowedOrigins.includes(origin)) {
       logger.warn({ clientId: client.client_id, origin }, 'API client origin not allowed');
+      req.apiClient = { clientId: client.client_id, tenantId: client.tenant_id, name: client.name, scopes: parseScopes(client.scopes) };
+      req.apiClientError = 'Origin not allowed for this client';
+      req.apiClientErrorCode = 'FORBIDDEN';
+      req.apiClientOutcome = 'forbidden';
       return forbidden(res, 'Origin not allowed for this client');
     }
 
@@ -107,6 +125,9 @@ async function clientAuthenticate(req, res, next) {
     return next();
   } catch (err) {
     logger.error({ err }, 'Client authentication middleware error');
+    req.apiClientError = 'Authentication failed';
+    req.apiClientErrorCode = 'UNAUTHORIZED';
+    req.apiClientOutcome = 'auth_failed';
     return unauthorized(res, 'Authentication failed');
   }
 }
@@ -125,11 +146,18 @@ function parseAllowedOrigins(value) {
 function requireScope(...required) {
   return (req, res, next) => {
     if (!req.apiClient) {
+      req.apiClientError = 'Client authentication required';
+      req.apiClientErrorCode = 'UNAUTHORIZED';
+      req.apiClientOutcome = 'auth_failed';
       return unauthorized(res, 'Client authentication required');
     }
 
     const missing = required.filter((scope) => !req.apiClient.scopes.includes(scope));
     if (missing.length > 0) {
+      req.apiClientMissingScopes = missing;
+      req.apiClientError = `Missing required scope: ${missing.join(', ')}`;
+      req.apiClientErrorCode = 'FORBIDDEN';
+      req.apiClientOutcome = 'forbidden';
       return forbidden(res, `Missing required scope: ${missing.join(', ')}`);
     }
 
@@ -137,4 +165,4 @@ function requireScope(...required) {
   };
 }
 
-module.exports = { clientAuthenticate, requireScope };
+module.exports = { clientAuthenticate, requireScope, readCredentials };

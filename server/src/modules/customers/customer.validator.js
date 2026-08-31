@@ -31,6 +31,14 @@ const updateCustomerBody = Joi.object({
     notes:            Joi.string().trim().max(2000),
   }).min(1);
 
+const rewardCustomerBody = Joi.object({
+    discountType:  Joi.string().valid('percentage','fixed').required(),
+    discountValue: Joi.number().min(0).precision(2).required(),
+    validDays:     Joi.number().integer().min(1).max(365).default(30),
+    message:       Joi.string().trim().max(500).optional(),
+    channels:      Joi.array().items(Joi.string().valid('sms','email','whatsapp')).min(1).default(['sms']),
+  });
+
 module.exports = {
   listCustomersQuery,
   getCustomerParams,
@@ -39,4 +47,5 @@ module.exports = {
   createCustomerBody,
   updateCustomerParams,
   updateCustomerBody,
+  rewardCustomerBody,
 };

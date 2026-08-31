@@ -34,7 +34,7 @@ async function findByTenant(
 
   const [rows, [{ total }]] = await Promise.all([
     db.query(
-      `SELECT s.service_id, s.tenant_id, s.category_id, s.name, s.description,
+      `SELECT s.service_id, s.tenant_id, s.category_id, s.name, s.description, s.image_url,
               s.duration_minutes, s.base_price, s.deposit_required, s.deposit_amount,
               s.is_active, s.display_order, s.created_at,
               sc.name AS category_name
@@ -53,7 +53,7 @@ async function findByTenant(
 
 async function findByBranch(branchId, tenantId) {
   return db.query(
-    `SELECT s.service_id, s.name, s.description, s.duration_minutes,
+    `SELECT s.service_id, s.name, s.description, s.image_url, s.duration_minutes,
             s.base_price, s.deposit_required, s.deposit_amount,
             bs.custom_price, bs.custom_duration, bs.is_available,
             sc.name AS category_name,
@@ -76,6 +76,7 @@ async function create({
   categoryId,
   name,
   description,
+  imageUrl,
   durationMinutes,
   basePrice,
   depositRequired,
@@ -89,6 +90,7 @@ async function create({
     category_id: categoryId ?? null,
     name,
     description: description ?? null,
+    image_url: imageUrl ?? null,
     duration_minutes: durationMinutes ?? 60,
     base_price: basePrice ?? 0,
     deposit_required: depositRequired ? 1 : 0,
@@ -99,15 +101,16 @@ async function create({
 
   await db.query(
     `INSERT INTO services
-       (service_id, tenant_id, category_id, name, description, duration_minutes,
+       (service_id, tenant_id, category_id, name, description, image_url, duration_minutes,
         base_price, deposit_required, deposit_amount, display_order, is_active)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       payload.service_id,
       payload.tenant_id,
       payload.category_id,
       payload.name,
       payload.description,
+      payload.image_url,
       payload.duration_minutes,
       payload.base_price,
       payload.deposit_required,
@@ -131,6 +134,7 @@ async function update(serviceId, tenantId, fields) {
   const allowed = [
     "name",
     "description",
+    "image_url",
     "duration_minutes",
     "base_price",
     "deposit_required",

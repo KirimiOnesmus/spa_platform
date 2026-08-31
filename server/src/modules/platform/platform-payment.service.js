@@ -19,6 +19,7 @@ function normalizeAccount(row) {
     merchantReference: row.merchant_reference ?? null,
     isDefault: Boolean(row.is_default),
     isActive: Boolean(row.is_active),
+    verificationStatus: row.verification_status ?? 'unverified',
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -46,7 +47,7 @@ async function listAccounts({ tenantId, provider, status, search, page = 1, limi
     db.query(`
       SELECT pa.account_id, pa.tenant_id, t.name AS tenant_name, t.slug AS tenant_slug,
              pa.branch_id, b.name AS branch_name, pa.provider, pa.account_name,
-             pa.merchant_reference, pa.is_default, pa.is_active, pa.created_at, pa.updated_at
+             pa.merchant_reference, pa.is_default, pa.is_active, pa.verification_status, pa.created_at, pa.updated_at
         FROM payment_accounts pa
         JOIN tenants t ON t.tenant_id = pa.tenant_id
         LEFT JOIN branches b ON b.branch_id = pa.branch_id AND b.tenant_id = pa.tenant_id
@@ -83,7 +84,7 @@ async function getAccount(accountId) {
   const row = await db.queryOne(`
     SELECT pa.account_id, pa.tenant_id, t.name AS tenant_name, t.slug AS tenant_slug,
            pa.branch_id, b.name AS branch_name, pa.provider, pa.account_name,
-           pa.merchant_reference, pa.is_default, pa.is_active, pa.created_at, pa.updated_at
+           pa.merchant_reference, pa.is_default, pa.is_active, pa.verification_status, pa.created_at, pa.updated_at
       FROM payment_accounts pa
       JOIN tenants t ON t.tenant_id = pa.tenant_id
       LEFT JOIN branches b ON b.branch_id = pa.branch_id AND b.tenant_id = pa.tenant_id
@@ -111,15 +112,15 @@ async function createAccount({ tenantId, branchId, provider, accountName, mercha
     }
     await db.query(`
       INSERT INTO payment_accounts
-        (account_id, tenant_id, branch_id, provider, account_name, merchant_reference, credentials_ref, is_default, is_active, created_by)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`,
+        (account_id, tenant_id, branch_id, provider, account_name, merchant_reference, credentials_ref, is_default, is_active, verification_status, created_by)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 'verified', ?)`,
       [accountId, tenantId, branchId ?? null, provider, accountName, merchantReference ?? null, credentialsRef, isDefault ? 1 : 0, createdBy ?? null], conn);
   });
 
   return { success: true, account: await getAccount(accountId) };
 }
 
-async function updateAccount(accountId, { branchId, provider, accountName, merchantReference, isDefault, isActive, credentials }) {
+async function updateAccount(accountId, { branchId, provider, accountName, merchantReference, isDefault, isActive, credentials, verificationStatus }) {
   const existing = await db.queryOne('SELECT account_id, tenant_id FROM payment_accounts WHERE account_id = ?', [accountId]);
   if (!existing) return { success: false, reason: 'NOT_FOUND' };
 
@@ -141,7 +142,12 @@ async function updateAccount(accountId, { branchId, provider, accountName, merch
     if (merchantReference !== undefined) { updates.push('merchant_reference = ?'); values.push(merchantReference || null); }
     if (isDefault !== undefined) { updates.push('is_default = ?'); values.push(Boolean(isDefault)); }
     if (isActive !== undefined) { updates.push('is_active = ?'); values.push(Boolean(isActive)); }
-    if (credentials !== undefined) { updates.push('credentials_ref = ?'); values.push(encrypt(JSON.stringify(credentials))); }
+    if (verificationStatus !== undefined) { updates.push('verification_status = ?'); values.push(verificationStatus); }
+    if (credentials !== undefined) {
+      updates.push('credentials_ref = ?');
+      values.push(encrypt(JSON.stringify(credentials)));
+      updates.push("verification_status = 'verified'");
+    }
 
     if (updates.length) {
       await db.query(`UPDATE payment_accounts SET ${updates.join(', ')}, updated_at = NOW() WHERE account_id = ? AND tenant_id = ?`, [...values, accountId, existing.tenant_id], conn);

@@ -150,6 +150,33 @@ async function onOrderPlaced(order, tenantId) {
   }
 }
 
+async function onOrderInTransit(order, tenantId) {
+  try {
+    const ratingToken = await generateActionToken({
+      tenantId,
+      tenantCustomerId: order.tenantCustomerId,
+      actionType: 'product_rating',
+      referenceType: 'order',
+      referenceId: order.orderId,
+    });
+    const id = await queueNotification({
+      tenantId,
+      recipientType: 'customer',
+      recipientId: order.tenantCustomerId,
+      channel: CHANNELS.SMS,
+      templateKey: TEMPLATE_KEYS.ORDER_IN_TRANSIT,
+      variables: {
+        order_id: order.orderId.substring(0, 8).toUpperCase(),
+        courier: order.courierName ?? 'courier',
+        rating_link: `${process.env.APP_PUBLIC_URL ?? ''}/rate/${ratingToken}`,
+      },
+    });
+    await enqueue(id);
+  } catch (err) {
+    logger.error({ err }, 'Failed to queue in-transit order notification');
+  }
+}
+
 async function onOrderStatusChanged(order, newStatus, tenantId) {
   const templateMap = {
     confirmed:        TEMPLATE_KEYS.ORDER_CONFIRMED,
@@ -256,6 +283,7 @@ module.exports = {
   onAppointmentCancelled,
   onAppointmentCompleted,
   onOrderPlaced,
+  onOrderInTransit,
   onOrderStatusChanged,
   onPaymentReceived,
   onPackageQuoteSent,

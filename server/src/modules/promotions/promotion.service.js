@@ -39,7 +39,7 @@ async function createPromotion(ctx) {
   }
 
   const promotionId = await promotionRepo.create({
-    ctxTenantId, createdBy: ctxUserId, ...ctxBody,
+    tenantId: ctxTenantId, createdBy: ctxUserId, ...ctxBody,
   });
 
   const audit = { action: 'promotion.created', targetType: 'promotion', targetId: promotionId, changes: { name: ctxBody.name, discountType: ctxBody.discountType, discountValue: ctxBody.discountValue } };

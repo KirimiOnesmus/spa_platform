@@ -28,9 +28,20 @@ const editShiftBody = Joi.object({
   editReason: Joi.string().trim().min(3).max(500).required(),
 }).or('clockInAt', 'clockOutAt');
 
+const clockInBody = Joi.object({
+  branchId: Joi.string().uuid().required(),
+});
+
+const breakBody = Joi.object({
+  breakType: Joi.string().valid('tea', 'lunch').required(),
+  action: Joi.string().valid('start', 'end').required(),
+});
+
 module.exports = {
   scanBody,
   shiftIdParams,
   listShiftsQuery,
   editShiftBody,
+  clockInBody,
+  breakBody,
 };

@@ -2,22 +2,19 @@
 
 const paymentRepo  = require('../../repositories/payment.repository');
 const appointmentRepo = require('../../repositories/appointment.repository');
+const orderRepo = require('../../repositories/order.repository');
 const notifyEvents = require('../../utils/notifyEvents');
-
-function hasBranchAccess(branchId, userBranches) {
-  return userBranches === null || userBranches.includes(branchId);
-}
+const { hasBranchAccess, resolveScopedBranchIds } = require('../../utils/branchAccess');
+const db = require('../../config/database');
 
 async function listAccounts(ctx) {
-  const { ctxTenantId, ctxUserId, ctxUserBranches, ctxRole, ctxParams, ctxQuery, ctxBody } = ctx;
-
+  const { ctxTenantId } = ctx;
   const accounts = await paymentRepo.findAccountsByTenant(ctxTenantId);
   return { success: true, data: accounts };
 }
 
 async function createAccount(ctx) {
-  const { ctxTenantId, ctxUserId, ctxUserBranches, ctxRole, ctxParams, ctxQuery, ctxBody } = ctx;
-
+  const { ctxTenantId, ctxUserId, ctxBody } = ctx;
   const { provider, accountName, credentials } = ctxBody;
 
   const accountId = await paymentRepo.createAccount({
@@ -26,6 +23,7 @@ async function createAccount(ctx) {
     accountName,
     credentials,
     createdBy:   ctxUserId,
+    verificationStatus: 'unverified',
   });
 
   const audit = { action: 'payment.account_created', targetType: 'payment_account', targetId: accountId, changes: { provider, accountName } };
@@ -34,28 +32,72 @@ async function createAccount(ctx) {
 }
 
 async function listPayments(ctx) {
-  const { ctxTenantId, ctxUserId, ctxUserBranches, ctxRole, ctxParams, ctxQuery, ctxBody } = ctx;
-
+  const { ctxTenantId, ctxUserBranches, ctxQuery } = ctx;
   const { status, paymentMethod, branchId, page, limit } = ctxQuery;
-  const { rows, total } = await paymentRepo.findByTenant(ctxTenantId, { status, paymentMethod, branchId, page, limit });
+  const branchIds = resolveScopedBranchIds(branchId, ctxUserBranches);
+  const { rows, total } = await paymentRepo.findByTenant(ctxTenantId, { status, paymentMethod, branchIds, page, limit });
   return { success: true, data: rows, meta: { total, page, limit } };
 }
 
 async function createPayment(ctx) {
-  const { ctxTenantId, ctxUserId, ctxUserBranches, ctxRole, ctxParams, ctxQuery, ctxBody } = ctx;
-
+  const { ctxTenantId, ctxUserId, ctxUserBranches, ctxBody } = ctx;
   const { accountId, referenceType, referenceId, amount, paymentMethod, paymentPurpose, branchId } = ctxBody;
 
+  let resolvedBranchId = branchId ?? null;
+  let tenantCustomerId = null;
+
+  if (referenceType === 'appointment') {
+    const appt = await appointmentRepo.findById(referenceId);
+    if (!appt || appt.tenant_id !== ctxTenantId) return { success: false, reason: 'PAYMENT_REF_NOT_FOUND' };
+    if (!hasBranchAccess(appt.branch_id, ctxUserBranches)) return { success: false, reason: 'PAYMENT_BRANCH_FORBIDDEN' };
+    resolvedBranchId = appt.branch_id;
+    tenantCustomerId = appt.tenant_customer_id;
+  } else if (referenceType === 'order') {
+    const order = await orderRepo.findById(referenceId, ctxTenantId);
+    if (!order) return { success: false, reason: 'PAYMENT_REF_NOT_FOUND' };
+    if (!hasBranchAccess(order.branch_id, ctxUserBranches)) return { success: false, reason: 'PAYMENT_BRANCH_FORBIDDEN' };
+    resolvedBranchId = order.branch_id;
+    tenantCustomerId = order.tenant_customer_id;
+  }
+
+  if (resolvedBranchId && !hasBranchAccess(resolvedBranchId, ctxUserBranches)) {
+    return { success: false, reason: 'PAYMENT_BRANCH_FORBIDDEN' };
+  }
+  if (paymentMethod !== 'cash' && !accountId) {
+    return { success: false, reason: 'PAYMENT_ACCOUNT_REQUIRED' };
+  }
+
   const paymentId = await paymentRepo.createPayment({
-    ctxTenantId, branchId, accountId, referenceType, referenceId, amount, paymentMethod, paymentPurpose,
+    tenantId: ctxTenantId,
+    branchId: resolvedBranchId,
+    accountId: accountId ?? null,
+    referenceType,
+    referenceId,
+    tenantCustomerId,
+    amount,
+    paymentMethod,
+    paymentPurpose,
   });
 
-  return { success: true, data: { paymentId } };
+  if (paymentMethod === 'cash') {
+    await paymentRepo.confirmPayment(paymentId, ctxTenantId, {
+      gatewayRef: 'cash',
+      confirmedBy: ctxUserId,
+    });
+    if (referenceType === 'appointment' && (paymentPurpose === 'deposit' || paymentPurpose === 'full')) {
+      await appointmentRepo.update(referenceId, ctxTenantId, { deposit_paid: 1 });
+    }
+  }
+
+  return {
+    success: true,
+    data: { paymentId, status: paymentMethod === 'cash' ? 'confirmed' : 'pending' },
+    audit: { action: 'payment.recorded', targetType: 'payment', targetId: paymentId, changes: { paymentMethod, amount, referenceType } },
+  };
 }
 
 async function confirmPayment(ctx) {
-  const { ctxTenantId, ctxUserId, ctxUserBranches, ctxRole, ctxParams, ctxQuery, ctxBody } = ctx;
-
+  const { ctxTenantId, ctxUserId, ctxParams, ctxBody } = ctx;
   const { paymentId } = ctxParams;
 
   await paymentRepo.confirmPayment(paymentId, ctxTenantId, {
@@ -65,7 +107,6 @@ async function confirmPayment(ctx) {
   });
 
   const audit = { action: 'payment.confirmed', targetType: 'payment', targetId: paymentId, changes: { gatewayRef: ctxBody.gatewayRef } };
-
 
   db.queryOne('SELECT * FROM payments WHERE payment_id = ?', [paymentId]).then((p) => {
     if (p && p.tenant_customer_id) {
@@ -84,8 +125,7 @@ async function confirmPayment(ctx) {
 }
 
 async function getPaymentsByReference(ctx) {
-  const { ctxTenantId, ctxUserId, ctxUserBranches, ctxRole, ctxParams, ctxQuery, ctxBody } = ctx;
-
+  const { ctxTenantId, ctxParams } = ctx;
   const { referenceType, referenceId } = ctxParams;
   const payments = await paymentRepo.findByReference(referenceType, referenceId, ctxTenantId);
   return { success: true, data: payments };

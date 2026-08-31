@@ -4,15 +4,21 @@ const userRepo   = require('../../repositories/user.repository');
 const branchRepo = require('../../repositories/branch.repository');
 const { hashPassword } = require('../../utils/password');
 const { ROLES } = require('../../config/constants');
+const { hasBranchAccess, assertBranchIdsInScope } = require('../../utils/branchAccess');
 
+function tenantOf(args) {
+  return args.ctxTenantId ?? args.tenantId;
+}
 
-async function listUsers(ctxTenantId, { role, status, page, limit }) {
-  const { rows, total } = await userRepo.findByTenant(ctxTenantId, { role, status, page, limit });
+async function listUsers(ctxTenantId, { role, status, page, limit }, userBranches) {
+  const branchIds = userBranches === null ? undefined : userBranches;
+  const { rows, total } = await userRepo.findByTenant(ctxTenantId, { role, status, branchIds, page, limit });
   return { rows, total };
 }
 
-
-async function getUserById({ ctxTenantId, actingUser, userId }) {
+async function getUserById(args) {
+  const ctxTenantId = tenantOf(args);
+  const { actingUser, userId } = args;
   const user = await userRepo.findById(userId);
 
   if (!user) {
@@ -38,6 +44,8 @@ async function getUserById({ ctxTenantId, actingUser, userId }) {
       name:        user.name,
       email:       user.email,
       phone:       user.phone,
+      jobTitle:    user.job_title,
+      photoUrl:    user.photo_url,
       status:      user.status,
       totpEnabled: user.totp_enabled,
       lastLoginAt: user.last_login_at,
@@ -47,11 +55,12 @@ async function getUserById({ ctxTenantId, actingUser, userId }) {
   };
 }
 
+async function createUser(args) {
+  const ctxTenantId = tenantOf(args);
+  const { actingUser, userBranches, body } = args;
+  const { name, email, phone, role, password, branchIds, jobTitle, photoUrl } = body;
 
-async function createUser({ ctxTenantId, actingUser, body }) {
-  const { name, email, phone, role, password, branchIds } = body;
-
-  if (actingUser.role === ROLES.MANAGER && role === ROLES.MANAGER) {
+  if (actingUser.role === ROLES.MANAGER && (role === ROLES.MANAGER || role === ROLES.DISPATCH_OFFICER)) {
     return { success: false, reason: 'ROLE_ESCALATION' };
   }
 
@@ -67,32 +76,41 @@ async function createUser({ ctxTenantId, actingUser, body }) {
         return { success: false, reason: 'INVALID_BRANCH', branchId };
       }
     }
+    if (!assertBranchIdsInScope(branchIds, userBranches ?? null)) {
+      return { success: false, reason: 'BRANCH_FORBIDDEN' };
+    }
+  } else if (actingUser.role === ROLES.MANAGER) {
+    return { success: false, reason: 'BRANCH_REQUIRED' };
   }
 
   const passwordHash = await hashPassword(password);
 
   const userId = await userRepo.create({
-    ctxTenantId,
+    tenantId: ctxTenantId,
     role,
     name,
     email,
     phone,
+    jobTitle,
+    photoUrl,
     passwordHash,
     status:    'active',
     createdBy: actingUser.userId,
+    mustChangePassword: true,
   });
 
   if (branchIds?.length) {
     for (const branchId of branchIds) {
-      await userRepo.assignBranch({ userId, ctxTenantId, branchId, assignedBy: actingUser.userId });
+      await userRepo.assignBranch({ userId, tenantId: ctxTenantId, branchId, assignedBy: actingUser.userId });
     }
   }
 
-  return { success: true, userId, name, email, role, branchIds };
+  return { success: true, userId, name, email, role, branchIds, jobTitle };
 }
 
-
-async function updateUser({ ctxTenantId, actingUser, userId, body }) {
+async function updateUser(args) {
+  const ctxTenantId = tenantOf(args);
+  const { actingUser, userId, body } = args;
   const user = await userRepo.findById(userId);
   if (!user)                       return { success: false, reason: 'NOT_FOUND' };
   if (user.tenant_id !== ctxTenantId) return { success: false, reason: 'FORBIDDEN' };
@@ -107,16 +125,21 @@ async function updateUser({ ctxTenantId, actingUser, userId, body }) {
   }
 
   const fields = {};
-  if (body.name   !== undefined) fields.name   = body.name;
-  if (body.phone  !== undefined) fields.phone  = body.phone;
-  if (body.status !== undefined) fields.status = body.status;
+  if (body.name     !== undefined) fields.name      = body.name;
+  if (body.phone    !== undefined) fields.phone     = body.phone;
+  if (body.status   !== undefined) fields.status    = body.status;
+  if (body.jobTitle !== undefined) fields.job_title = body.jobTitle;
+  if (body.photoUrl !== undefined) fields.photo_url = body.photoUrl || null;
+  if (body.role     !== undefined && actingUser.role === ROLES.OWNER) fields.role = body.role;
 
   await userRepo.update(userId, fields);
 
   return { success: true, fields };
 }
 
-async function assignBranch({ ctxTenantId, actingUser, userId, branchId }) {
+async function assignBranch(args) {
+  const ctxTenantId = tenantOf(args);
+  const { actingUser, userBranches, userId, branchId } = args;
   const [user, branch] = await Promise.all([
     userRepo.findById(userId),
     branchRepo.findById(branchId),
@@ -124,18 +147,20 @@ async function assignBranch({ ctxTenantId, actingUser, userId, branchId }) {
 
   if (!user   || user.tenant_id   !== ctxTenantId) return { success: false, reason: 'USER_NOT_FOUND' };
   if (!branch || branch.tenant_id !== ctxTenantId) return { success: false, reason: 'BRANCH_NOT_FOUND' };
+  if (!hasBranchAccess(branchId, userBranches ?? null)) return { success: false, reason: 'BRANCH_FORBIDDEN' };
 
   if (user.role === ROLES.OWNER) {
     return { success: false, reason: 'OWNER_NO_ASSIGNMENT_NEEDED' };
   }
 
-  await userRepo.assignBranch({ userId, ctxTenantId, branchId, assignedBy: actingUser.userId });
+  await userRepo.assignBranch({ userId, tenantId: ctxTenantId, branchId, assignedBy: actingUser.userId });
 
   return { success: true, branchName: branch.name };
 }
 
-
-async function removeBranchAssignment({ ctxTenantId, userId, branchId }) {
+async function removeBranchAssignment(args) {
+  const ctxTenantId = tenantOf(args);
+  const { userId, branchId } = args;
   const user = await userRepo.findById(userId);
   if (!user || user.tenant_id !== ctxTenantId) {
     return { success: false, reason: 'NOT_FOUND' };
@@ -146,7 +171,9 @@ async function removeBranchAssignment({ ctxTenantId, userId, branchId }) {
   return { success: true };
 }
 
-async function deactivateUser({ ctxTenantId, actingUser, userId }) {
+async function deactivateUser(args) {
+  const ctxTenantId = tenantOf(args);
+  const { actingUser, userId } = args;
   const user = await userRepo.findById(userId);
   if (!user || user.tenant_id !== ctxTenantId) {
     return { success: false, reason: 'NOT_FOUND' };

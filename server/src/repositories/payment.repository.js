@@ -3,6 +3,7 @@
 const db = require("../config/database");
 const { enqueueWrite } = require("../utils/dualWrite");
 const { generateId, encrypt, decrypt } = require("../utils/crypto");
+const { applyInFilter } = require("../utils/branchAccess");
 
 async function createAccount({
   tenantId,
@@ -13,9 +14,10 @@ async function createAccount({
   isDefault,
   credentials,
   createdBy,
+  verificationStatus = 'unverified',
 }) {
   const accountId = generateId();
-  const credentialsRef = encrypt(JSON.stringify(credentials));
+  const credentialsRef = encrypt(JSON.stringify(credentials ?? {}));
 
   await db.withTransaction(async (conn) => {
     if (isDefault) {
@@ -23,9 +25,9 @@ async function createAccount({
     }
     await db.query(
       `INSERT INTO payment_accounts
-         (account_id, tenant_id, branch_id, provider, account_name, merchant_reference, credentials_ref, is_default, created_by)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [accountId, tenantId, branchId ?? null, provider, accountName, merchantReference ?? null, credentialsRef, isDefault ? 1 : 0, createdBy ?? null],
+         (account_id, tenant_id, branch_id, provider, account_name, merchant_reference, credentials_ref, is_default, verification_status, created_by)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [accountId, tenantId, branchId ?? null, provider, accountName, merchantReference ?? null, credentialsRef, isDefault ? 1 : 0, verificationStatus, createdBy ?? null],
       conn,
     );
   });
@@ -48,7 +50,8 @@ async function createAccount({
 
 async function findAccountsByTenant(tenantId) {
   return db.query(
-    `SELECT account_id, tenant_id, branch_id, provider, account_name, merchant_reference, is_default, is_active, created_at
+    `SELECT account_id, tenant_id, branch_id, provider, account_name, merchant_reference,
+            is_default, is_active, verification_status, created_at
        FROM payment_accounts
       WHERE tenant_id = ? AND is_active = 1`,
     [tenantId],
@@ -108,7 +111,7 @@ async function createPayment({
       payload.payment_id,
       payload.tenant_id,
       payload.branch_id,
-      payload.account_id,
+      payload.account_id ?? null,
       payload.reference_type,
       payload.reference_id,
       payload.tenant_customer_id,
@@ -175,7 +178,7 @@ async function findByReference(referenceType, referenceId, tenantId) {
 
 async function findByTenant(
   tenantId,
-  { status, paymentMethod, branchId, page = 1, limit = 20 } = {},
+  { status, paymentMethod, branchId, branchIds, page = 1, limit = 20 } = {},
 ) {
   const offset = (page - 1) * limit;
   const conditions = ["p.tenant_id = ?"];
@@ -189,21 +192,21 @@ async function findByTenant(
     conditions.push("p.payment_method = ?");
     params.push(paymentMethod);
   }
-  if (branchId) {
-    conditions.push("p.branch_id = ?");
-    params.push(branchId);
-  }
+  if (branchId) applyInFilter(conditions, params, "p.branch_id", [branchId]);
+  else applyInFilter(conditions, params, "p.branch_id", branchIds);
 
   const where = `WHERE ${conditions.join(" AND ")}`;
 
   const [rows, [{ total }]] = await Promise.all([
     db.query(
-      `SELECT p.payment_id, p.reference_type, p.reference_id, p.amount, p.currency,
+      `SELECT p.payment_id, p.branch_id, p.reference_type, p.reference_id, p.amount, p.currency,
               p.payment_method, p.payment_purpose, p.status, p.gateway_ref,
               p.confirmed_at, p.created_at,
-              pa.provider, pa.account_name
+              pa.provider, pa.account_name,
+              b.name AS branch_name
          FROM payments p
-         JOIN payment_accounts pa ON pa.account_id = p.account_id
+         LEFT JOIN payment_accounts pa ON pa.account_id = p.account_id
+         LEFT JOIN branches b ON b.branch_id = p.branch_id
          ${where}
         ORDER BY p.created_at DESC
         LIMIT ? OFFSET ?`,

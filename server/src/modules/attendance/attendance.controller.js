@@ -9,6 +9,9 @@ const FAILURE = {
   BRANCH_FORBIDDEN:    (res) => response.forbidden(res, 'Access to this branch is not permitted'),
   SHIFT_NOT_FOUND:     (res) => response.notFound(res, 'Shift not found'),
   INVALID_SHIFT_BOUNDS:(res) => response.badRequest(res, 'Clock-out must be after clock-in'),
+  ALREADY_CLOCKED_IN:  (res) => response.conflict(res, 'You are already clocked in'),
+  BREAK_ALREADY_OPEN:  (res) => response.badRequest(res, 'A break is already in progress'),
+  BREAK_NOT_OPEN:      (res) => response.badRequest(res, 'No break is in progress'),
 };
 
 function sendFailure(res, result) {
@@ -66,9 +69,44 @@ async function editShift(req, res) {
   return response.success(res, result.data);
 }
 
+async function currentShift(req, res) {
+  const result = await attendanceService.currentShift(buildContext(req));
+  if (!result.success) return sendFailure(res, result);
+  return response.success(res, result.data);
+}
+
+async function appClockIn(req, res) {
+  const result = await attendanceService.appClockIn(buildContext(req));
+  if (!result.success) return sendFailure(res, result);
+  return response.success(res, result.data);
+}
+
+async function appClockOut(req, res) {
+  const result = await attendanceService.appClockOut(buildContext(req));
+  if (!result.success) return sendFailure(res, result);
+  return response.success(res, result.data);
+}
+
+async function toggleBreak(req, res) {
+  const result = await attendanceService.toggleBreak(buildContext(req));
+  if (!result.success) return sendFailure(res, result);
+  return response.success(res, result.data);
+}
+
+async function floorStatus(req, res) {
+  const result = await attendanceService.floorStatus(buildContext(req));
+  if (!result.success) return sendFailure(res, result);
+  return response.success(res, result.data);
+}
+
 module.exports = {
   scan,
   listShifts,
   getShift,
   editShift,
+  currentShift,
+  appClockIn,
+  appClockOut,
+  toggleBreak,
+  floorStatus,
 };

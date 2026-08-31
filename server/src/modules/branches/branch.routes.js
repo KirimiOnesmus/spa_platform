@@ -18,6 +18,7 @@ router.get(
   '/',
   ...commonMiddleware,
   tenantStaff,
+  validate({ query: validator.listBranchesQuery }),
   asyncHandler(controller.listBranches),
 );
 

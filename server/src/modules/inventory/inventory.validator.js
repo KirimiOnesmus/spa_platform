@@ -5,6 +5,7 @@ const { schemas } = require('../../middleware/validateRequest');
 
 const listProductsQuery = Joi.object({
     categoryId: Joi.string().uuid().optional(),
+    sku:        Joi.string().trim().max(100).optional(),
     activeOnly: Joi.boolean().default(true),
     page:       Joi.number().integer().min(1).default(1),
     limit:      Joi.number().integer().min(1).max(100).default(20),
@@ -58,13 +59,14 @@ const listTransfersQuery = Joi.object({
 const getTransferParams = Joi.object({ transferId: schemas.uuidParam });
 
 const createTransferBody = Joi.object({
-    fromBranchId: Joi.string().uuid().allow(null).optional(),
+    fromBranchId: Joi.string().uuid().required(),
     toBranchId:   Joi.string().uuid().required(),
     notes:        Joi.string().trim().max(1000).optional(),
     items:        Joi.array().items(Joi.object({
-      productId: Joi.string().uuid().required(),
+      productId: Joi.string().uuid().optional(),
+      sku:       Joi.string().trim().min(1).max(80).optional(),
       quantity:  Joi.number().integer().min(1).required(),
-    })).min(1).required(),
+    }).or('productId', 'sku')).min(1).required(),
   });
 
 const updateTransferStatusParams = Joi.object({ transferId: schemas.uuidParam });

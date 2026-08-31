@@ -1,9 +1,6 @@
-import { useEffect, useState } from "react";
-import Skeleton from "../../components/ui/Skeleton";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import {
   RiAppsLine,
-  RiGlobalLine,
   RiLockLine,
   RiPulseLine,
 } from "react-icons/ri";
@@ -15,11 +12,6 @@ const tabs = [
     path: "/platform/api-clients",
     icon: RiAppsLine,
     end: true,
-  },
-  {
-    label: "Domains",
-    path: "/platform/api-clients/domains",
-    icon: RiGlobalLine,
   },
   {
     label: "API Scopes",
@@ -34,26 +26,10 @@ const tabs = [
 ];
 
 export default function ApiManagementLayout() {
-  const [loading, setLoading] = useState(true);
-
-    const location = useLocation();
-    
-  useEffect(() => {
-    const t = setTimeout(() => setLoading(false), 400);
-    return () => clearTimeout(t);
-  }, []);
-  if (loading)
-    return (
-      <div className="p-6 space-y-3">
-        <Skeleton className="h-10 w-full" />
-        <Skeleton className="h-32 w-full" />
-        <Skeleton className="h-32 w-full" />
-      </div>
-    );
+  const location = useLocation();
 
   const detailPage =
     /^\/platform\/api-clients\/[^/]+(?:\/edit)?$/.test(location.pathname) &&
-    !location.pathname.startsWith("/platform/api-clients/domains") &&
     !location.pathname.startsWith("/platform/api-clients/scopes") &&
     !location.pathname.startsWith("/platform/api-clients/activity");
 
@@ -63,7 +39,7 @@ export default function ApiManagementLayout() {
     <div className="space-y-6">
       <PageHeader
         title="API Clients"
-        description="Manage API access, domains, permissions and activity for tenant frontends."
+        description="Manage API access, permissions and usage for tenant frontends."
       />
 
       <div className="border-b border-slate-800 overflow-x-auto">

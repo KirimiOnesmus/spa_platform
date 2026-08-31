@@ -94,6 +94,25 @@ const storeCollectionQuery = Joi.object({
   limit:    Joi.number().integer().min(1).max(100).default(20),
 });
 
+const listTenantsQuery = Joi.object({
+  page:   Joi.number().integer().min(1).default(1),
+  limit:  Joi.number().integer().min(1).max(100).default(20),
+  status: Joi.string().valid(...Object.values(TENANT_STATUS)).allow('').default(''),
+  search: Joi.string().trim().max(150).allow('').default(''),
+});
+
+const listApiClientActivityQuery = Joi.object({
+  page:       Joi.number().integer().min(1).default(1),
+  limit:      Joi.number().integer().min(1).max(100).default(25),
+  search:     Joi.string().trim().max(150).allow('').default(''),
+  clientId:   Joi.string().uuid().allow('').default(''),
+  tenantId:   Joi.string().uuid().allow('').default(''),
+  outcome:    Joi.string().valid('success', 'auth_failed', 'forbidden', 'not_found', 'client_error', 'error').allow('').default(''),
+  statusCode: Joi.number().integer().min(100).max(599).optional(),
+  dateFrom:   Joi.string().pattern(/^\d{4}-\d{2}-\d{2}$/).allow('').default(''),
+  dateTo:     Joi.string().pattern(/^\d{4}-\d{2}-\d{2}$/).allow('').default(''),
+});
+
 
 const provisionTenant = Joi.object({
   tenant: Joi.object({
@@ -133,6 +152,13 @@ const provisionTenant = Joi.object({
   }).default({ enabled: false }),
 });
 
+const platformNoticeBody = Joi.object({
+  title: Joi.string().trim().min(2).max(200).required(),
+  body: Joi.string().trim().min(1).max(4000).required(),
+  link: Joi.string().trim().max(500).allow('', null).optional(),
+  tenantId: Joi.string().uuid().optional(),
+});
+
 module.exports = {
   createTenant,
   updatePlatformSettings,
@@ -142,5 +168,8 @@ module.exports = {
   updateTenantStatus,
   storeCollectionParams,
   storeCollectionQuery,
+  listTenantsQuery,
+  listApiClientActivityQuery,
   listAuditLogsQuery,
+  platformNoticeBody,
 };

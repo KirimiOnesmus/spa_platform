@@ -20,6 +20,7 @@ const FAILURE = {
   APPOINTMENTS_UPDATEAPPOINTMENTSTATUS_FORBIDDEN_3: (r) => response.forbidden(r.res, 'Access denied'),
   APPOINTMENTS_UPDATEAPPOINTMENTSTATUS_FORBIDDEN_4: (r) => response.forbidden(r.res, 'Staff can only update to in_progress or completed'),
   APPOINTMENTS_UPDATEAPPOINTMENTSTATUS_BADREQUEST_5: (r) => response.badRequest(r.res, `Cannot transition from ${r.params.appt.status} to ${r.params.status}`),
+  APPOINTMENTS_STAFFAVAILABILITY_FORBIDDEN_1: (r) => response.forbidden(r.res, 'Branch access denied'),
 };
 
 function sendFailure(res, result) {
@@ -108,10 +109,26 @@ async function updateAppointmentStatus(req, res) {
   return response.success(res, result.data);
 }
 
+async function listStaffAvailability(req, res) {
+  const result = await appointmentService.listStaffAvailability({
+    ctxTenantId: req.tenant?.tenantId,
+    ctxUserId: req.user?.userId,
+    ctxRole: req.user?.role,
+    ctxUserBranches: req.userBranches ?? null,
+    ctxParams: req.params,
+    ctxQuery: req.query,
+    ctxBody: req.body,
+  });
+
+  if (!result.success) return sendFailure(res, result);
+  return response.success(res, result.data);
+}
+
 module.exports = {
   listAppointments,
   getAppointment,
   createAppointment,
   updateAppointment,
   updateAppointmentStatus,
+  listStaffAvailability,
 };

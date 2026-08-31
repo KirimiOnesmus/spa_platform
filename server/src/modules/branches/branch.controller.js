@@ -11,7 +11,7 @@ async function listBranches(req, res) {
 
   const { rows, total } = await branchService.listBranches(
     req.tenant.tenantId,
-    { page, limit },
+    { page, limit, scope: req.query.scope },
     req.userBranches,
   );
 

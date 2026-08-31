@@ -3,6 +3,7 @@
 const Joi                = require('joi');
 const { validationError } = require('../utils/response');
 const { LIMITS }          = require('../config/constants');
+const { phoneSchema }     = require('../utils/phone');
 
 
 
@@ -58,13 +59,7 @@ const email = Joi.string()
   .trim()
   .max(LIMITS.EMAIL_MAX_LENGTH);
 
-const phone = Joi.string()
-  .pattern(/^\+?[1-9]\d{6,14}$/)
-  .trim()
-  .max(LIMITS.PHONE_MAX_LENGTH)
-  .messages({
-    'string.pattern.base': 'Phone must be a valid international phone number',
-  });
+const phone = phoneSchema(Joi);
 
 const password = Joi.string()
   .min(LIMITS.PASSWORD_MIN_LENGTH)

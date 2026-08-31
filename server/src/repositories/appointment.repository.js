@@ -3,6 +3,7 @@
 const db               = require('../config/database');
 const { enqueueWrite } = require('../utils/dualWrite');
 const { generateId }   = require('../utils/crypto');
+const { applyInFilter } = require('../utils/branchAccess');
 
 async function findById(appointmentId) {
   return db.queryOne(
@@ -24,21 +25,24 @@ async function findById(appointmentId) {
   );
 }
 
-async function findByTenant(tenantId, { branchId, staffId, status, date, page = 1, limit = 20 } = {}) {
+async function findByTenant(tenantId, { branchId, branchIds, staffId, status, date, from, to, page = 1, limit = 20 } = {}) {
   const offset     = (page - 1) * limit;
   const conditions = ['a.tenant_id = ?'];
   const params     = [tenantId];
 
-  if (branchId) { conditions.push('a.branch_id = ?');      params.push(branchId); }
+  if (branchId) applyInFilter(conditions, params, 'a.branch_id', [branchId]);
+  else applyInFilter(conditions, params, 'a.branch_id', branchIds);
   if (staffId)  { conditions.push('a.staff_id = ?');       params.push(staffId); }
   if (status)   { conditions.push('a.status = ?');         params.push(status); }
   if (date)     { conditions.push('a.scheduled_date = ?'); params.push(date); }
+  if (from)     { conditions.push('a.scheduled_date >= ?'); params.push(from); }
+  if (to)       { conditions.push('a.scheduled_date <= ?'); params.push(to); }
 
   const where = `WHERE ${conditions.join(' AND ')}`;
 
   const [rows, [{ total }]] = await Promise.all([
     db.query(
-      `SELECT a.appointment_id, a.branch_id, a.status, a.scheduled_date, a.scheduled_time,
+      `SELECT a.appointment_id, a.branch_id, a.status, a.booking_source, a.scheduled_date, a.scheduled_time,
               a.duration_minutes, a.price, a.deposit_paid, a.created_at,
               ci.name AS customer_name, ci.phone AS customer_phone,
               s.name  AS service_name,
@@ -94,7 +98,7 @@ function addMinutes(timeStr, minutes) {
 
 async function create({ tenantId, branchId, tenantCustomerId, serviceId, staffId,
                         scheduledDate, scheduledTime, durationMinutes, price,
-                        depositAmount, notes, createdBy }) {
+                        depositAmount, notes, bookingSource, createdBy }) {
   const appointmentId = generateId();
   const payload = {
     appointment_id:     appointmentId,
@@ -111,6 +115,7 @@ async function create({ tenantId, branchId, tenantCustomerId, serviceId, staffId
     deposit_amount:     depositAmount ?? 0,
     deposit_paid:       0,
     notes:              notes         ?? null,
+    booking_source:     bookingSource ?? 'online',
     created_by:         createdBy     ?? null,
   };
 
@@ -118,19 +123,48 @@ async function create({ tenantId, branchId, tenantCustomerId, serviceId, staffId
     `INSERT INTO appointments
        (appointment_id, tenant_id, branch_id, tenant_customer_id, service_id, staff_id,
         status, scheduled_date, scheduled_time, duration_minutes, price, deposit_amount,
-        deposit_paid, notes, created_by)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        deposit_paid, notes, booking_source, created_by)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       payload.appointment_id, payload.tenant_id, payload.branch_id,
       payload.tenant_customer_id, payload.service_id, payload.staff_id,
       payload.status, payload.scheduled_date, payload.scheduled_time,
       payload.duration_minutes, payload.price, payload.deposit_amount,
-      payload.deposit_paid, payload.notes, payload.created_by,
+      payload.deposit_paid, payload.notes, payload.booking_source, payload.created_by,
     ],
   );
 
   enqueueWrite({ collection: 'appointments', operation: 'INSERT', payload, primaryKey: appointmentId, tenantId });
   return appointmentId;
+}
+
+async function listStaffAvailability({ tenantId, branchId, date, time, durationMinutes = 60 }) {
+  const endTime = addMinutes(time, durationMinutes);
+  return db.query(
+    `SELECT u.user_id, u.name, u.job_title, u.photo_url, u.role,
+            a.appointment_id AS busy_appointment_id,
+            a.scheduled_time AS busy_from,
+            s.name AS busy_service_name,
+            ci.name AS busy_customer_name
+       FROM users u
+       JOIN user_branch_assignments uba
+         ON uba.user_id = u.user_id AND uba.branch_id = ? AND uba.tenant_id = ?
+       LEFT JOIN appointments a
+         ON a.staff_id = u.user_id
+        AND a.branch_id = ?
+        AND a.scheduled_date = ?
+        AND a.status NOT IN ('cancelled', 'no_show')
+        AND a.scheduled_time < ?
+        AND ADDTIME(a.scheduled_time, SEC_TO_TIME(a.duration_minutes * 60)) > ?
+       LEFT JOIN services s ON s.service_id = a.service_id
+       LEFT JOIN tenant_customers tc ON tc.tenant_customer_id = a.tenant_customer_id
+       LEFT JOIN customer_identities ci ON ci.customer_id = tc.customer_id
+      WHERE u.tenant_id = ?
+        AND u.status = 'active'
+        AND u.role IN ('staff', 'manager')
+      ORDER BY u.name ASC`,
+    [branchId, tenantId, branchId, date, endTime, time, tenantId],
+  );
 }
 
 async function updateStatus(appointmentId, tenantId, { newStatus, changedBy, reason }) {
@@ -178,4 +212,4 @@ async function update(appointmentId, tenantId, fields) {
   return true;
 }
 
-module.exports = { findById, findByTenant, checkStaffAvailability, create, updateStatus, update };
+module.exports = { findById, findByTenant, checkStaffAvailability, listStaffAvailability, create, updateStatus, update };

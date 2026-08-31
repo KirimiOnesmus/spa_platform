@@ -11,6 +11,13 @@ const { queueNotification }   = require('../../utils/notificationService');
 const { TEMPLATE_KEYS, CHANNELS, RECIPIENT_TYPES } = require('../../config/notifications');
 const env                 = require('../../config/env');
 const logger              = require('../../utils/logger');
+const tenantRepo          = require('../../repositories/tenant.repository');
+
+async function resolveTenantName(tenantId) {
+  if (!tenantId) return null;
+  const tenant = await tenantRepo.findById(tenantId);
+  return tenant?.name ?? null;
+}
 
 
 async function login({ email, password, ipAddress, userAgent }) {
@@ -34,18 +41,31 @@ async function login({ email, password, ipAddress, userAgent }) {
   }
 
   if (user.status !== 'active') {
-    return { success: false, reason: 'ACCOUNT_INACTIVE' };
+    return {
+      success: false,
+      reason: 'ACCOUNT_INACTIVE',
+      actor: { userId: user.user_id, role: user.role, tenantId: user.tenant_id },
+    };
   }
 
 
   if (user.locked_until && new Date(user.locked_until) > new Date()) {
-    return { success: false, reason: 'ACCOUNT_LOCKED', lockedUntil: user.locked_until };
+    return {
+      success: false,
+      reason: 'ACCOUNT_LOCKED',
+      lockedUntil: user.locked_until,
+      actor: { userId: user.user_id, role: user.role, tenantId: user.tenant_id },
+    };
   }
 
 
   if (!passwordValid) {
     await handleFailedLogin(user.user_id, user.failed_login_attempts);
-    return { success: false, reason: 'INVALID_CREDENTIALS' };
+    return {
+      success: false,
+      reason: 'INVALID_CREDENTIALS',
+      actor: { userId: user.user_id, role: user.role, tenantId: user.tenant_id },
+    };
   }
 
   await db.query(
@@ -172,6 +192,8 @@ async function issueSession(user, { ipAddress, userAgent, mfaVerified }) {
       email:    user.email,
       role:     user.role,
       tenantId: user.tenant_id ?? null,
+      tenantName: await resolveTenantName(user.tenant_id),
+      totpEnabled: Boolean(user.totp_enabled),
       mustChangePassword: Boolean(user.must_change_password),
     },
   };
@@ -260,17 +282,38 @@ async function rotateRefreshToken({ rawToken, ipAddress, userAgent }) {
     accessToken,
     refreshToken: newRawToken,
     expiresAt,
+    user: {
+      userId:   stored.user_id,
+      role:     stored.role,
+      tenantId: stored.tenant_id ?? null,
+      tenantName: await resolveTenantName(stored.tenant_id),
+      name:     stored.name,
+      email:    stored.email,
+    },
   };
 }
 
 
 async function logout({ rawToken }) {
-  if (!rawToken) return;
+  if (!rawToken) return { success: false };
   const tokenHash = hashToken(rawToken);
+  const stored = await db.queryOne(
+    `SELECT rt.user_id, u.role, u.tenant_id
+       FROM refresh_tokens rt
+       JOIN users u ON u.user_id = rt.user_id
+      WHERE rt.token_hash = ?`,
+    [tokenHash],
+  );
   await db.query(
     `UPDATE refresh_tokens SET is_revoked = TRUE WHERE token_hash = ?`,
     [tokenHash],
   );
+  return {
+    success: true,
+    user: stored
+      ? { userId: stored.user_id, role: stored.role, tenantId: stored.tenant_id }
+      : null,
+  };
 }
 
 async function logoutAll({ userId }) {
@@ -341,9 +384,17 @@ async function confirmTotpSetup(userId, code) {
   return { success: true };
 }
 
-async function changePassword({ userId, currentPassword, newPassword }) {
+async function changePassword({
+  userId,
+  currentPassword,
+  newPassword,
+  ipAddress,
+  userAgent,
+  mfaVerified = false,
+}) {
   const user = await db.queryOne(
-    `SELECT password_hash FROM users WHERE user_id = ?`,
+    `SELECT user_id, tenant_id, role, name, email, password_hash, status, totp_enabled, must_change_password
+       FROM users WHERE user_id = ?`,
     [userId],
   );
 
@@ -356,11 +407,13 @@ async function changePassword({ userId, currentPassword, newPassword }) {
 
   await db.withTransaction(async (conn) => {
     await db.query(
-      `UPDATE users SET password_hash = ?, password_changed_at = NOW() WHERE user_id = ?`,
+      `UPDATE users
+          SET password_hash = ?, password_changed_at = NOW(), must_change_password = 0
+        WHERE user_id = ?`,
       [newHash, userId],
       conn,
     );
-  
+
     await db.query(
       `UPDATE refresh_tokens SET is_revoked = TRUE WHERE user_id = ?`,
       [userId],
@@ -368,7 +421,10 @@ async function changePassword({ userId, currentPassword, newPassword }) {
     );
   });
 
-  return { success: true };
+  return issueSession(
+    { ...user, must_change_password: 0 },
+    { ipAddress, userAgent, mfaVerified: !!mfaVerified },
+  );
 }
 
 // Always resolves without revealing whether the address is registered — the caller

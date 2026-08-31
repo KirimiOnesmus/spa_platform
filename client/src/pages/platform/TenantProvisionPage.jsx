@@ -1,5 +1,4 @@
-import { useEffect, useState, useMemo } from "react";
-import Skeleton from "../../components/ui/Skeleton";
+import { useState, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   RiArrowLeftLine,
@@ -18,9 +17,23 @@ import {
   Textarea,
 } from "../../components/ui/FormField";
 import { ErrorState } from "../../components/ui/States";
+import { PasswordChecklist, PasswordField } from "../../components/ui/PasswordField";
 import { platformApi } from "../../lib/api";
 
 const STEPS = ["Business", "Owner", "Branch", "Payment", "Review"];
+
+const BRAND_PALETTES = [
+  { primaryColor: "#4c1d95", secondaryColor: "#c9a227" },
+  { primaryColor: "#0f766e", secondaryColor: "#f59e0b" },
+  { primaryColor: "#9f1239", secondaryColor: "#fde68a" },
+  { primaryColor: "#1e3a8a", secondaryColor: "#fb7185" },
+  { primaryColor: "#3f6212", secondaryColor: "#eab308" },
+  { primaryColor: "#7c2d12", secondaryColor: "#fdba74" },
+]
+
+function pickBrandPalette() {
+  return BRAND_PALETTES[Math.floor(Math.random() * BRAND_PALETTES.length)]
+}
 
 const initial = {
   tenant: {
@@ -29,8 +42,7 @@ const initial = {
     subscriptionPlan: "starter",
     status: "trial",
     defaultTimezone: "Africa/Nairobi",
-    primaryColor: "#4f46e5",
-    secondaryColor: "#0f172a",
+    ...pickBrandPalette(),
     logoPath: "",
   },
   owner: {
@@ -89,9 +101,6 @@ function Section({ icon: Icon, title, description, children }) {
 }
 
 export default function TenantProvisionPage() {
-
-  const [pageLoading, setPageLoading] = useState(true);
-
   const navigate = useNavigate();
 
   const [step, setStep] = useState(0);
@@ -99,14 +108,6 @@ export default function TenantProvisionPage() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
   const [created, setCreated] = useState(null);
-
-  useEffect(() => {
-    const t = setTimeout(() => {
-      setPageLoading(false);
-    }, 400);
-
-    return () => clearTimeout(t);
-  }, []);
 
   const canNext = useMemo(() => {
     if (step === 0) {
@@ -249,16 +250,6 @@ export default function TenantProvisionPage() {
     }
   }
 
-
-  if (pageLoading) {
-    return (
-      <div className="p-6 space-y-3">
-        <Skeleton className="h-10 w-full" />
-        <Skeleton className="h-32 w-full" />
-        <Skeleton className="h-32 w-full" />
-      </div>
-    );
-  }
 
   if (created) {
     return (
@@ -479,7 +470,7 @@ export default function TenantProvisionPage() {
               />
             </FormField>
 
-            <FormField label="Primary color">
+            <FormField label="Primary color" hint="Used on staff ID cards. Pick colours unique to this salon.">
               <Input
                 type="color"
                 value={form.tenant.primaryColor}
@@ -576,10 +567,8 @@ export default function TenantProvisionPage() {
               <FormField
                 label="Initial password"
                 required
-                hint="Minimum 12 characters. Store/share it securely with the Owner."
               >
-                <Input
-                  type="password"
+                <PasswordField
                   value={form.owner.password}
                   onChange={(e) =>
                     setOwner(
@@ -587,7 +576,9 @@ export default function TenantProvisionPage() {
                       e.target.value,
                     )
                   }
+                  autoComplete="new-password"
                 />
+                <PasswordChecklist password={form.owner.password} />
               </FormField>
             </div>
           )}

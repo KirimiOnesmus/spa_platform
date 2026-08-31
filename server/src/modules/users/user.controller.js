@@ -7,7 +7,7 @@ const response = require('../../utils/response');
 
 async function listUsers(req, res) {
   const { role, status, page, limit } = req.query;
-  const { rows, total } = await userService.listUsers(req.tenant.tenantId, { role, status, page, limit });
+  const { rows, total } = await userService.listUsers(req.tenant.tenantId, { role, status, page, limit }, req.userBranches ?? null);
   return response.paginated(res, rows, { total, page, limit });
 }
 
@@ -30,18 +30,25 @@ async function createUser(req, res) {
   const result = await userService.createUser({
     tenantId:   req.tenant.tenantId,
     actingUser: req.user,
+    userBranches: req.userBranches ?? null,
     body:       req.body,
   });
 
   if (!result.success) {
     if (result.reason === 'ROLE_ESCALATION') {
-      return response.forbidden(res, 'Managers cannot create other managers');
+      return response.forbidden(res, 'Managers can only add general staff');
     }
     if (result.reason === 'EMAIL_TAKEN') {
       return response.conflict(res, 'A user with this email already exists');
     }
     if (result.reason === 'INVALID_BRANCH') {
       return response.badRequest(res, `Branch ${result.branchId} not found in your tenant`);
+    }
+    if (result.reason === 'BRANCH_FORBIDDEN') {
+      return response.forbidden(res, 'You can only assign staff to your branches');
+    }
+    if (result.reason === 'BRANCH_REQUIRED') {
+      return response.badRequest(res, 'Assign at least one of your branches');
     }
   }
 
@@ -90,6 +97,7 @@ async function assignBranch(req, res) {
   const result = await userService.assignBranch({
     tenantId:   req.tenant.tenantId,
     actingUser: req.user,
+    userBranches: req.userBranches ?? null,
     userId,
     branchId,
   });
@@ -97,6 +105,7 @@ async function assignBranch(req, res) {
   if (!result.success) {
     if (result.reason === 'USER_NOT_FOUND')   return response.notFound(res, 'User not found');
     if (result.reason === 'BRANCH_NOT_FOUND') return response.notFound(res, 'Branch not found');
+    if (result.reason === 'BRANCH_FORBIDDEN') return response.forbidden(res, 'You can only assign staff to your branches');
     if (result.reason === 'OWNER_NO_ASSIGNMENT_NEEDED') {
       return response.badRequest(res, 'Owners have access to all branches — no assignment needed');
     }

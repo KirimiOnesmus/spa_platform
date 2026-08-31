@@ -15,7 +15,6 @@ import {
   BackLink,
   ErrorBox,
   PageHeader,
-  scopes,
 } from "./api/apiManagementShared";
 
 export default function ApiClientDetailsPage() {
@@ -41,11 +40,6 @@ export default function ApiClientDetailsPage() {
     useEffect(() => {
     load();
   }, [load]);
-
-  useEffect(() => {
-    const t = setTimeout(() => setLoading(false), 400);
-    return () => clearTimeout(t);
-  }, []);
   if (loading)
     return (
       <div className="p-6 space-y-3">
@@ -146,8 +140,8 @@ export default function ApiClientDetailsPage() {
             </div>
             <div>
               <p className="text-xs text-slate-600">Environment</p>
-              <p className="text-slate-200 mt-1">
-                {client.environment || "Production"}
+              <p className="text-slate-200 mt-1 capitalize">
+                {client.environment || "production"}
               </p>
             </div>
             <div>
@@ -158,6 +152,12 @@ export default function ApiClientDetailsPage() {
                   : "Never"}
               </p>
             </div>
+          </div>
+          <div className="rounded-xl border border-slate-800 bg-slate-950/40 p-4 text-xs text-slate-400 space-y-1">
+            <p className="text-slate-200 font-medium">Authenticate requests with</p>
+            <p><code className="text-indigo-300">X-Client-Key</code>: {client.clientKey || "—"}</p>
+            <p><code className="text-indigo-300">X-Client-Secret</code>: stored only at creation — never shown again</p>
+            <p>Call <code className="text-slate-300">/api/v1/integrations/session</code> to verify the client.</p>
           </div>
           <div>
             <h3 className="font-semibold text-white">Allowed origins</h3>
@@ -173,6 +173,23 @@ export default function ApiClientDetailsPage() {
                 ))
               ) : (
                 <p className="text-sm text-slate-500">No origins configured.</p>
+              )}
+            </div>
+          </div>
+          <div>
+            <h3 className="font-semibold text-white">Scopes</h3>
+            <div className="mt-3 flex flex-wrap gap-2">
+              {(client.scopes || []).length ? (
+                client.scopes.map((scope) => (
+                  <code
+                    key={scope}
+                    className="rounded-lg bg-slate-950 border border-slate-800 px-2.5 py-1 text-xs text-indigo-300"
+                  >
+                    {scope}
+                  </code>
+                ))
+              ) : (
+                <p className="text-sm text-slate-500">No scopes assigned.</p>
               )}
             </div>
           </div>
@@ -198,10 +215,16 @@ export default function ApiClientDetailsPage() {
               </p>
             </div>
             <Link
-              to="/platform/api-scopes"
+              to={`/platform/api-clients/activity?clientId=${clientId}`}
+              className="text-indigo-400 hover:text-indigo-300 text-sm font-semibold block"
+            >
+              View request log
+            </Link>
+            <Link
+              to="/platform/api-clients/scopes"
               className="text-indigo-400 hover:text-indigo-300 text-sm font-semibold"
             >
-              Manage API scopes
+              View API scopes
             </Link>
           </div>
         </div>

@@ -13,7 +13,7 @@ const { validate } = require('../../middleware/validateRequest');
 const router = Router();
 const common = [authenticate, requireTenantContext, resolveBranchScope];
 
-router.get('/accounts', ...common, ownerAndAbove, asyncHandler(controller.listAccounts));
+router.get('/accounts', ...common, managerAndAbove, asyncHandler(controller.listAccounts));
 
 router.post('/accounts', ...common, ownerAndAbove, validate({ body: validator.createAccountBody }), asyncHandler(controller.createAccount));
 

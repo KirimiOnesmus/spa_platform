@@ -1,18 +1,20 @@
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
-import { RiShieldLine, RiEyeLine, RiEyeOffLine } from "react-icons/ri";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import { RiShieldLine } from "react-icons/ri";
 import { useSession } from "../../stores/session";
-import { getHomeForRole } from "../../lib/auth";
+import { postLoginPath } from "../../lib/auth";
 import Button from "../../components/ui/Button";
 import { FormField, Input } from "../../components/ui/FormField";
+import { PasswordField } from "../../components/ui/PasswordField";
 import ThemeToggle from "../../components/ui/ThemeToggle";
 
 export default function LoginPage() {
   const { login } = useSession();
   const navigate = useNavigate();
+  const location = useLocation();
+  const fromPath = location.state?.from?.pathname;
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [showPw, setShowPw] = useState(false);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
@@ -31,15 +33,10 @@ export default function LoginPage() {
     try {
       const result = await login(email, password);
       if (result?.mfaRequired) {
-        navigate("/mfa", { replace: true });
+        navigate("/mfa", { replace: true, state: { from: location.state?.from } });
         return;
       }
-      navigate(
-        result.mustChangePassword
-          ? "/change-password"
-          : getHomeForRole(result.role),
-        { replace: true },
-      );
+      navigate(postLoginPath(result, fromPath), { replace: true });
     } catch (err) {
       setError(err.message ?? "Login failed.");
     } finally {
@@ -74,24 +71,12 @@ export default function LoginPage() {
             </FormField>
 
             <FormField label="Password" required>
-              <div className="relative">
-                <Input
-                  type={showPw ? "text" : "password"}
-                  placeholder="••••••••"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  autoComplete="current-password"
-                  className="pr-10"
-                />
-                <button
-                  type="button"
-                  aria-label={showPw ? "Hide password" : "Show password"}
-                  onClick={() => setShowPw((v) => !v)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-300"
-                >
-                  {showPw ? <RiEyeOffLine /> : <RiEyeLine />}
-                </button>
-              </div>
+              <PasswordField
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                autoComplete="current-password"
+                placeholder="••••••••"
+              />
             </FormField>
 
             {error && (

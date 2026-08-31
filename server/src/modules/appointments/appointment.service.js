@@ -6,24 +6,16 @@ const customerRepo    = require('../../repositories/customer.repository');
 const serviceRepo     = require('../../repositories/service.repository');
 const notifyEvents    = require('../../utils/notifyEvents');
 const { resolvePrice } = require('../../utils/pricingEngine');
-
-function hasBranchAccess(branchId, userBranches) {
-  return userBranches === null || userBranches.includes(branchId);
-}
+const { hasBranchAccess, resolveScopedBranchIds } = require('../../utils/branchAccess');
 
 async function listAppointments(ctx) {
-  const { ctxTenantId, ctxUserId, ctxUserBranches, ctxRole, ctxParams, ctxQuery, ctxBody } = ctx;
-
-  const { branchId, staffId, status, date, page, limit } = ctxQuery;
-
-
+  const { ctxTenantId, ctxUserId, ctxUserBranches, ctxRole, ctxQuery } = ctx;
+  const { branchId, staffId, status, date, from, to, page, limit } = ctxQuery;
   const resolvedStaffId = ctxRole === ROLES.STAFF ? ctxUserId : staffId;
-
- 
-  const resolvedBranchId = branchId && hasBranchAccess(branchId, ctxUserBranches) ? branchId : undefined;
+  const branchIds = resolveScopedBranchIds(branchId, ctxUserBranches);
 
   const { rows, total } = await appointmentRepo.findByTenant(ctxTenantId, {
-    branchId: resolvedBranchId, staffId: resolvedStaffId, status, date, page, limit,
+    branchIds, staffId: resolvedStaffId, status, date, from, to, page, limit,
   });
   return { success: true, data: rows, meta: { total, page, limit } };
 }
@@ -47,7 +39,7 @@ async function createAppointment(ctx) {
   const { ctxTenantId, ctxUserId, ctxUserBranches, ctxRole, ctxParams, ctxQuery, ctxBody } = ctx;
 
   const { branchId, serviceId, staffId, scheduledDate, scheduledTime,
-          customerPhone, customerName, customerEmail, notes } = ctxBody;
+          customerPhone, customerName, customerEmail, notes, bookingSource } = ctxBody;
 
   if (!hasBranchAccess(branchId, ctxUserBranches)) return { success: false, reason: 'APPOINTMENTS_CREATEAPPOINTMENT_FORBIDDEN_1' };
 
@@ -75,14 +67,14 @@ async function createAppointment(ctx) {
   const identity = await customerRepo.findOrCreateGlobalIdentity({
     name: customerName, phone: customerPhone, email: customerEmail,
   });
-  const tc = await customerRepo.findOrCreateTenantCustomer({ ctxTenantId, customerId: identity.customer_id });
+  const tc = await customerRepo.findOrCreateTenantCustomer({ tenantId: ctxTenantId, customerId: identity.customer_id });
 
   if (tc.status === 'blocked') return { success: false, reason: 'APPOINTMENTS_CREATEAPPOINTMENT_FORBIDDEN_4' };
 
   const appointmentId = await appointmentRepo.create({
-    ctxTenantId, branchId, tenantCustomerId: tc.tenant_customer_id, serviceId,
+    tenantId: ctxTenantId, branchId, tenantCustomerId: tc.tenant_customer_id, serviceId,
     staffId: staffId ?? null, scheduledDate, scheduledTime, durationMinutes,
-    price, depositAmount, notes, createdBy: ctxUserId,
+    price, depositAmount, notes, bookingSource: bookingSource ?? 'online', createdBy: ctxUserId,
   });
 
   const audit = { action: AUDIT_ACTION.APPOINTMENT_CREATED, targetType: 'appointment', targetId: appointmentId, changes: { serviceId, scheduledDate, scheduledTime, branchId } };
@@ -132,7 +124,7 @@ async function updateAppointmentStatus(ctx) {
   const { ctxTenantId, ctxUserId, ctxUserBranches, ctxRole, ctxParams, ctxQuery, ctxBody } = ctx;
 
   const { appointmentId } = ctxParams;
-  const { status, reason } = ctxBody;
+  const { status, reason, notes } = ctxBody;
 
   const appt = await appointmentRepo.findById(appointmentId);
   if (!appt || appt.tenant_id !== ctxTenantId) return { success: false, reason: 'APPOINTMENTS_UPDATEAPPOINTMENTSTATUS_NOTFOUND_1' };
@@ -160,6 +152,10 @@ async function updateAppointmentStatus(ctx) {
   await appointmentRepo.updateStatus(appointmentId, ctxTenantId, {
     newStatus: status, changedBy: ctxUserId, reason,
   });
+
+  if (status === 'completed' && notes) {
+    await appointmentRepo.update(appointmentId, ctxTenantId, { internal_notes: notes });
+  }
 
  
   if (status === 'completed') {
@@ -191,10 +187,64 @@ async function updateAppointmentStatus(ctx) {
   return { success: true, data: { appointmentId, status }, audit };
 }
 
+async function listStaffAvailability(ctx) {
+  const { ctxTenantId, ctxUserBranches, ctxQuery } = ctx;
+  const { branchId, date, time, durationMinutes } = ctxQuery;
+  if (!hasBranchAccess(branchId, ctxUserBranches)) {
+    return { success: false, reason: 'APPOINTMENTS_STAFFAVAILABILITY_FORBIDDEN_1' };
+  }
+
+  const now = new Date();
+  const scheduledDate = date || now.toISOString().slice(0, 10);
+  const scheduledTime = time || `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:00`;
+
+  const rows = await appointmentRepo.listStaffAvailability({
+    tenantId: ctxTenantId,
+    branchId,
+    date: scheduledDate,
+    time: scheduledTime,
+    durationMinutes: durationMinutes || 60,
+  });
+
+  const byStaff = new Map();
+  for (const row of rows) {
+    const existing = byStaff.get(row.user_id) || {
+      userId: row.user_id,
+      name: row.name,
+      jobTitle: row.job_title,
+      photoUrl: row.photo_url,
+      role: row.role,
+      isFree: true,
+      current: null,
+    };
+    if (row.busy_appointment_id) {
+      existing.isFree = false;
+      existing.current = {
+        appointmentId: row.busy_appointment_id,
+        from: row.busy_from,
+        serviceName: row.busy_service_name,
+        customerName: row.busy_customer_name,
+      };
+    }
+    byStaff.set(row.user_id, existing);
+  }
+
+  return {
+    success: true,
+    data: {
+      branchId,
+      date: scheduledDate,
+      time: scheduledTime,
+      staff: [...byStaff.values()],
+    },
+  };
+}
+
 module.exports = {
   listAppointments,
   getAppointment,
   createAppointment,
   updateAppointment,
   updateAppointmentStatus,
+  listStaffAvailability,
 };

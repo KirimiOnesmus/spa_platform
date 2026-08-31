@@ -1,4 +1,5 @@
 import { useEffect, useState, useCallback, useMemo } from "react";
+import { useSearchParams } from "react-router-dom";
 import Skeleton from "../../components/ui/Skeleton";
 
 import {
@@ -79,7 +80,16 @@ const ACTION_LABELS = {
 
   "platform.setting_changed": "Changed platform setting",
   "platform.api_client_created": "Created API client",
+  "platform.api_client_updated": "Updated API client",
   "platform.api_client_revoked": "Revoked API client",
+  "platform.api_client_auth_failed": "API client authentication failed",
+
+  "auth.password_reset_requested": "Requested password reset",
+  "staff.id_card_issued": "Issued staff ID card",
+  "staff.id_card_regenerated": "Regenerated staff ID card",
+  "staff.id_card_deactivated": "Deactivated staff ID card",
+  "attendance.clock_in": "Clocked in",
+  "attendance.clock_out": "Clocked out",
 
   "store.sync_dead_letter": "Sync dead letter",
   "store.sync_reconciled": "Reconciled sync",
@@ -121,6 +131,11 @@ function formatDate(value) {
 
 function roleLabel(role) {
   return ROLE_LABELS[role] ?? role ?? "—";
+}
+
+function actorDisplay(log) {
+  const name = log.actor_name || log.actor_email || roleLabel(log.actor_role);
+  return name && name !== "—" ? name : "System";
 }
 
 function initials(name) {
@@ -172,8 +187,8 @@ function Modal({ log, onClose }) {
 
             <Detail
               label="Actor"
-              value={`${log.actor_name ?? "Unknown"}${
-                log.actor_email ? ` · ${log.actor_email}` : ""
+              value={`${actorDisplay(log)}${
+                log.actor_email && log.actor_email !== log.actor_name ? ` · ${log.actor_email}` : ""
               }`}
             />
 
@@ -253,6 +268,8 @@ function Detail({ label, value }) {
 }
 
 export default function AuditLogsPage() {
+  const [searchParams] = useSearchParams();
+  const initialTenantId = searchParams.get("tenantId") || "";
   const [loading, setLoading] = useState(true);
   const [logs, setLogs] = useState([]);
 
@@ -269,7 +286,7 @@ export default function AuditLogsPage() {
     search: "",
     action: "",
     actorRole: "",
-    tenantId: "",
+    tenantId: initialTenantId,
     status: "",
     dateFrom: "",
     dateTo: "",
@@ -279,7 +296,7 @@ export default function AuditLogsPage() {
     search: "",
     action: "",
     actorRole: "",
-    tenantId: "",
+    tenantId: initialTenantId,
     status: "",
     dateFrom: "",
     dateTo: "",
@@ -287,7 +304,7 @@ export default function AuditLogsPage() {
 
   const [error, setError] = useState(null);
   const [selected, setSelected] = useState(null);
-  const [showFilters, setShowFilters] = useState(false);
+  const [showFilters, setShowFilters] = useState(Boolean(initialTenantId));
 
   const load = useCallback(
     async (page = 1) => {
@@ -720,12 +737,12 @@ export default function AuditLogsPage() {
                       <td className="px-5 py-4">
                         <div className="flex items-center gap-3">
                           <div className="w-8 h-8 rounded-lg bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center text-[10px] font-bold text-indigo-300">
-                            {initials(log.actor_name)}
+                            {initials(actorDisplay(log))}
                           </div>
 
                           <div className="min-w-0">
                             <p className="text-sm text-slate-200 truncate max-w-[170px]">
-                              {log.actor_name ?? "Unknown"}
+                              {actorDisplay(log)}
                             </p>
 
                             <p className="text-[11px] text-slate-600">

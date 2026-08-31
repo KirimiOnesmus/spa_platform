@@ -176,6 +176,99 @@ async function getCredentials(ctx) {
   } };
 }
 
+async function listInbox(ctx) {
+  const { ctxTenantId, ctxUserId, ctxQuery } = ctx;
+  const page = Number(ctxQuery.page || 1);
+  const limit = Number(ctxQuery.limit || 30);
+  const offset = (page - 1) * limit;
+  const params = [ctxUserId, ctxTenantId, ctxTenantId];
+  const where = `
+    WHERE (
+      (m.audience = 'user' AND m.recipient_user_id = ?)
+      OR (m.audience = 'tenant' AND m.tenant_id = ?)
+      OR (m.audience = 'platform' AND (m.tenant_id IS NULL OR m.tenant_id = ?))
+    )`;
+
+  const [rows, [{ total }], [{ unread }]] = await Promise.all([
+    db.query(
+      `SELECT m.message_id, m.audience, m.title, m.body, m.link, m.created_at,
+              u.name AS sender_name, r.read_at
+         FROM inbox_messages m
+         LEFT JOIN users u ON u.user_id = m.sender_id
+         LEFT JOIN inbox_reads r ON r.message_id = m.message_id AND r.user_id = ?
+         ${where}
+        ORDER BY m.created_at DESC
+        LIMIT ? OFFSET ?`,
+      [ctxUserId, ...params, limit, offset],
+    ),
+    db.query(`SELECT COUNT(*) AS total FROM inbox_messages m ${where}`, params),
+    db.query(
+      `SELECT COUNT(*) AS unread FROM inbox_messages m
+         LEFT JOIN inbox_reads r ON r.message_id = m.message_id AND r.user_id = ?
+         ${where} AND r.read_at IS NULL`,
+      [ctxUserId, ...params],
+    ),
+  ]);
+
+  return { success: true, data: rows, meta: { total, page, limit, unread } };
+}
+
+async function markInboxRead(ctx) {
+  const { ctxUserId, ctxParams } = ctx;
+  await db.query(
+    `INSERT INTO inbox_reads (message_id, user_id, read_at)
+     VALUES (?, ?, NOW())
+     ON DUPLICATE KEY UPDATE read_at = VALUES(read_at)`,
+    [ctxParams.messageId, ctxUserId],
+  );
+  return { success: true, data: { messageId: ctxParams.messageId, read: true } };
+}
+
+async function listPlatformNotices() {
+  const rows = await db.query(
+    `SELECT m.message_id, m.title, m.body, m.link, m.created_at, u.name AS sender_name
+       FROM inbox_messages m
+       LEFT JOIN users u ON u.user_id = m.sender_id
+      WHERE m.audience = 'platform'
+      ORDER BY m.created_at DESC
+      LIMIT 100`,
+  );
+  return { success: true, data: rows, meta: { total: rows.length, unread: 0 } };
+}
+
+async function composeInbox(ctx) {
+  const { ctxTenantId, ctxUserId, ctxRole, ctxBody } = ctx;
+  const { ROLES } = require('../../config/constants');
+  const canCompose = [ROLES.OWNER, ROLES.MANAGER, ROLES.SYSTEM_ADMIN].includes(ctxRole);
+  if (!canCompose) return { success: false, reason: 'INBOX_FORBIDDEN' };
+
+  const audience = ctxBody.audience || (ctxBody.recipientUserId ? 'user' : 'tenant');
+  if (audience === 'platform' && ctxRole !== ROLES.SYSTEM_ADMIN) {
+    return { success: false, reason: 'INBOX_FORBIDDEN' };
+  }
+  if (audience === 'user' && !ctxBody.recipientUserId) {
+    return { success: false, reason: 'INBOX_BAD_RECIPIENT' };
+  }
+
+  const messageId = generateId();
+  await db.query(
+    `INSERT INTO inbox_messages
+       (message_id, tenant_id, sender_id, audience, recipient_user_id, title, body, link)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      messageId,
+      audience === 'platform' ? (ctxBody.tenantId || null) : ctxTenantId,
+      ctxUserId,
+      audience,
+      ctxBody.recipientUserId || null,
+      ctxBody.title,
+      ctxBody.body,
+      ctxBody.link || null,
+    ],
+  );
+  return { success: true, data: { messageId } };
+}
+
 module.exports = {
   listHistory,
   listTemplates,
@@ -185,4 +278,8 @@ module.exports = {
   saveSmsCredentials,
   saveEmailCredentials,
   getCredentials,
+  listInbox,
+  markInboxRead,
+  composeInbox,
+  listPlatformNotices,
 };

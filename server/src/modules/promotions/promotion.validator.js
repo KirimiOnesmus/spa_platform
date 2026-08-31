@@ -28,6 +28,7 @@ const createPromotionBody = Joi.object({
     validFrom:        Joi.string().isoDate().required(),
     validTo:          Joi.string().isoDate().required(),
     serviceIds:       Joi.array().items(Joi.string().uuid()).optional(),
+    tenantCustomerId: Joi.string().uuid().optional(),
   });
 
 const updatePromotionParams = Joi.object({ promotionId: schemas.uuidParam });

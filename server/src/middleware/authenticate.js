@@ -31,6 +31,9 @@ async function authenticate(req, res, next) {
          role,
          name,
          email,
+         phone,
+         job_title,
+         photo_url,
          status,
          totp_enabled,
          failed_login_attempts,
@@ -64,9 +67,13 @@ async function authenticate(req, res, next) {
       role:        user.role,
       name:        user.name,
       email:       user.email,
+      phone:       user.phone,
+      jobTitle:    user.job_title,
+      photoUrl:    user.photo_url,
       totpEnabled: !!user.totp_enabled,
       status:      user.status,
       mustChangePassword: !!user.must_change_password,
+      mfaVerified: decoded.mfaVerified === true,
     };
 
     req.user.requestId = req.id;

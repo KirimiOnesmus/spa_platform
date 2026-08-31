@@ -15,7 +15,7 @@ function getPool() {
     port: env.mysql.port,
     database: env.mysql.database,
     user: env.mysql.user,
-    password: env.mysql.password,
+    // password: env.mysql.password,
 
     // Pool sizing
     waitForConnections: true,

@@ -39,7 +39,7 @@ async function findByTenant(
     db.query(
       `SELECT promotion_id, name, promo_code, discount_type, discount_value,
               min_order_amount, max_discount_cap, usage_limit, usage_count,
-              applies_to, valid_from, valid_to, is_active, created_at
+              applies_to, valid_from, valid_to, is_active, tenant_customer_id, created_at
          FROM promotions ${where}
         ORDER BY created_at DESC LIMIT ? OFFSET ?`,
       [...params, limit, offset],
@@ -59,8 +59,9 @@ async function findByCode(tenantId, promoCode) {
 }
 
 async function create({
-  tenantId,
+  tenantId, ctxTenantId,
   branchId,
+  tenantCustomerId,
   name,
   description,
   promoCode,
@@ -77,10 +78,12 @@ async function create({
   createdBy,
 }) {
   const promotionId = generateId();
+  const resolvedTenantId = tenantId ?? ctxTenantId;
   const payload = {
     promotion_id: promotionId,
-    tenant_id: tenantId,
+    tenant_id: resolvedTenantId,
     branch_id: branchId ?? null,
+    tenant_customer_id: tenantCustomerId ?? null,
     name,
     description: description ?? null,
     promo_code: promoCode ? promoCode.toUpperCase().trim() : null,
@@ -100,7 +103,7 @@ async function create({
   await db.withTransaction(async (conn) => {
     await db.query(
       `INSERT INTO promotions
-         (promotion_id, tenant_id, branch_id, name, description, promo_code,
+         (promotion_id, tenant_id, branch_id, tenant_customer_id, name, description, promo_code,
           discount_type, discount_value, min_order_amount, max_discount_cap,
           usage_limit, per_customer_limit, applies_to, valid_from, valid_to, created_by)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -108,6 +111,7 @@ async function create({
         payload.promotion_id,
         payload.tenant_id,
         payload.branch_id,
+        payload.tenant_customer_id,
         payload.name,
         payload.description,
         payload.promo_code,
@@ -141,7 +145,7 @@ async function create({
     operation: "INSERT",
     payload,
     primaryKey: promotionId,
-    tenantId,
+    tenantId: resolvedTenantId,
   });
   return promotionId;
 }

@@ -14,10 +14,12 @@ function auditLog({
   failureReason = null,
   tenantId,
   branchId,
+  actorId,
+  actorRole,
 }) {
   const auditId     = generateId();
-  const actorId     = req?.user?.userId     ?? null;
-  const actorRole   = req?.user?.role       ?? null;
+  const resolvedActorId   = actorId   ?? req?.user?.userId   ?? null;
+  const resolvedActorRole = actorRole ?? req?.user?.role     ?? null;
   const resolvedTenantId = tenantId ?? req?.user?.tenantId ?? null;
   const resolvedBranchId = branchId ?? null;
   const ipAddress   = req?.ip               ?? null;
@@ -35,8 +37,8 @@ function auditLog({
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())`,
     [
       auditId,
-      actorId,
-      actorRole,
+      resolvedActorId,
+      resolvedActorRole,
       resolvedTenantId,
       resolvedBranchId,
       action,
@@ -51,7 +53,7 @@ function auditLog({
     ],
   ).catch((err) => {
  
-    logger.error({ err, action, actorId }, 'Audit log write failed');
+    logger.error({ err, action, actorId: resolvedActorId }, 'Audit log write failed');
   });
 }
 

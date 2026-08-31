@@ -9,8 +9,8 @@ const TOKEN_EXPIRY_HOURS = {
   booking_view:   24 * 7,   // 7 days
   order_view:     24 * 7,   // 7 days
   package_view:   24 * 7,   // 7 days
-  service_rating: 24 * 30,  // 30 days
-  product_rating: 24 * 30,  // 30 days
+  service_rating: 24,       // 24 hours after an appointment is completed
+  product_rating: 24 * 7,   // inactive after first scan; this is a fallback expiry
   product_verify: 24 * 365, // 1 year
 };
 
@@ -35,6 +35,35 @@ async function generateActionToken({ tenantId, tenantCustomerId, actionType, ref
   return rawToken;
 }
 
+
+async function peekActionToken(rawToken, expectedAction) {
+  try {
+    const tokenHash = hashToken(rawToken);
+    const token = await db.queryOne(
+      `SELECT token_id, tenant_id, tenant_customer_id, action_type,
+              reference_type, reference_id, expires_at, used_at
+         FROM customer_action_tokens
+        WHERE token_hash = ?`,
+      [tokenHash],
+    );
+
+    if (!token) return null;
+    if (expectedAction && token.action_type !== expectedAction) return null;
+    if (new Date(token.expires_at) < new Date()) return null;
+    if (SINGLE_USE_ACTIONS.has(token.action_type) && token.used_at) return null;
+    return token;
+  } catch (err) {
+    logger.error({ err }, 'Token peek error');
+    return null;
+  }
+}
+
+async function consumeActionToken(tokenId) {
+  await db.query(
+    'UPDATE customer_action_tokens SET used_at = NOW() WHERE token_id = ? AND used_at IS NULL',
+    [tokenId],
+  );
+}
 
 async function validateActionToken(rawToken, expectedAction) {
   try {
@@ -80,4 +109,10 @@ async function revokeTokensForReference(referenceType, referenceId) {
   );
 }
 
-module.exports = { generateActionToken, validateActionToken, revokeTokensForReference };
+module.exports = {
+  generateActionToken,
+  validateActionToken,
+  peekActionToken,
+  consumeActionToken,
+  revokeTokensForReference,
+};

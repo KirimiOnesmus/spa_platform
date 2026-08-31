@@ -4,11 +4,9 @@ const reportRepo  = require('../../repositories/report.repository');
 const db = require('../../config/database');
 
 async function getDashboard(ctx) {
-  const { ctxTenantId, ctxUserId, ctxUserBranches, ctxRole, ctxParams, ctxQuery, ctxBody } = ctx;
-
-  const kpis = await reportRepo.getDashboardKPIs(ctxTenantId, {
-    branchId: ctxQuery.branchId,
-  });
+  const { ctxTenantId, ctxUserBranches, ctxQuery } = ctx;
+  const branchIds = require('../../utils/branchAccess').resolveScopedBranchIds(ctxQuery.branchId, ctxUserBranches);
+  const kpis = await reportRepo.getDashboardKPIs(ctxTenantId, { branchIds });
   return { success: true, data: kpis };
 }
 

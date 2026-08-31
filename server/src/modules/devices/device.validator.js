@@ -18,6 +18,7 @@ const deviceIdParams = Joi.object({
 const listDevicesQuery = schemas.paginationQuery.keys({
   branchId: uuid.optional(),
   status:   Joi.string().valid(...Object.values(ATTENDANCE_DEVICE_STATUS)).optional(),
+  tenantId: uuid.optional(),
 });
 
 module.exports = {

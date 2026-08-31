@@ -7,6 +7,7 @@ const FAILURE = {
   CUSTOMERS_GETCUSTOMER_NOTFOUND_1: (r) => response.notFound(r.res, 'Customer not found'),
   CUSTOMERS_GETCUSTOMERHISTORY_NOTFOUND_1: (r) => response.notFound(r.res, 'Customer not found'),
   CUSTOMERS_UPDATECUSTOMER_NOTFOUND_1: (r) => response.notFound(r.res, 'Customer not found'),
+  CUSTOMERS_REWARD_NOTFOUND_1: (r) => response.notFound(r.res, 'Customer not found'),
 };
 
 function sendFailure(res, result) {
@@ -90,10 +91,26 @@ async function updateCustomer(req, res) {
   return response.success(res, result.data);
 }
 
+async function rewardCustomer(req, res) {
+  const result = await customerService.rewardCustomer({
+    ctxTenantId: req.tenant?.tenantId,
+    ctxUserId: req.user?.userId,
+    ctxRole: req.user?.role,
+    ctxUserBranches: req.userBranches ?? null,
+    ctxParams: req.params,
+    ctxQuery: req.query,
+    ctxBody: req.body,
+  });
+
+  if (!result.success) return sendFailure(res, result);
+  return response.created(res, result.data);
+}
+
 module.exports = {
   listCustomers,
   getCustomer,
   getCustomerHistory,
   createCustomer,
   updateCustomer,
+  rewardCustomer,
 };

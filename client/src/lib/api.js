@@ -12,10 +12,11 @@ const API_ROOT = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/+$/, '
 const BASE = `${API_ROOT}/v1`
 const REFRESH_STORAGE_KEY = 'spa.refreshToken'
 
-let _accessToken = null
-let _refreshToken = null
-let _refreshPromise = null
-let _onUnauthenticated = null
+// Survive Vite HMR so concurrent polls cannot rotate the same refresh token
+// twice and kill the session.
+const authState = (typeof window !== 'undefined'
+  ? (window.__spaAuth ??= { accessToken: null, refreshToken: null, refreshPromise: null, onUnauthenticated: null })
+  : { accessToken: null, refreshToken: null, refreshPromise: null, onUnauthenticated: null })
 
 function readStoredRefreshToken() {
   try {
@@ -35,64 +36,77 @@ function writeStoredRefreshToken(token) {
 }
 
 export function getRefreshToken() {
-  return _refreshToken ?? readStoredRefreshToken()
+  return authState.refreshToken ?? readStoredRefreshToken()
 }
 
 export function setTokens({ accessToken, refreshToken }) {
-  _accessToken = accessToken ?? null
+  authState.accessToken = accessToken ?? null
   if (refreshToken !== undefined) {
-    _refreshToken = refreshToken ?? null
-    writeStoredRefreshToken(_refreshToken)
-  } else if (!_refreshToken) {
-    _refreshToken = readStoredRefreshToken()
+    authState.refreshToken = refreshToken ?? null
+    writeStoredRefreshToken(authState.refreshToken)
+  } else if (!authState.refreshToken) {
+    authState.refreshToken = readStoredRefreshToken()
   }
 }
 
 export function clearTokens() {
-  _accessToken = null
-  _refreshToken = null
+  authState.accessToken = null
+  authState.refreshToken = null
   writeStoredRefreshToken(null)
 }
 
 export function setUnauthenticatedHandler(fn) {
-  _onUnauthenticated = fn
+  authState.onUnauthenticated = fn
+}
+
+function isAnonymousAuthPath(path) {
+  return (
+    path.startsWith('/auth/login') ||
+    path.startsWith('/auth/mfa') ||
+    path.startsWith('/auth/token/refresh') ||
+    path.startsWith('/auth/password/') ||
+    path === '/auth/logout' ||
+    path.startsWith('/public/')
+  )
 }
 
 async function silentRefresh() {
   const refreshToken = getRefreshToken()
-  if (!refreshToken) return false
-  if (_refreshPromise) return _refreshPromise
+  if (!refreshToken) return { ok: false, fatal: true }
+  if (authState.refreshPromise) return authState.refreshPromise
 
-  _refreshPromise = (async () => {
+  authState.refreshPromise = (async () => {
     try {
       const res = await fetch(`${BASE}/auth/token/refresh`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ refreshToken }),
       })
-      if (!res.ok) return false
+      if (res.status === 401 || res.status === 403) return { ok: false, fatal: true }
+      if (!res.ok) return { ok: false, fatal: false }
       const json = await res.json().catch(() => null)
       const data = json?.data ?? json
-      if (!data?.accessToken || !data?.refreshToken) return false
+      if (!data?.accessToken || !data?.refreshToken) return { ok: false, fatal: true }
 
       setTokens({
         accessToken: data.accessToken,
         refreshToken: data.refreshToken,
       })
-      return true
+      return { ok: true, fatal: false }
     } catch {
-      return false
+      return { ok: false, fatal: false }
     } finally {
-      _refreshPromise = null
+      authState.refreshPromise = null
     }
   })()
 
-  return _refreshPromise
+  return authState.refreshPromise
 }
 
 export async function restoreAccessToken() {
-  if (_accessToken) return true
-  return silentRefresh()
+  if (authState.accessToken) return true
+  const result = await silentRefresh()
+  return result.ok === true
 }
 
 async function request(path, options = {}, retried = false) {
@@ -106,7 +120,7 @@ async function request(path, options = {}, retried = false) {
   }
 
   const headers = { 'Content-Type': 'application/json', ...rest.headers }
-  if (_accessToken) headers.Authorization = `Bearer ${_accessToken}`
+  if (authState.accessToken) headers.Authorization = `Bearer ${authState.accessToken}`
 
   const res = await fetch(url.toString(), {
     method,
@@ -114,17 +128,24 @@ async function request(path, options = {}, retried = false) {
     body: body !== undefined ? JSON.stringify(body) : undefined,
   })
 
-  if (res.status === 401 && !retried) {
+  if (res.status === 401 && !retried && !isAnonymousAuthPath(path)) {
     const refreshed = await silentRefresh()
-    if (refreshed) return request(path, options, true)
-    clearTokens()
-    _onUnauthenticated?.()
-    throw new ApiError(401, 'Session expired')
+    if (refreshed.ok) return request(path, options, true)
+    if (refreshed.fatal) {
+      clearTokens()
+      authState.onUnauthenticated?.()
+      throw new ApiError(401, 'Session expired')
+    }
+    throw new ApiError(503, 'Cannot reach the API. Try again.')
   }
 
   const json = await res.json().catch(() => null)
   if (!res.ok) {
-    const msg = json?.error?.message ?? json?.message ?? 'Request failed'
+    const msg =
+      json?.error?.details?.[0]?.message ??
+      json?.error?.message ??
+      json?.message ??
+      'Request failed'
     const code = json?.error?.code ?? null
     throw new ApiError(res.status, msg, code)
   }
@@ -179,8 +200,14 @@ export const authApi = {
 export const reportsApi = {
   getDashboard(params) { return api.get('/reports/dashboard', params) },
   getAppointmentSummary(params) { return api.get('/reports/appointments/summary', params) },
+  getAppointmentTrend(params) { return api.get('/reports/appointments/trend', params) },
   getRevenueSummary(params) { return api.get('/reports/revenue/summary', params) },
+  getRevenueTrend(params) { return api.get('/reports/revenue/trend', params) },
+  getRevenueByService(params) { return api.get('/reports/revenue/by-service', params) },
+  getRevenueByBranch(params) { return api.get('/reports/revenue/by-branch', params) },
   getCustomerSummary(params) { return api.get('/reports/customers/summary', params) },
+  getTopCustomers(params) { return api.get('/reports/customers/top', params) },
+  getRatingsSummary(params) { return api.get('/reports/ratings/summary', params) },
   getPlatformTenants(params) { return api.get('/reports/platform/tenants', params) },
 }
 
@@ -216,25 +243,131 @@ export const platformApi = {
   updateSystemUser(userId, body) { return api.patch(`/platform/users/${userId}`, body) },
   resetSystemUserPassword(userId) { return api.post(`/platform/users/${userId}/reset-password`, {}) },
   listAuditLogs(params) { return api.getWithMeta('/platform/audit-logs', params) },
+  listApiClientActivity(params) { return api.getWithMeta('/platform/api-clients/activity', params) },
+  postNotice(body) { return api.post('/platform/notices', body) },
+  listNotices() { return api.get('/platform/notices') },
+}
+
+export const tenantsApi = {
+  me() { return api.get('/tenants/me') },
+  updateMe(body) { return api.patch('/tenants/me', body) },
 }
 
 export const appointmentsApi = {
-  list(params) { return api.get('/appointments', params) },
+  list(params) { return api.getWithMeta('/appointments', params) },
   get(id) { return api.get(`/appointments/${id}`) },
-  updateStatus(id, status) { return api.patch(`/appointments/${id}/status`, { status }) },
+  create(body) { return api.post('/appointments', body) },
+  update(id, body) { return api.patch(`/appointments/${id}`, body) },
+  updateStatus(id, status, reason, notes) {
+    return api.patch(`/appointments/${id}/status`, { status, reason, notes })
+  },
+  staffAvailability(params) { return api.get('/appointments/staff-availability', params) },
 }
 
 export const ordersApi = {
-  list(params) { return api.get('/orders', params) },
+  list(params) { return api.getWithMeta('/orders', params) },
+  get(id) { return api.get(`/orders/${id}`) },
+  create(body) { return api.post('/orders', body) },
+  updateStatus(id, body) { return api.patch(`/orders/${id}/status`, body) },
+  release(id, body) { return api.post(`/orders/${id}/release`, body) },
+  pickupScan(id, body) { return api.post(`/orders/${id}/pickup-scan`, body) },
+  handoff(id, body) { return api.post(`/orders/${id}/handoff`, body) },
 }
 
 export const usersApi = {
   list(params) { return api.getWithMeta('/users', params) },
   get(userId) { return api.get(`/users/${userId}`) },
+  create(body) { return api.post('/users', body) },
+  update(userId, body) { return api.patch(`/users/${userId}`, body) },
+  assignBranch(userId, branchId) { return api.post(`/users/${userId}/branches`, { branchId }) },
+  removeBranch(userId, branchId) { return api.delete(`/users/${userId}/branches/${branchId}`) },
+  deactivate(userId) { return api.delete(`/users/${userId}`) },
 }
 
 export const branchesApi = {
   list(params) { return api.getWithMeta('/branches', params) },
+  get(id) { return api.get(`/branches/${id}`) },
+  create(body) { return api.post('/branches', body) },
+  update(id, body) { return api.patch(`/branches/${id}`, body) },
+  deactivate(id) { return api.delete(`/branches/${id}`) },
+}
+
+export const servicesApi = {
+  list(params) { return api.getWithMeta('/services', params) },
+  get(id) { return api.get(`/services/${id}`) },
+  create(body) { return api.post('/services', body) },
+  update(id, body) { return api.patch(`/services/${id}`, body) },
+  listCategories() { return api.get('/services/categories') },
+  createCategory(body) { return api.post('/services/categories', body) },
+  listByBranch(branchId) { return api.get(`/services/branch/${branchId}`) },
+  assignBranch(serviceId, branchId, body) { return api.post(`/services/${serviceId}/branches/${branchId}`, body) },
+}
+
+export const customersApi = {
+  list(params) { return api.getWithMeta('/customers', params) },
+  get(id) { return api.get(`/customers/${id}`) },
+  history(id, params) { return api.get(`/customers/${id}/history`, params) },
+  create(body) { return api.post('/customers', body) },
+  update(id, body) { return api.patch(`/customers/${id}`, body) },
+  reward(id, body) { return api.post(`/customers/${id}/reward`, body) },
+}
+
+export const catalogueApi = {
+  list(params) { return api.getWithMeta('/catalogue', params) },
+  get(id) { return api.get(`/catalogue/${id}`) },
+  create(body) { return api.post('/catalogue', body) },
+  update(id, body) { return api.patch(`/catalogue/${id}`, body) },
+  deactivate(id) { return api.delete(`/catalogue/${id}`) },
+}
+
+export const inventoryApi = {
+  listProducts(params) { return api.getWithMeta('/inventory/products', params) },
+  getProduct(id) { return api.get(`/inventory/products/${id}`) },
+  createProduct(body) { return api.post('/inventory/products', body) },
+  updateProduct(id, body) { return api.patch(`/inventory/products/${id}`, body) },
+  adjust(id, body) { return api.post(`/inventory/products/${id}/adjust`, body) },
+  lowStock() { return api.get('/inventory/products/low-stock') },
+  movements(params) { return api.getWithMeta('/inventory/movements', params) },
+  listTransfers(params) { return api.getWithMeta('/inventory/transfers', params) },
+  getTransfer(id) { return api.get(`/inventory/transfers/${id}`) },
+  createTransfer(body) { return api.post('/inventory/transfers', body) },
+  updateTransferStatus(id, body) { return api.patch(`/inventory/transfers/${id}/status`, body) },
+}
+
+export const paymentsApi = {
+  listAccounts() { return api.get('/payments/accounts') },
+  list(params) { return api.getWithMeta('/payments', params) },
+  create(body) { return api.post('/payments', body) },
+}
+
+export const promotionsApi = {
+  list(params) { return api.getWithMeta('/promotions', params) },
+  get(id) { return api.get(`/promotions/${id}`) },
+  stats(id) { return api.get(`/promotions/${id}/stats`) },
+  create(body) { return api.post('/promotions', body) },
+  update(id, body) { return api.patch(`/promotions/${id}`, body) },
+}
+
+export const reviewsApi = {
+  list(params) { return api.getWithMeta('/reviews', params) },
+  respond(id, body) { return api.patch(`/reviews/${id}`, body) },
+}
+
+export async function downloadCsv(path, params = {}, filename = 'report.csv') {
+  const url = new URL(`${BASE}${path}`, window.location.origin)
+  Object.entries({ ...params, format: 'csv' }).forEach(([k, v]) => {
+    if (v !== undefined && v !== null && v !== '') url.searchParams.set(k, v)
+  })
+  const headers = {}
+  if (authState.accessToken) headers.Authorization = `Bearer ${authState.accessToken}`
+  const res = await fetch(url.toString(), { headers })
+  if (!res.ok) throw new ApiError(res.status, 'Could not download report')
+  const blob = await res.blob()
+  const link = document.createElement('a')
+  link.href = URL.createObjectURL(blob)
+  link.download = filename.endsWith('.csv') ? filename : `${filename}.csv`
+  link.click()
+  URL.revokeObjectURL(link.href)
 }
 
 export const staffIdApi = {
@@ -247,15 +380,32 @@ export const staffIdApi = {
 
 export const devicesApi = {
   list(params) { return api.getWithMeta('/devices', params) },
-  get(deviceId) { return api.get(`/devices/${deviceId}`) },
-  provision(body) { return api.post('/devices', body) },
-  revoke(deviceId) { return api.post(`/devices/${deviceId}/revoke`, {}) },
+  get(deviceId, params) { return api.get(`/devices/${deviceId}`, params) },
+  provision(body, params) { return api.post('/devices', body, { params }) },
+  revoke(deviceId, params) { return api.post(`/devices/${deviceId}/revoke`, {}, { params }) },
 }
 
 export const attendanceApi = {
   listShifts(params) { return api.getWithMeta('/attendance/shifts', params) },
   getShift(shiftId) { return api.get(`/attendance/shifts/${shiftId}`) },
   editShift(shiftId, body) { return api.patch(`/attendance/shifts/${shiftId}`, body) },
+  me() { return api.get('/attendance/me') },
+  clockIn(body) { return api.post('/attendance/me/clock-in', body) },
+  clockOut() { return api.post('/attendance/me/clock-out', {}) },
+  toggleBreak(body) { return api.post('/attendance/me/break', body) },
+  floor() { return api.get('/attendance/floor') },
+}
+
+export const inboxApi = {
+  list(params) { return api.getWithMeta('/notifications/inbox', params) },
+  compose(body) { return api.post('/notifications/inbox', body) },
+  markRead(messageId) { return api.post(`/notifications/inbox/${messageId}/read`, {}) },
+}
+
+export const publicApi = {
+  getRating(token) { return api.get(`/public/rating/${token}`) },
+  submitRating(token, body) { return api.post(`/public/rating/${token}`, body) },
+  confirmOrder(token, body) { return api.post(`/public/rating/${token}/confirm`, body) },
 }
 
 export default api
