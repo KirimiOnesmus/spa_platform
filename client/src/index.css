@@ -207,6 +207,16 @@ html, body, .theme-transition {
 
 button,[role='button'],a{cursor:pointer;}
 
+/* Login logo — PNG is recast in ThemedLogo; size only here. */
+.login-logo {
+  display: block;
+  height: 8.5rem;
+  width: auto;
+  max-width: 18rem;
+  margin: 0 auto 1.25rem;
+  object-fit: contain;
+}
+
 /* Sidebar tenant wordmark — theme-aware, full tenant name. */
 .brand-wordmark {
   display: block;

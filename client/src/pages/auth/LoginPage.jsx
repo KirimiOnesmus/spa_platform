@@ -1,12 +1,12 @@
 import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { RiShieldLine } from "react-icons/ri";
 import { useSession } from "../../stores/session";
 import { postLoginPath } from "../../lib/auth";
 import Button from "../../components/ui/Button";
 import { FormField, Input } from "../../components/ui/FormField";
 import { PasswordField } from "../../components/ui/PasswordField";
 import ThemeToggle from "../../components/ui/ThemeToggle";
+import ThemedLogo from "../../components/ui/ThemedLogo";
 
 export default function LoginPage() {
   const { login } = useSession();
@@ -51,9 +51,7 @@ export default function LoginPage() {
       </div>
       <div className="w-full max-w-lg">
         <div className="flex flex-col items-center mb-8">
-          <div className="w-12 h-12 bg-indigo-600 rounded-2xl flex items-center justify-center mb-4 shadow-lg shadow-indigo-500/20">
-            <RiShieldLine className="text-[#fff] text-2xl" />
-          </div>
+          <ThemedLogo />
           <h1 className="text-xl font-bold text-white">Management Portal</h1>
           <p className="text-sm text-slate-500 mt-1">Authorized staff only</p>
         </div>
