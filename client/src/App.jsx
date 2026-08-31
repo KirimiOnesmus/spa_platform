@@ -14,6 +14,7 @@ import BranchesPage from './pages/owner/BranchesPage'
 import StaffPage from './pages/owner/StaffPage'
 import AttendancePage from './pages/owner/AttendancePage'
 import DevicesPage from './pages/owner/DevicesPage'
+import DeviceConfigurePage from './pages/owner/DeviceConfigurePage'
 import ServicesPage from './pages/owner/ServicesPage'
 import CustomersPage from './pages/owner/CustomersPage'
 import OrdersPage from './pages/owner/OrdersPage'
@@ -53,6 +54,7 @@ import ProfilePage from './pages/staff/ProfilePage'
 import DispatchReviewPage from './pages/dispatch/DispatchReviewPage'
 import InboxPage from './pages/InboxPage'
 import RatePage from './pages/public/RatePage'
+import ScannerKioskPage from './pages/public/ScannerKioskPage'
 import NotFoundPage from './pages/NotFoundPage'
 import PlatformSettingsPage from './pages/platform/PlatformSettingsPage'
 
@@ -89,6 +91,7 @@ export default function App() {
         <Route path="/platform/tenants" element={<AppShell roles={ADMIN_ONLY}><TenantsPage /></AppShell>} />
         <Route path="/platform/tenants/new" element={<AppShell roles={ADMIN_ONLY}><TenantProvisionPage /></AppShell>} />
         <Route path="/platform/tenants/:tenantId/edit" element={<AppShell roles={ADMIN_ONLY}><TenantFormPage /></AppShell>} />
+        <Route path="/platform/tenants/:tenantId/scanners/new" element={<AppShell roles={ADMIN_ONLY}><DeviceConfigurePage /></AppShell>} />
         <Route path="/platform/tenants/:tenantId/scanners" element={<AppShell roles={ADMIN_ONLY}><DevicesPage /></AppShell>} />
         <Route path="/platform/tenants/:tenantId" element={<AppShell roles={ADMIN_ONLY}><TenantDetailsPage /></AppShell>} />
         <Route path="/platform/payments" element={<AppShell roles={ADMIN_ONLY}><PlatformPaymentsPage /></AppShell>} />
@@ -106,6 +109,7 @@ export default function App() {
         <Route path="/platform/settings" element={<AppShell roles={ADMIN_ONLY}><PlatformSettingsPage /></AppShell>} />
         <Route path="/platform/notices" element={<AppShell roles={ADMIN_ONLY}><InboxPage platform /></AppShell>} />
         <Route path="/rate/:token" element={<RatePage />} />
+        <Route path="/device" element={<ScannerKioskPage />} />
 
         {/* App — Owner + Manager */}
         <Route path="/app/dashboard" element={<AppShell roles={[...OWNER_MANAGER, ROLES.DISPATCH]}><DashboardPage /></AppShell>} />
@@ -115,6 +119,7 @@ export default function App() {
         <Route path="/app/staff" element={<AppShell roles={OWNER_MANAGER}><StaffPage /></AppShell>} />
         <Route path="/app/attendance" element={<AppShell roles={OWNER_MANAGER}><AttendancePage /></AppShell>} />
         <Route path="/app/devices" element={<AppShell roles={OWNER_ONLY}><DevicesPage /></AppShell>} />
+        <Route path="/app/devices/new" element={<AppShell roles={OWNER_ONLY}><DeviceConfigurePage /></AppShell>} />
         <Route path="/app/services" element={<AppShell roles={OWNER_MANAGER}><ServicesPage /></AppShell>} />
         <Route path="/app/services/:serviceId" element={<AppShell roles={OWNER_MANAGER}><ServiceDetailsPage /></AppShell>} />
         <Route path="/app/packages" element={<AppShell roles={OWNER_MANAGER}><PackagesPage /></AppShell>} />

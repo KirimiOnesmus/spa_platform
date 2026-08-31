@@ -385,6 +385,29 @@ export const devicesApi = {
   revoke(deviceId, params) { return api.post(`/devices/${deviceId}/revoke`, {}, { params }) },
 }
 
+export async function deviceCall(path, { method = 'POST', body, deviceKey, deviceSecret } = {}) {
+  const url = new URL(`${BASE}${path}`, window.location.origin)
+  const res = await fetch(url.toString(), {
+    method,
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Device-Key': deviceKey,
+      'X-Device-Secret': deviceSecret,
+    },
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  })
+  const json = await res.json().catch(() => null)
+  if (!res.ok) {
+    const msg =
+      json?.error?.details?.[0]?.message ??
+      json?.error?.message ??
+      json?.message ??
+      'Device request failed'
+    throw new ApiError(res.status, msg, json?.error?.code ?? null)
+  }
+  return json?.data ?? json
+}
+
 export const attendanceApi = {
   listShifts(params) { return api.getWithMeta('/attendance/shifts', params) },
   getShift(shiftId) { return api.get(`/attendance/shifts/${shiftId}`) },

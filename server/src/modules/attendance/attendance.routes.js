@@ -23,6 +23,12 @@ router.post(
   asyncHandler(controller.scan),
 );
 
+router.post(
+  '/device/heartbeat',
+  deviceAuthenticate,
+  asyncHandler(controller.deviceHeartbeat),
+);
+
 router.get(
   '/shifts',
   ...staffCommon,

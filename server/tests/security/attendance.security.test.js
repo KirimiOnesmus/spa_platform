@@ -160,6 +160,39 @@ describe('attendance security', () => {
     cardB = issuedB.body.data;
   });
 
+  test('provision returns pairing payload and QR once', () => {
+    expect(deviceA.deviceKey).toMatch(/^dev_/);
+    expect(deviceA.deviceSecret).toMatch(/^dsk_/);
+    expect(deviceA.pairing.k).toBe(deviceA.deviceKey);
+    expect(deviceA.pairing.s).toBe(deviceA.deviceSecret);
+    expect(deviceA.pairingQr).toMatch(/^data:image\/png;base64,/);
+    expect(deviceA.kioskPath).toBe('/device');
+  });
+
+  test('manager cannot provision a scanner', async () => {
+    const res = await request(app)
+      .post('/api/v1/devices')
+      .set('Authorization', `Bearer ${managerToken}`)
+      .send({ branchId: ids.branchA, name: 'Manager scanner' });
+    expect(res.status).toBe(403);
+  });
+
+  test('device heartbeat records last_seen_at', async () => {
+    const res = await request(app)
+      .post('/api/v1/attendance/device/heartbeat')
+      .set(deviceHeaders(deviceA))
+      .send({});
+    expect(res.status).toBe(200);
+    expect(res.body.data.paired).toBe(true);
+    expect(res.body.data.branchName).toBe('Branch A');
+
+    const row = await db.queryOne(
+      'SELECT last_seen_at FROM attendance_devices WHERE device_id = ?',
+      [deviceA.deviceId],
+    );
+    expect(row.last_seen_at).toBeTruthy();
+  });
+
   test('cross-branch scan is 403 and writes ATTENDANCE_SCAN_REJECTED', async () => {
     const res = await request(app)
       .post('/api/v1/attendance/scan')

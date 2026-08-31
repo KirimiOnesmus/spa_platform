@@ -1,10 +1,12 @@
 'use strict';
 
 const crypto     = require('crypto');
+const qrcode     = require('qrcode');
 const db         = require('../../config/database');
 const deviceRepo = require('../../repositories/attendanceDevice.repository');
 const { hashToken } = require('../../utils/crypto');
 const { ATTENDANCE_DEVICE_STATUS, AUDIT_ACTION } = require('../../config/constants');
+const env        = require('../../config/env');
 
 function deviceKey() {
   return `dev_${crypto.randomBytes(18).toString('hex')}`;
@@ -46,6 +48,22 @@ async function provisionDevice(ctx) {
     provisionedBy: ctxUserId,
   });
 
+  const pairing = {
+    v: 1,
+    k: key,
+    s: secret,
+  };
+
+  let pairingQr = null;
+  try {
+    pairingQr = await qrcode.toDataURL(JSON.stringify(pairing), { margin: 1, width: 320 });
+  } catch {
+    pairingQr = null;
+  }
+
+  const kioskPath = '/device';
+  const portalBase = env.app.portalBaseUrl || '';
+
   return {
     success: true,
     data: {
@@ -54,8 +72,11 @@ async function provisionDevice(ctx) {
       name,
       status:    ATTENDANCE_DEVICE_STATUS.ACTIVE,
       deviceKey: key,
-      // Shown once at provisioning time; only its hash is stored.
       deviceSecret: secret,
+      pairing,
+      pairingQr,
+      kioskPath,
+      kioskUrl: portalBase ? `${portalBase}${kioskPath}` : kioskPath,
     },
     audit: {
       action:     AUDIT_ACTION.ATTENDANCE_DEVICE_PROVISIONED,

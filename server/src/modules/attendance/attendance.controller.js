@@ -3,6 +3,7 @@
 const attendanceService = require('./attendance.service');
 const { auditLog }      = require('../../middleware/auditLogger');
 const response          = require('../../utils/response');
+const db                = require('../../config/database');
 
 const FAILURE = {
   SCAN_REJECTED:       (res) => response.forbidden(res, attendanceService.GENERIC_SCAN_REJECTED),
@@ -99,6 +100,21 @@ async function floorStatus(req, res) {
   return response.success(res, result.data);
 }
 
+async function deviceHeartbeat(req, res) {
+  const branch = await db.queryOne(
+    'SELECT name FROM branches WHERE branch_id = ?',
+    [req.device.branchId],
+  );
+
+  return response.success(res, {
+    paired: true,
+    deviceId: req.device.deviceId,
+    name: req.device.name,
+    branchId: req.device.branchId,
+    branchName: branch?.name || null,
+  });
+}
+
 module.exports = {
   scan,
   listShifts,
@@ -109,4 +125,5 @@ module.exports = {
   appClockOut,
   toggleBreak,
   floorStatus,
+  deviceHeartbeat,
 };

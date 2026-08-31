@@ -15,6 +15,8 @@ export default function CodeScanner({
   disabled = false,
   placeholder = 'Product code or SKU',
   scanLabel = 'Scan product to add',
+  autoStart = false,
+  hideManual = false,
 }) {
   const videoRef = useRef(null)
   const streamRef = useRef(null)
@@ -120,6 +122,12 @@ export default function CodeScanner({
 
   useEffect(() => () => stopCamera(), [])
 
+  useEffect(() => {
+    if (autoStart) startCamera()
+    // Mount-only: start the camera when this scanner is dedicated hardware.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoStart])
+
   function submitTyped(event) {
     event.preventDefault()
     if (accept(typed)) setTyped('')
@@ -166,21 +174,25 @@ export default function CodeScanner({
         </div>
       </div>
       {cameraError && <p className="text-sm text-red-400">{cameraError}</p>}
-      <div className="flex items-center gap-3 text-[11px] uppercase tracking-[0.18em] text-slate-500">
-        <span className="h-px flex-1 bg-slate-800" />
-        or enter the code
-        <span className="h-px flex-1 bg-slate-800" />
-      </div>
-      <form className="flex gap-2" onSubmit={submitTyped}>
-        <Input
-          value={typed}
-          onChange={(e) => setTyped(e.target.value)}
-          placeholder={placeholder}
-          autoComplete="off"
-          disabled={disabled}
-        />
-        <Button type="submit" variant="secondary" disabled={disabled || !typed.trim()}>Add</Button>
-      </form>
+      {!hideManual && (
+        <>
+          <div className="flex items-center gap-3 text-[11px] uppercase tracking-[0.18em] text-slate-500">
+            <span className="h-px flex-1 bg-slate-800" />
+            or enter the code
+            <span className="h-px flex-1 bg-slate-800" />
+          </div>
+          <form className="flex gap-2" onSubmit={submitTyped}>
+            <Input
+              value={typed}
+              onChange={(e) => setTyped(e.target.value)}
+              placeholder={placeholder}
+              autoComplete="off"
+              disabled={disabled}
+            />
+            <Button type="submit" variant="secondary" disabled={disabled || !typed.trim()}>Add</Button>
+          </form>
+        </>
+      )}
     </div>
   )
 }
