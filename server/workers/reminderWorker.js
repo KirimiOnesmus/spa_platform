@@ -5,8 +5,10 @@ require('dotenv').config();
 
 const { Queue } = require('bullmq');
 const db        = require('../src/config/database');
-const { QUEUES, REMINDER_OFFSETS, TEMPLATE_KEYS, CHANNELS } = require('../src/config/notifications');
-const { queueNotification } = require('../src/utils/notificationService');
+const { QUEUES, REMINDER_OFFSETS, TEMPLATE_KEYS } = require('../src/config/notifications');
+const { queueNotification, queueCustomerNotification } = require('../src/utils/notificationService');
+const holdService = require('../src/modules/booking-holds/bookingHold.service');
+const reservationService = require('../src/modules/inventory/productReservation.service');
 const shiftRepo = require('../src/repositories/shift.repository');
 const { LIMITS } = require('../src/config/constants');
 const logger    = require('../src/utils/logger');
@@ -44,11 +46,9 @@ async function processAppointmentReminders() {
 
   for (const appt of due24h) {
     try {
-      const notificationId = await queueNotification({
+      const notificationId = await queueCustomerNotification({
         tenantId:      appt.tenant_id,
-        recipientType: 'customer',
         recipientId:   appt.tenant_customer_id,
-        channel:       CHANNELS.SMS,
         templateKey:   TEMPLATE_KEYS.APPOINTMENT_REMINDER_24H,
         variables: {
           service_name:   appt.service_name,
@@ -144,14 +144,16 @@ async function poll() {
   running = true;
 
   try {
-    const [reminderCount, scheduleCount, autoClosed] = await Promise.all([
+    const [reminderCount, scheduleCount, autoClosed, expiredHolds, expiredReservations] = await Promise.all([
       processAppointmentReminders(),
       processScheduledNotifications(),
       shiftRepo.autoCloseStaleShifts(LIMITS.SHIFT_MAX_DURATION_HOURS),
+      holdService.expireDueHolds(),
+      reservationService.expireDueReservations(),
     ]);
 
-    if (reminderCount > 0 || scheduleCount > 0 || autoClosed > 0) {
-      logger.info({ reminderCount, scheduleCount, autoClosed }, 'Reminder worker cycle complete');
+    if (reminderCount > 0 || scheduleCount > 0 || autoClosed > 0 || expiredHolds > 0 || expiredReservations > 0) {
+      logger.info({ reminderCount, scheduleCount, autoClosed, expiredHolds, expiredReservations }, 'Reminder worker cycle complete');
     }
   } catch (err) {
     logger.error({ err }, 'Reminder worker poll error');

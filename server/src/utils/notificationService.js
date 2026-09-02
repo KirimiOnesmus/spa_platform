@@ -6,6 +6,8 @@ const { generateId }   = require('./crypto');
 const { renderTemplate } = require('./templateEngine');
 const { sendSms }        = require('./smsProvider');
 const { sendEmail }      = require('./emailProvider');
+const whatsappProvider   = require('./whatsappProvider');
+const tenantSettingRepo  = require('../repositories/tenantSetting.repository');
 const { decrypt }        = require('./crypto');
 const { CHANNELS, NOTIFICATION_STATUS, TEMPLATE_KEYS } = require('../config/notifications');
 const logger             = require('./logger');
@@ -117,8 +119,22 @@ async function dispatch(job) {
       variables:   { ...variables, recipient_name: recipient.name },
     });
   } catch (err) {
-    await markFailed(notification_id, `Template error: ${err.message}`);
-    return { success: false };
+    if (channel === CHANNELS.WHATSAPP) {
+      try {
+        rendered = await renderTemplate({
+          tenantId:    tenant_id,
+          templateKey: template_key,
+          channel:     CHANNELS.SMS,
+          variables:   { ...variables, recipient_name: recipient.name },
+        });
+      } catch (inner) {
+        await markFailed(notification_id, `Template error: ${inner.message}`);
+        return { success: false };
+      }
+    } else {
+      await markFailed(notification_id, `Template error: ${err.message}`);
+      return { success: false };
+    }
   }
 
 
@@ -147,6 +163,21 @@ async function dispatch(job) {
       to:          recipient.email,
       subject:     rendered.subject ?? 'Notification',
       html:        rendered.body,
+      credentials,
+    });
+  } else if (channel === CHANNELS.WHATSAPP) {
+    const credentials = await getTenantWhatsappCredentials(tenant_id);
+    if (!credentials) {
+      await markFailed(notification_id, 'WhatsApp credentials not configured');
+      return { success: false };
+    }
+    if (!recipient.phone) {
+      await markFailed(notification_id, 'Recipient has no phone for WhatsApp');
+      return { success: false };
+    }
+    result = await whatsappProvider.sendText({
+      to: recipient.phone,
+      body: rendered.body,
       credentials,
     });
   } else {
@@ -223,8 +254,38 @@ async function queueNotification({ tenantId, recipientType, recipientId,
 }
 
 
+async function getTenantWhatsappCredentials(tenantId) {
+  return whatsappProvider.getCredentials(tenantId);
+}
+
+async function resolveCustomerChannel(tenantId) {
+  const enabled = await tenantSettingRepo.getValue(tenantId, 'whatsapp_enabled');
+  if (enabled === '0') return CHANNELS.SMS;
+  const credentials = await getTenantWhatsappCredentials(tenantId);
+  return credentials ? CHANNELS.WHATSAPP : CHANNELS.SMS;
+}
+
+async function queueCustomerNotification({ tenantId, recipientId, templateKey, variables }) {
+  const channel = await resolveCustomerChannel(tenantId);
+  return queueNotification({
+    tenantId,
+    recipientType: 'customer',
+    recipientId,
+    channel,
+    templateKey,
+    variables,
+  });
+}
+
 async function queueBatch(notifications) {
   return Promise.all(notifications.map(queueNotification));
 }
 
-module.exports = { dispatch, queueNotification, queueBatch, resolveRecipient };
+module.exports = {
+  dispatch,
+  queueNotification,
+  queueBatch,
+  resolveRecipient,
+  resolveCustomerChannel,
+  queueCustomerNotification,
+};

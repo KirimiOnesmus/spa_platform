@@ -36,8 +36,23 @@ const confirmPaymentBody = Joi.object({
   });
 
 const getPaymentsByReferenceParams = Joi.object({
-    referenceType: Joi.string().valid('appointment','order').required(),
+    referenceType: Joi.string().valid('appointment','order','booking_hold').required(),
     referenceId:   schemas.uuidParam,
+  });
+
+const paymentIdParams = Joi.object({ paymentId: schemas.uuidParam });
+
+const listExceptionsQuery = Joi.object({
+    status: Joi.string().valid('open','resolved','refunded').optional(),
+    page:   Joi.number().integer().min(1).default(1),
+    limit:  Joi.number().integer().min(1).max(100).default(50),
+  });
+
+const resolveExceptionParams = Joi.object({ exceptionId: schemas.uuidParam });
+
+const resolveExceptionBody = Joi.object({
+    status: Joi.string().valid('resolved','refunded').default('resolved'),
+    notes:  Joi.string().trim().max(2000).allow('', null).optional(),
   });
 
 module.exports = {
@@ -47,4 +62,8 @@ module.exports = {
   confirmPaymentParams,
   confirmPaymentBody,
   getPaymentsByReferenceParams,
+  paymentIdParams,
+  listExceptionsQuery,
+  resolveExceptionParams,
+  resolveExceptionBody,
 };

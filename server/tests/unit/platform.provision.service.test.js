@@ -1,10 +1,5 @@
 'use strict';
 
-const db = require('../../src/config/database');
-const { enqueueWrite } = require('../../src/utils/dualWrite');
-const { hashPassword } = require('../../src/utils/password');
-const { encrypt } = require('../../src/utils/crypto');
-
 jest.mock('../../src/config/database');
 jest.mock('../../src/utils/dualWrite');
 jest.mock('../../src/utils/password');
@@ -12,6 +7,10 @@ jest.mock('../../src/utils/crypto');
 
 describe('tenant provisioning transaction', () => {
   let provisionTenant;
+  let db;
+  let enqueueWrite;
+  let hashPassword;
+  let encrypt;
 
   const baseBody = {
     tenant: {
@@ -49,8 +48,15 @@ describe('tenant provisioning transaction', () => {
     jest.resetModules();
     jest.clearAllMocks();
 
+    db = require('../../src/config/database');
+    enqueueWrite = require('../../src/utils/dualWrite').enqueueWrite;
+    hashPassword = require('../../src/utils/password').hashPassword;
+    const crypto = require('../../src/utils/crypto');
+    encrypt = crypto.encrypt;
+    crypto.generateId.mockReturnValue('generated-id');
     hashPassword.mockResolvedValue('ARGON2_HASH');
     encrypt.mockReturnValue('ENCRYPTED_CREDENTIALS');
+    db.withTransaction.mockImplementation(async (callback) => callback({ execute: jest.fn() }));
     provisionTenant = require('../../src/modules/platform/platform.provision.service').provisionTenant;
   });
 
@@ -97,7 +103,7 @@ describe('tenant provisioning transaction', () => {
     });
 
     db.query
-      .mockResolvedValueOnce([]) // tenant insert
+      .mockResolvedValueOnce([])
       .mockRejectedValueOnce(Object.assign(new Error('owner insert failed'), { code: 'ER_DUP_ENTRY' }));
 
     const result = await provisionTenant(baseBody, 'system-admin-1');
@@ -124,9 +130,9 @@ describe('tenant provisioning transaction', () => {
     });
 
     db.query
-      .mockResolvedValueOnce([]) // tenant
-      .mockResolvedValueOnce([]) // branch
-      .mockResolvedValueOnce([]) // owner
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([])
       .mockRejectedValueOnce(new Error('payment configuration failed'));
 
     await expect(provisionTenant(baseBody, 'system-admin-1'))

@@ -108,6 +108,8 @@ async function updateService(ctx) {
   for (const [key, col] of Object.entries(fieldMap)) {
     if (ctxBody[key] !== undefined) fields[col] = ctxBody[key];
   }
+  if (fields.image_url === '') fields.image_url = null;
+  if (fields.description === '') fields.description = null;
 
   await serviceRepo.update(serviceId, ctxTenantId, fields);
   const audit = {

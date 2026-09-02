@@ -65,7 +65,28 @@ export function labelize(value) {
 }
 
 export function todayIso() {
-  return new Date().toISOString().slice(0, 10)
+  return new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Nairobi' })
+}
+
+export function addDaysIso(iso, days) {
+  const base = iso || todayIso()
+  const date = new Date(`${base}T12:00:00+03:00`)
+  date.setDate(date.getDate() + Number(days || 0))
+  return date.toLocaleDateString('en-CA', { timeZone: 'Africa/Nairobi' })
+}
+
+export function dateIso(value) {
+  if (!value) return todayIso()
+  const raw = String(value)
+  if (/^\d{4}-\d{2}-\d{2}/.test(raw)) return raw.slice(0, 10)
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return todayIso()
+  return date.toLocaleDateString('en-CA', { timeZone: 'Africa/Nairobi' })
+}
+
+export function publicBookingRef(appointmentId) {
+  const hex = String(appointmentId || '').replace(/-/g, '').slice(0, 6).toUpperCase()
+  return hex ? `RB-${hex}` : '—'
 }
 
 export function nowTime() {
@@ -117,7 +138,7 @@ export function readPhotoFile(file) {
   })
 }
 
-export function readCoverImage(file, maxSize = 800) {
+export function readCoverImage(file, maxSize = 720) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader()
     reader.onerror = () => reject(new Error('Could not read image'))
@@ -132,7 +153,13 @@ export function readCoverImage(file, maxSize = 800) {
         ctx.fillStyle = '#f4f1ea'
         ctx.fillRect(0, 0, canvas.width, canvas.height)
         ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
-        resolve(canvas.toDataURL('image/jpeg', 0.72))
+        let quality = 0.68
+        let data = canvas.toDataURL('image/jpeg', quality)
+        while (data.length > 180000 && quality > 0.42) {
+          quality -= 0.08
+          data = canvas.toDataURL('image/jpeg', quality)
+        }
+        resolve(data)
       }
       img.onerror = () => reject(new Error('Invalid image'))
       img.src = reader.result

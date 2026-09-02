@@ -159,7 +159,7 @@ export default function ApiActivityPage() {
 
   useEffect(() => {
     Promise.all([
-      platformApi.listTenants({ limit: 500 }),
+      platformApi.listTenants({ limit: 100 }),
       platformApi.listApiClients(),
     ]).then(([tenantResult, clientResult]) => {
       setTenants(tenantResult?.data ?? tenantResult ?? []);

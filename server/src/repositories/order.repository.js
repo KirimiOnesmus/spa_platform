@@ -56,6 +56,28 @@ async function findById(orderId, tenantId) {
   return { ...order, items, history, ratings };
 }
 
+async function findRecentByCustomer(tenantId, tenantCustomerId, { page = 1, limit = 10 } = {}) {
+  const offset = (page - 1) * limit;
+  const [rows, [{ total }]] = await Promise.all([
+    db.query(
+      `SELECT o.order_id, o.status, o.order_type, o.total_amount, o.amount_paid,
+              o.created_at, b.name AS branch_name
+         FROM orders o
+         JOIN branches b ON b.branch_id = o.branch_id
+        WHERE o.tenant_id = ? AND o.tenant_customer_id = ?
+        ORDER BY o.created_at DESC
+        LIMIT ? OFFSET ?`,
+      [tenantId, tenantCustomerId, limit, offset],
+    ),
+    db.query(
+      `SELECT COUNT(*) AS total FROM orders
+        WHERE tenant_id = ? AND tenant_customer_id = ?`,
+      [tenantId, tenantCustomerId],
+    ),
+  ]);
+  return { rows, total };
+}
+
 async function findByTenant(tenantId, { branchId, branchIds, status, orderType, assignedDispatchId, page = 1, limit = 20 } = {}) {
   const offset     = (page - 1) * limit;
   const conditions = ['o.tenant_id = ?'];
@@ -207,4 +229,4 @@ async function updateFulfillment(orderId, tenantId, fields) {
   return true;
 }
 
-module.exports = { findById, findByTenant, create, updateStatus, updateAmountPaid, updateFulfillment };
+module.exports = { findById, findByTenant, findRecentByCustomer, create, updateStatus, updateAmountPaid, updateFulfillment };

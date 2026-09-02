@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { RiAddLine, RiIdCardLine, RiPrinterLine, RiRefreshLine, RiTeamLine } from 'react-icons/ri'
 import { TableShell, Table } from '../../components/ui/DataTable'
 import Button from '../../components/ui/Button'
@@ -19,6 +20,7 @@ const EMPTY_STAFF = {
 
 export default function StaffPage() {
   const { user } = useSession()
+  const navigate = useNavigate()
   const [staff, setStaff] = useState([])
   const [cards, setCards] = useState([])
   const [branches, setBranches] = useState([])
@@ -155,7 +157,7 @@ export default function StaffPage() {
             <div className="w-8 h-8 rounded-full bg-indigo-500/15 text-indigo-300 text-xs font-bold flex items-center justify-center">{initials(r.name)}</div>
           )}
           <div>
-            <p className="font-medium text-slate-200 text-sm">{r.name}</p>
+            <p className="font-medium text-slate-200 text-sm hover:text-indigo-300">{r.name}</p>
             <p className="text-xs text-slate-500">{r.email}</p>
           </div>
         </div>
@@ -211,7 +213,7 @@ export default function StaffPage() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-xl font-bold text-white">Staff</h1>
-          <p className="text-sm text-slate-500 mt-0.5">Add managers or general staff, assign branches, and print tenant-branded ID cards.</p>
+          <p className="text-sm text-slate-500 mt-0.5">Click a person to open their full record: profile, coverage, ID card, attendance, and bookings.</p>
         </div>
         <div className="flex gap-2">
           <Button variant="secondary" icon={RiRefreshLine} onClick={load}>Refresh</Button>
@@ -225,7 +227,7 @@ export default function StaffPage() {
         {rows.length === 0 ? (
           <EmptyState icon={RiTeamLine} title="No staff found." body="Add a manager or general staff member to get started." />
         ) : (
-          <Table cols={cols} rows={rows} />
+          <Table cols={cols} rows={rows} onRowClick={(r) => navigate(`/app/staff/${r.user_id}`)} />
         )}
       </TableShell>
 

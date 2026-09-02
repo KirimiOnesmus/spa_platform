@@ -1,9 +1,7 @@
 'use strict';
 
-
-
 const { Queue }    = require('bullmq');
-const { queueNotification } = require('./notificationService');
+const { queueNotification, queueCustomerNotification } = require('./notificationService');
 const { generateActionToken } = require('./actionToken');
 const { QUEUES, CHANNELS, TEMPLATE_KEYS } = require('../config/notifications');
 const logger       = require('./logger');
@@ -33,25 +31,27 @@ async function enqueue(notificationId) {
   await q.add('send', { notificationId });
 }
 
+async function notifyCustomer(tenantId, recipientId, templateKey, variables) {
+  const id = await queueCustomerNotification({
+    tenantId,
+    recipientId,
+    templateKey,
+    variables,
+  });
+  await enqueue(id);
+  return id;
+}
 
 async function onAppointmentBooked(appt, tenantId) {
   try {
-    const id = await queueNotification({
-      tenantId,
-      recipientType: 'customer',
-      recipientId:   appt.tenantCustomerId,
-      channel:       CHANNELS.SMS,
-      templateKey:   TEMPLATE_KEYS.APPOINTMENT_BOOKED,
-      variables: {
-        service_name:   appt.serviceName,
-        branch_name:    appt.branchName,
-        staff_name:     appt.staffName ?? 'our team',
-        scheduled_date: appt.scheduledDate,
-        scheduled_time: appt.scheduledTime,
-        price:          `KES ${Number(appt.price).toLocaleString()}`,
-      },
+    await notifyCustomer(tenantId, appt.tenantCustomerId, TEMPLATE_KEYS.APPOINTMENT_BOOKED, {
+      service_name:   appt.serviceName,
+      branch_name:    appt.branchName,
+      staff_name:     appt.staffName ?? 'our team',
+      scheduled_date: appt.scheduledDate,
+      scheduled_time: appt.scheduledTime,
+      price:          `KES ${Number(appt.price).toLocaleString()}`,
     });
-    await enqueue(id);
     logger.debug({ appointmentId: appt.appointmentId }, 'Appointment booked notification queued');
   } catch (err) {
     logger.error({ err, appointmentId: appt.appointmentId }, 'Failed to queue appointment booked notification');
@@ -60,20 +60,12 @@ async function onAppointmentBooked(appt, tenantId) {
 
 async function onAppointmentConfirmed(appt, tenantId) {
   try {
-    const id = await queueNotification({
-      tenantId,
-      recipientType: 'customer',
-      recipientId:   appt.tenantCustomerId,
-      channel:       CHANNELS.SMS,
-      templateKey:   TEMPLATE_KEYS.APPOINTMENT_CONFIRMED,
-      variables: {
-        service_name:   appt.serviceName,
-        branch_name:    appt.branchName,
-        scheduled_date: appt.scheduledDate,
-        scheduled_time: appt.scheduledTime,
-      },
+    await notifyCustomer(tenantId, appt.tenantCustomerId, TEMPLATE_KEYS.APPOINTMENT_CONFIRMED, {
+      service_name:   appt.serviceName,
+      branch_name:    appt.branchName,
+      scheduled_date: appt.scheduledDate,
+      scheduled_time: appt.scheduledTime,
     });
-    await enqueue(id);
   } catch (err) {
     logger.error({ err }, 'Failed to queue appointment confirmed notification');
   }
@@ -81,19 +73,11 @@ async function onAppointmentConfirmed(appt, tenantId) {
 
 async function onAppointmentCancelled(appt, tenantId) {
   try {
-    const id = await queueNotification({
-      tenantId,
-      recipientType: 'customer',
-      recipientId:   appt.tenantCustomerId,
-      channel:       CHANNELS.SMS,
-      templateKey:   TEMPLATE_KEYS.APPOINTMENT_CANCELLED,
-      variables: {
-        service_name:   appt.serviceName,
-        scheduled_date: appt.scheduledDate,
-        scheduled_time: appt.scheduledTime,
-      },
+    await notifyCustomer(tenantId, appt.tenantCustomerId, TEMPLATE_KEYS.APPOINTMENT_CANCELLED, {
+      service_name:   appt.serviceName,
+      scheduled_date: appt.scheduledDate,
+      scheduled_time: appt.scheduledTime,
     });
-    await enqueue(id);
   } catch (err) {
     logger.error({ err }, 'Failed to queue appointment cancelled notification');
   }
@@ -101,7 +85,6 @@ async function onAppointmentCancelled(appt, tenantId) {
 
 async function onAppointmentCompleted(appt, tenantId) {
   try {
-  
     const ratingToken = await generateActionToken({
       tenantId,
       tenantCustomerId: appt.tenantCustomerId,
@@ -110,41 +93,24 @@ async function onAppointmentCompleted(appt, tenantId) {
       referenceId:      appt.appointmentId,
     });
 
-    const id = await queueNotification({
-      tenantId,
-      recipientType: 'customer',
-      recipientId:   appt.tenantCustomerId,
-      channel:       CHANNELS.SMS,
-      templateKey:   TEMPLATE_KEYS.APPOINTMENT_RATING_REQUEST,
-      variables: {
-        service_name: appt.serviceName,
-        rating_link:  `${process.env.APP_PUBLIC_URL ?? ''}/rate/${ratingToken}`,
-      },
+    await notifyCustomer(tenantId, appt.tenantCustomerId, TEMPLATE_KEYS.APPOINTMENT_RATING_REQUEST, {
+      service_name: appt.serviceName,
+      rating_link:  `${process.env.APP_PUBLIC_URL ?? ''}/rate/${ratingToken}`,
     });
-    await enqueue(id);
     logger.debug({ appointmentId: appt.appointmentId }, 'Rating request queued');
   } catch (err) {
     logger.error({ err }, 'Failed to queue rating request notification');
   }
 }
 
-
 async function onOrderPlaced(order, tenantId) {
   try {
-    const id = await queueNotification({
-      tenantId,
-      recipientType: 'customer',
-      recipientId:   order.tenantCustomerId,
-      channel:       CHANNELS.SMS,
-      templateKey:   TEMPLATE_KEYS.ORDER_PLACED,
-      variables: {
-        order_id:      order.orderId.substring(0, 8).toUpperCase(),
-        total_amount:  `KES ${Number(order.totalAmount).toLocaleString()}`,
-        branch_name:   order.branchName,
-        order_type:    order.orderType,
-      },
+    await notifyCustomer(tenantId, order.tenantCustomerId, TEMPLATE_KEYS.ORDER_PLACED, {
+      order_id:      order.orderId.substring(0, 8).toUpperCase(),
+      total_amount:  `KES ${Number(order.totalAmount).toLocaleString()}`,
+      branch_name:   order.branchName,
+      order_type:    order.orderType,
     });
-    await enqueue(id);
   } catch (err) {
     logger.error({ err }, 'Failed to queue order placed notification');
   }
@@ -159,19 +125,11 @@ async function onOrderInTransit(order, tenantId) {
       referenceType: 'order',
       referenceId: order.orderId,
     });
-    const id = await queueNotification({
-      tenantId,
-      recipientType: 'customer',
-      recipientId: order.tenantCustomerId,
-      channel: CHANNELS.SMS,
-      templateKey: TEMPLATE_KEYS.ORDER_IN_TRANSIT,
-      variables: {
-        order_id: order.orderId.substring(0, 8).toUpperCase(),
-        courier: order.courierName ?? 'courier',
-        rating_link: `${process.env.APP_PUBLIC_URL ?? ''}/rate/${ratingToken}`,
-      },
+    await notifyCustomer(tenantId, order.tenantCustomerId, TEMPLATE_KEYS.ORDER_IN_TRANSIT, {
+      order_id: order.orderId.substring(0, 8).toUpperCase(),
+      courier: order.courierName ?? 'courier',
+      rating_link: `${process.env.APP_PUBLIC_URL ?? ''}/rate/${ratingToken}`,
     });
-    await enqueue(id);
   } catch (err) {
     logger.error({ err }, 'Failed to queue in-transit order notification');
   }
@@ -191,23 +149,14 @@ async function onOrderStatusChanged(order, newStatus, tenantId) {
   if (!templateKey) return;
 
   try {
-    const id = await queueNotification({
-      tenantId,
-      recipientType: 'customer',
-      recipientId:   order.tenantCustomerId,
-      channel:       CHANNELS.SMS,
-      templateKey,
-      variables: {
-        order_id:    order.orderId.substring(0, 8).toUpperCase(),
-        branch_name: order.branchName,
-      },
+    await notifyCustomer(tenantId, order.tenantCustomerId, templateKey, {
+      order_id:    order.orderId.substring(0, 8).toUpperCase(),
+      branch_name: order.branchName,
     });
-    await enqueue(id);
   } catch (err) {
     logger.error({ err, newStatus }, 'Failed to queue order status notification');
   }
 }
-
 
 async function onPaymentReceived(payment, tenantId) {
   try {
@@ -215,46 +164,28 @@ async function onPaymentReceived(payment, tenantId) {
       ? TEMPLATE_KEYS.PAYMENT_DEPOSIT_RECEIVED
       : TEMPLATE_KEYS.PAYMENT_RECEIVED;
 
-    const id = await queueNotification({
-      tenantId,
-      recipientType: 'customer',
-      recipientId:   payment.tenantCustomerId,
-      channel:       CHANNELS.SMS,
-      templateKey,
-      variables: {
-        amount:         `KES ${Number(payment.amount).toLocaleString()}`,
-        payment_method: payment.paymentMethod.toUpperCase(),
-        reference:      payment.gatewayRef ?? payment.paymentId.substring(0, 8).toUpperCase(),
-      },
+    await notifyCustomer(tenantId, payment.tenantCustomerId, templateKey, {
+      amount:         `KES ${Number(payment.amount).toLocaleString()}`,
+      payment_method: payment.paymentMethod.toUpperCase(),
+      reference:      payment.gatewayRef ?? payment.paymentId.substring(0, 8).toUpperCase(),
     });
-    await enqueue(id);
   } catch (err) {
     logger.error({ err }, 'Failed to queue payment notification');
   }
 }
 
-
 async function onPackageQuoteSent(inquiry, viewToken, tenantId) {
   try {
-    const id = await queueNotification({
-      tenantId,
-      recipientType: 'customer',
-      recipientId:   inquiry.tenantCustomerId,
-      channel:       CHANNELS.SMS,
-      templateKey:   TEMPLATE_KEYS.PACKAGE_QUOTE_SENT,
-      variables: {
-        inquiry_title: inquiry.title,
-        quoted_price:  `KES ${Number(inquiry.quotedPrice).toLocaleString()}`,
-        view_link:     `${process.env.APP_PUBLIC_URL ?? ''}/package/${viewToken}`,
-        expires_at:    inquiry.expiresAt ?? 'soon',
-      },
+    await notifyCustomer(tenantId, inquiry.tenantCustomerId, TEMPLATE_KEYS.PACKAGE_QUOTE_SENT, {
+      inquiry_title: inquiry.title,
+      quoted_price:  `KES ${Number(inquiry.quotedPrice).toLocaleString()}`,
+      view_link:     `${process.env.APP_PUBLIC_URL ?? ''}/package/${viewToken}`,
+      expires_at:    inquiry.expiresAt ?? 'soon',
     });
-    await enqueue(id);
   } catch (err) {
     logger.error({ err }, 'Failed to queue package quote notification');
   }
 }
-
 
 async function onLowStock(product, tenantId, managerId) {
   try {

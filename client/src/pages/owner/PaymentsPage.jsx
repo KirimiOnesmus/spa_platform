@@ -25,19 +25,22 @@ export default function PaymentsPage() {
   const [search, setSearch] = useState('')
   const [form, setForm] = useState(null)
   const [busy, setBusy] = useState(false)
+  const [exceptions, setExceptions] = useState([])
 
   const load = useCallback(async () => {
     try {
-      const [acc, list, appts, ords] = await Promise.all([
+      const [acc, list, appts, ords, ex] = await Promise.all([
         paymentsApi.listAccounts().catch(() => []),
         paymentsApi.list({ limit: 100 }),
         appointmentsApi.list({ limit: 50, from: todayIso(), to: todayIso() }).catch(() => []),
         ordersApi.list({ limit: 50 }).catch(() => []),
+        paymentsApi.listExceptions({ status: 'open' }).catch(() => []),
       ])
       setAccounts(Array.isArray(acc) ? acc : acc?.data ?? [])
       setRows(unwrapList(list).map((r) => ({ ...r, id: r.payment_id })))
       setAppointments(unwrapList(appts))
       setOrders(unwrapList(ords))
+      setExceptions(Array.isArray(ex) ? ex : unwrapList(ex))
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not load payments')
     } finally {
@@ -100,9 +103,9 @@ export default function PaymentsPage() {
         <div>
           <h1 className="text-xl font-bold text-white">Payments</h1>
           <p className="text-sm text-slate-500 mt-0.5">
-            {isManager
+              {isManager
               ? 'Finance for your assigned branches. Record cash for walk-in customers here.'
-              : 'Account credentials are configured by the platform admin. New branches stay unverified until then.'}
+              : 'Account credentials are configured by the platform admin. Online M-Pesa deposits confirm appointments only after the Safaricom callback.'}
           </p>
         </div>
         <Button icon={RiAddLine} onClick={() => setForm({
@@ -112,6 +115,35 @@ export default function PaymentsPage() {
         })}>Record cash</Button>
       </div>
       {error && <ErrorState message={error} />}
+      {exceptions.length > 0 && (
+        <section className="dashboard-card space-y-3 p-5">
+          <div>
+            <h2 className="text-sm font-semibold text-white">Paid after the slot was taken</h2>
+            <p className="text-xs text-slate-500">M-Pesa succeeded but the hold had expired and someone else was booked. Refund or rebook from here — the system will not double-book.</p>
+          </div>
+          <ul className="space-y-3 text-sm text-slate-300">
+            {exceptions.map((row) => (
+              <li key={row.exception_id} className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <p>{row.staff_name || 'Staff'} · {row.service_name || 'Service'} · {money(row.amount)}</p>
+                  <p className="text-xs text-slate-500">{row.payer_phone || 'No payer phone'} · {String(row.reason || '').replace(/_/g, ' ')} · {row.gateway_ref || 'no receipt yet'}</p>
+                </div>
+                <Button size="sm" variant="secondary" loading={busy} onClick={async () => {
+                  setBusy(true)
+                  try {
+                    await paymentsApi.resolveException(row.exception_id, { status: 'resolved' })
+                    await load()
+                  } catch (err) {
+                    setError(err instanceof ApiError ? err.message : 'Could not close exception')
+                  } finally {
+                    setBusy(false)
+                  }
+                }}>Mark resolved</Button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       <div className="grid md:grid-cols-3 gap-4">
         <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4">
           <p className="text-xs text-slate-500">Confirmed</p>

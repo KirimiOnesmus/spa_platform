@@ -8,6 +8,7 @@ const crypto = require('crypto');
 const { generateId, hashToken } = require('../../utils/crypto');
 const { API_SCOPE_DEFINITIONS, sanitizeScopes } = require('../../config/apiScopes');
 const apiClientRequestLogRepo = require('../../repositories/apiClientRequestLog.repository');
+const { parseOrigin } = require('../../utils/corsOrigins');
 
 
 
@@ -287,9 +288,19 @@ function parseScopeColumn(value) {
   }
 }
 
+function normalizeOrigins(list) {
+  if (!Array.isArray(list)) return [];
+  return [...new Set(list.map((item) => parseOrigin(item)).filter(Boolean))];
+}
+
 function parseOrigins(value) {
   if (!value) return [];
-  try { const parsed = JSON.parse(value); return Array.isArray(parsed) ? parsed : []; } catch { return String(value).split(/\r?\n/).map(x => x.trim()).filter(Boolean); }
+  try {
+    const parsed = JSON.parse(value);
+    return normalizeOrigins(Array.isArray(parsed) ? parsed : []);
+  } catch {
+    return normalizeOrigins(String(value).split(/\r?\n/).map((x) => x.trim()).filter(Boolean));
+  }
 }
 
 function clientKey() { return `client_${crypto.randomBytes(18).toString('hex')}`; }
@@ -326,7 +337,7 @@ async function createApiClient({ tenantId, name, environment = 'production', all
     `INSERT INTO tenant_api_clients
       (client_id, tenant_id, name, environment, client_key, client_secret_hash, allowed_origins, scopes, is_active, created_by)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`,
-    [id, tenantId, name.trim(), envName, key, hash, JSON.stringify(Array.isArray(allowedOrigins) ? allowedOrigins : []), JSON.stringify(sanitizeScopes(scopes)), createdBy || null],
+    [id, tenantId, name.trim(), envName, key, hash, JSON.stringify(normalizeOrigins(allowedOrigins)), JSON.stringify(sanitizeScopes(scopes)), createdBy || null],
   );
   return { success: true, clientId: id, clientKey: key, clientSecret: secret, environment: envName, scopes: sanitizeScopes(scopes) };
 }
@@ -337,7 +348,7 @@ async function updateApiClient(clientId, { name, environment, allowedOrigins, sc
   const fields = []; const values = [];
   if (name !== undefined) { fields.push('name = ?'); values.push(String(name).trim()); }
   if (environment !== undefined) { fields.push('environment = ?'); values.push(environment === 'sandbox' ? 'sandbox' : 'production'); }
-  if (allowedOrigins !== undefined) { fields.push('allowed_origins = ?'); values.push(JSON.stringify(Array.isArray(allowedOrigins) ? allowedOrigins : [])); }
+  if (allowedOrigins !== undefined) { fields.push('allowed_origins = ?'); values.push(JSON.stringify(normalizeOrigins(allowedOrigins))); }
   if (scopes !== undefined) { fields.push('scopes = ?'); values.push(JSON.stringify(sanitizeScopes(scopes))); }
   if (fields.length) { values.push(clientId); await db.query(`UPDATE tenant_api_clients SET ${fields.join(', ')} WHERE client_id = ?`, values); }
   return { success: true, client: await getApiClient(clientId) };

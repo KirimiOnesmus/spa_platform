@@ -57,6 +57,14 @@ function errorHandler(err, req, res, next) {
       });
     }
 
+    if (err.code === 'ER_DATA_TOO_LONG') {
+      return error(res, {
+        status:  HTTP.UNPROCESSABLE_ENTITY,
+        code:    'VALIDATION_ERROR',
+        message: 'That image is too large. Choose a smaller photo and try again.',
+      });
+    }
+
     return error(res, {
       status:  HTTP.INTERNAL_SERVER_ERROR,
       code:    'DATABASE_ERROR',

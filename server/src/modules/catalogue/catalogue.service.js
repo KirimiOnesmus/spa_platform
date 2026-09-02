@@ -59,6 +59,7 @@ async function updatePackage(ctx) {
   for (const [key, col] of Object.entries(fieldMap)) {
     if (ctx.ctxBody[key] !== undefined) fields[col] = ctx.ctxBody[key];
   }
+  if (fields.image_url === '') fields.image_url = null;
   if (fields.branch_id && !hasBranchAccess(fields.branch_id, ctx.ctxUserBranches)) {
     return { success: false, reason: 'CATALOGUE_BRANCH_FORBIDDEN' };
   }

@@ -7,8 +7,8 @@ import Button from '../../components/ui/Button'
 import { EmptyState, ErrorState, LoadingState } from '../../components/ui/States'
 import { FormField, Input, Select, Textarea } from '../../components/ui/FormField'
 import Modal from '../../components/ui/Modal'
-import { ApiError, appointmentsApi, branchesApi, servicesApi } from '../../lib/api'
-import { formatDate, formatTime, initials, money, nowTime, printHtml, todayIso, unwrapList, useAutoRefresh } from '../../lib/owner'
+import { ApiError, appointmentsApi, bookingHoldsApi, branchesApi, servicesApi } from '../../lib/api'
+import { formatDate, formatTime, initials, money, nowTime, printHtml, publicBookingRef, todayIso, addDaysIso, unwrapList, useAutoRefresh } from '../../lib/owner'
 
 const EMPTY_APPT = {
   bookingSource: 'walk_in',
@@ -33,17 +33,23 @@ export default function AppointmentsPage() {
   const [branchId, setBranchId] = useState('')
   const [availBranch, setAvailBranch] = useState('')
   const [from, setFrom] = useState(todayIso())
-  const [to, setTo] = useState(todayIso())
+  const [to, setTo] = useState(addDaysIso(todayIso(), 30))
   const [form, setForm] = useState(null)
   const [branchServices, setBranchServices] = useState([])
   const [staffBoard, setStaffBoard] = useState([])
   const [busy, setBusy] = useState(false)
+  const [holds, setHolds] = useState([])
+  const [stkNotice, setStkNotice] = useState(null)
 
   const load = useCallback(async () => {
     setError(null)
     try {
-      const apptRes = await appointmentsApi.list({ limit: 200, branchId: branchId || undefined, from, to })
+      const [apptRes, holdRes] = await Promise.all([
+        appointmentsApi.list({ limit: 200, branchId: branchId || undefined, from, to }),
+        bookingHoldsApi.list({ branchId: branchId || undefined }).catch(() => []),
+      ])
       setRows(unwrapList(apptRes).map((r) => ({ ...r, id: r.appointment_id })))
+      setHolds(unwrapList(holdRes))
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not load appointments')
     } finally {
@@ -73,12 +79,13 @@ export default function AppointmentsPage() {
         branchId: availabilityBranch,
         date: form?.scheduledDate || todayIso(),
         time: form?.scheduledTime || nowTime(),
+        serviceId: form?.serviceId || undefined,
       })
       setStaffBoard(data?.staff ?? data?.data?.staff ?? [])
     } catch {
       setStaffBoard([])
     }
-  }, [availabilityBranch, form?.scheduledDate, form?.scheduledTime])
+  }, [availabilityBranch, form?.scheduledDate, form?.scheduledTime, form?.serviceId])
 
   useEffect(() => { loadAvailability() }, [loadAvailability])
   useAutoRefresh(loadAvailability, 20000, Boolean(availabilityBranch))
@@ -95,16 +102,16 @@ export default function AppointmentsPage() {
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase()
     if (!q) return rows
-    return rows.filter((r) => [r.customer_name, r.service_name, r.staff_name, r.branch_name].some((v) => String(v || '').toLowerCase().includes(q)))
+    return rows.filter((r) => [r.customer_name, r.service_name, r.staff_name, r.branch_name, publicBookingRef(r.appointment_id), r.appointment_id].some((v) => String(v || '').toLowerCase().includes(q)))
   }, [rows, search])
 
   const cols = [
-    { key: 'id', label: 'Ref', render: (r) => <span className="font-mono text-xs text-slate-500">{String(r.appointment_id).slice(0, 8)}</span> },
+    { key: 'id', label: 'Ref', render: (r) => <span className="font-mono text-xs text-indigo-300">{publicBookingRef(r.appointment_id)}</span> },
     { key: 'when', label: 'When', render: (r) => <span className="flex items-center gap-1.5"><RiTimeLine className="text-slate-600" />{formatDate(r.scheduled_date)} {formatTime(r.scheduled_time)}</span> },
     { key: 'source', label: 'Source', render: (r) => r.booking_source ? String(r.booking_source).replace('_', ' ') : '—' },
     { key: 'customer', label: 'Customer', render: (r) => <span className="font-medium text-slate-200">{r.customer_name}</span> },
     { key: 'service', label: 'Service', render: (r) => r.service_name },
-    { key: 'staff', label: 'Staff', render: (r) => r.staff_name || '—' },
+    { key: 'staff', label: 'Staff', render: (r) => r.staff_name || <span className="text-amber-400">Unassigned</span> },
     { key: 'branch', label: 'Branch', render: (r) => r.branch_name },
     { key: 'price', label: 'Price', render: (r) => <span className="text-emerald-400">{money(r.price)}</span> },
     { key: 'status', label: 'Status', render: (r) => <StatusBadge status={r.status} /> },
@@ -136,6 +143,40 @@ export default function AppointmentsPage() {
     setBusy(true)
     setError(null)
     try {
+      if (form.bookingSource === 'online') {
+        if (!form.staffId) {
+          setError('Online M-Pesa bookings need a named staff member so the slot can be held.')
+          setBusy(false)
+          return
+        }
+        const hold = await bookingHoldsApi.create({
+          branchId: form.branchId,
+          serviceId: form.serviceId,
+          staffId: form.staffId,
+          scheduledDate: form.scheduledDate,
+          scheduledTime: form.scheduledTime.length === 5 ? `${form.scheduledTime}:00` : form.scheduledTime,
+          customerName: form.customerName,
+          customerPhone: form.customerPhone,
+          customerEmail: form.customerEmail || undefined,
+        })
+        try {
+          const stk = await bookingHoldsApi.sendStk(hold.hold_id, {
+            phone: form.customerPhone,
+            customerName: form.customerName,
+          })
+          setStkNotice({
+            name: form.customerName,
+            phone: form.customerPhone,
+            amount: stk.amount,
+            expiresAt: stk.expiresAt || hold.expires_at,
+          })
+        } catch (stkErr) {
+          setError(stkErr instanceof ApiError ? stkErr.message : 'Slot is held, but M-Pesa could not be started. Check payment accounts, then retry from the held-slot list.')
+        }
+        setForm(null)
+        await load()
+        return
+      }
       await appointmentsApi.create({
         branchId: form.branchId,
         serviceId: form.serviceId,
@@ -172,10 +213,37 @@ export default function AppointmentsPage() {
         <div className="flex gap-2">
           <Button variant="secondary" icon={RiDownloadLine} onClick={downloadReport}>Report</Button>
           <Button variant="secondary" onClick={() => openCreate('phone')}>Phone booking</Button>
+          <Button variant="secondary" onClick={() => openCreate('online')}>Online / M-Pesa</Button>
           <Button icon={RiAddLine} onClick={() => openCreate('walk_in')}>Walk-in</Button>
         </div>
       </div>
       {error && <ErrorState message={error} />}
+      {holds.length > 0 && (
+        <section className="dashboard-card space-y-3 p-5">
+          <div>
+            <h2 className="text-sm font-semibold text-white">Held slots waiting for M-Pesa</h2>
+            <p className="text-xs text-slate-500">These expire after 10 minutes if the PIN is not entered. The appointment is created only after a verified callback.</p>
+          </div>
+          <ul className="space-y-2 text-sm text-slate-300">
+            {holds.map((h) => (
+              <li key={h.hold_id} className="flex flex-wrap items-center justify-between gap-3">
+                <span>
+                  {h.staff_name} · {h.service_name} · {formatDate(h.scheduled_date)} {formatTime(h.scheduled_time)}
+                  <span className="text-slate-500"> · until {new Date(h.expires_at).toLocaleTimeString('en-KE', { hour: '2-digit', minute: '2-digit' })}</span>
+                </span>
+                <Button size="sm" variant="ghost" onClick={async () => {
+                  try {
+                    await bookingHoldsApi.release(h.hold_id)
+                    await load()
+                  } catch (err) {
+                    setError(err instanceof ApiError ? err.message : 'Could not release hold')
+                  }
+                }}>Release</Button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       <div className="flex flex-wrap gap-3">
         <Select value={branchId} onChange={(e) => setBranchId(e.target.value)}>
           <option value="">All branches</option>
@@ -228,20 +296,21 @@ export default function AppointmentsPage() {
 
       <TableShell search={search} onSearch={setSearch}>
         {filtered.length === 0 ? (
-          <EmptyState icon={RiCalendarLine} title="No appointments in this range." />
+          <EmptyState icon={RiCalendarLine} title="No appointments in this range." body="Website bookings often sit on a future date. Widen From / To to see them." />
         ) : (
           <Table cols={cols} rows={filtered} onRowClick={(r) => navigate(`/app/appointments/${r.appointment_id}`)} />
         )}
       </TableShell>
 
       {form && (
-        <Modal title={form.bookingSource === 'phone' ? 'Phone appointment' : 'Walk-in appointment'} eyebrow="Book" wide onClose={() => setForm(null)}>
+        <Modal title={form.bookingSource === 'online' ? 'Online M-Pesa booking' : form.bookingSource === 'phone' ? 'Phone appointment' : 'Walk-in appointment'} eyebrow="Book" wide onClose={() => setForm(null)}>
           <form className="space-y-4" onSubmit={save}>
             <div className="grid md:grid-cols-2 gap-3">
               <FormField label="Source">
                 <Select value={form.bookingSource} onChange={(e) => setForm({ ...form, bookingSource: e.target.value })}>
                   <option value="walk_in">Walk-in</option>
                   <option value="phone">Phone</option>
+                  <option value="online">Online / M-Pesa</option>
                 </Select>
               </FormField>
               <FormField label="Branch" required>
@@ -255,8 +324,8 @@ export default function AppointmentsPage() {
                   {branchServices.map((s) => <option key={s.service_id} value={s.service_id}>{s.name}</option>)}
                 </Select>
               </FormField>
-              <FormField label="Staff" hint="Free staff can take this booking now.">
-                <Select value={form.staffId} onChange={(e) => setForm({ ...form, staffId: e.target.value })}>
+              <FormField label="Staff" hint={form.bookingSource === 'online' ? 'Required. The slot is held for this person until payment is confirmed.' : 'Only qualified, scheduled staff can be selected for this service.'}>
+                <Select value={form.staffId} onChange={(e) => setForm({ ...form, staffId: e.target.value })} required={form.bookingSource === 'online'}>
                   <option value="">Unassigned</option>
                   {staffBoard.map((s) => (
                     <option key={s.userId} value={s.userId} disabled={!s.isFree && form.staffId !== s.userId}>
@@ -273,9 +342,26 @@ export default function AppointmentsPage() {
             <FormField label="Notes"><Textarea value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} /></FormField>
             <div className="flex justify-end gap-2">
               <Button type="button" variant="ghost" onClick={() => setForm(null)}>Cancel</Button>
-              <Button type="submit" loading={busy}>Save appointment</Button>
+              <Button type="submit" loading={busy}>{form.bookingSource === 'online' ? 'Hold slot and send STK' : 'Save appointment'}</Button>
             </div>
           </form>
+        </Modal>
+      )}
+
+      {stkNotice && (
+        <Modal title="M-Pesa PIN requested" eyebrow="Payment" onClose={() => setStkNotice(null)}>
+          <div className="space-y-3 text-sm text-slate-300">
+            <p>
+              A payment request was sent to {stkNotice.phone} for {stkNotice.name}.
+              {stkNotice.amount != null ? ` Amount ${money(stkNotice.amount)}.` : ''}
+            </p>
+            <p className="text-slate-500">
+              The appointment is created only after Safaricom confirms the PIN. The slot is held until {stkNotice.expiresAt ? new Date(stkNotice.expiresAt).toLocaleTimeString('en-KE', { hour: '2-digit', minute: '2-digit' }) : 'the 10-minute window ends'}.
+            </p>
+            <div className="flex justify-end">
+              <Button onClick={() => setStkNotice(null)}>Done</Button>
+            </div>
+          </div>
         </Modal>
       )}
     </div>

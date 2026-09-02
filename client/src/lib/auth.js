@@ -19,10 +19,13 @@ export const NAV_BY_ROLE = {
     { label: 'Notices', path: '/platform/notices', icon: 'audit', group: 'System' },
     { label: 'Health', path: '/platform/health', icon: 'health', group: 'System' },
     { label: 'Settings', path: '/platform/settings', icon: 'settings', group: 'System' },
+    { label: 'Local AI', path: '/platform/ai', icon: 'analytics', group: 'System' },
   ],
   [ROLES.OWNER]: [
     { label: 'Dashboard', path: '/app/dashboard', icon: 'dashboard', group: 'Overview' },
     { label: 'Appointments', path: '/app/appointments', icon: 'appointments', group: 'Overview' },
+    { label: 'Conversations', path: '/app/conversations', icon: 'chat', group: 'Overview' },
+    { label: 'AI activity', path: '/app/ai-activity', icon: 'analytics', group: 'Overview' },
     { label: 'Branches', path: '/app/branches', icon: 'branches', group: 'People' },
     { label: 'Staff', path: '/app/staff', icon: 'staff', group: 'People' },
     { label: 'Attendance', path: '/app/attendance', icon: 'attendance', group: 'People' },
@@ -43,6 +46,8 @@ export const NAV_BY_ROLE = {
   [ROLES.MANAGER]: [
     { label: 'Dashboard', path: '/app/dashboard', icon: 'dashboard', group: 'Overview' },
     { label: 'Appointments', path: '/app/appointments', icon: 'appointments', group: 'Overview' },
+    { label: 'Conversations', path: '/app/conversations', icon: 'chat', group: 'Overview' },
+    { label: 'AI activity', path: '/app/ai-activity', icon: 'analytics', group: 'Overview' },
     { label: 'Staff', path: '/app/staff', icon: 'staff', group: 'People' },
     { label: 'Attendance', path: '/app/attendance', icon: 'attendance', group: 'People' },
     { label: 'Services', path: '/app/services', icon: 'services', group: 'Operations' },

@@ -1,4 +1,4 @@
-import { Routes, Route, Navigate } from 'react-router-dom'
+import { Routes, Route, Navigate, Outlet } from 'react-router-dom'
 import { SessionProvider } from './stores/session'
 import { ROLES } from './lib/auth'
 import { RequireAuth, RequireRole, RequirePasswordChanged } from './app/guards'
@@ -12,6 +12,8 @@ import DashboardPage from './pages/owner/DashboardPage'
 import AppointmentsPage from './pages/owner/AppointmentsPage'
 import BranchesPage from './pages/owner/BranchesPage'
 import StaffPage from './pages/owner/StaffPage'
+import StaffCoveragePage from './pages/owner/StaffCoveragePage'
+import StaffDetailsPage from './pages/owner/StaffDetailsPage'
 import AttendancePage from './pages/owner/AttendancePage'
 import DevicesPage from './pages/owner/DevicesPage'
 import DeviceConfigurePage from './pages/owner/DeviceConfigurePage'
@@ -23,6 +25,9 @@ import AnalyticsPage from './pages/owner/AnalyticsPage'
 import AppointmentDetailsPage from './pages/owner/AppointmentDetailsPage'
 import CustomerDetailsPage from './pages/owner/CustomerDetailsPage'
 import ServiceDetailsPage from './pages/owner/ServiceDetailsPage'
+import ServiceFormPage from './pages/owner/ServiceFormPage'
+import PackageFormPage from './pages/owner/PackageFormPage'
+import ProductFormPage from './pages/owner/ProductFormPage'
 import OrderDetailsPage from './pages/owner/OrderDetailsPage'
 import PackagesPage from './pages/owner/PackagesPage'
 import ProductsPage from './pages/owner/ProductsPage'
@@ -32,6 +37,8 @@ import PaymentsPage from './pages/owner/PaymentsPage'
 import PromotionsPage from './pages/owner/PromotionsPage'
 import ReviewsPage from './pages/owner/ReviewsPage'
 import SettingsPage from './pages/owner/SettingsPage'
+import ConversationsPage from './pages/owner/ConversationsPage'
+import AiActivityPage from './pages/owner/AiActivityPage'
 import PlatformDashboard from './pages/platform/PlatformDashboard'
 import TenantsPage from './pages/platform/TenantsPage'
 import TenantFormPage from './pages/platform/TenantFormPage'
@@ -54,9 +61,11 @@ import ProfilePage from './pages/staff/ProfilePage'
 import DispatchReviewPage from './pages/dispatch/DispatchReviewPage'
 import InboxPage from './pages/InboxPage'
 import RatePage from './pages/public/RatePage'
+import ChatPage from './pages/public/ChatPage'
 import ScannerKioskPage from './pages/public/ScannerKioskPage'
 import NotFoundPage from './pages/NotFoundPage'
 import PlatformSettingsPage from './pages/platform/PlatformSettingsPage'
+import PlatformAiPage from './pages/platform/PlatformAiPage'
 
 const OWNER_MANAGER = [ROLES.OWNER, ROLES.MANAGER]
 const OWNER_ONLY = [ROLES.OWNER]
@@ -70,7 +79,7 @@ function AppShell({ roles, children }) {
     <RequireAuth>
       <RequirePasswordChanged>
         <RequireRole roles={roles}>
-          <ManagementLayout>{children}</ManagementLayout>
+          <ManagementLayout>{children ?? <Outlet />}</ManagementLayout>
         </RequireRole>
       </RequirePasswordChanged>
     </RequireAuth>
@@ -107,25 +116,42 @@ export default function App() {
         <Route path="/platform/audit-logs" element={<AppShell roles={ADMIN_ONLY}><AuditLogsPage /></AppShell>} />
         <Route path="/platform/health" element={<AppShell roles={ADMIN_ONLY}><HealthPage /></AppShell>} />
         <Route path="/platform/settings" element={<AppShell roles={ADMIN_ONLY}><PlatformSettingsPage /></AppShell>} />
+        <Route path="/platform/ai" element={<AppShell roles={ADMIN_ONLY}><PlatformAiPage /></AppShell>} />
         <Route path="/platform/notices" element={<AppShell roles={ADMIN_ONLY}><InboxPage platform /></AppShell>} />
         <Route path="/rate/:token" element={<RatePage />} />
+        <Route path="/chat/:slug" element={<ChatPage />} />
         <Route path="/device" element={<ScannerKioskPage />} />
 
         {/* App — Owner + Manager */}
         <Route path="/app/dashboard" element={<AppShell roles={[...OWNER_MANAGER, ROLES.DISPATCH]}><DashboardPage /></AppShell>} />
         <Route path="/app/appointments" element={<AppShell roles={OWNER_MANAGER}><AppointmentsPage /></AppShell>} />
         <Route path="/app/appointments/:appointmentId" element={<AppShell roles={OWNER_MANAGER}><AppointmentDetailsPage /></AppShell>} />
+        <Route path="/app/conversations" element={<AppShell roles={OWNER_MANAGER}><ConversationsPage /></AppShell>} />
+        <Route path="/app/ai-activity" element={<AppShell roles={OWNER_MANAGER}><AiActivityPage /></AppShell>} />
         <Route path="/app/branches" element={<AppShell roles={OWNER_ONLY}><BranchesPage /></AppShell>} />
         <Route path="/app/staff" element={<AppShell roles={OWNER_MANAGER}><StaffPage /></AppShell>} />
+        <Route path="/app/staff/:userId/coverage" element={<AppShell roles={OWNER_MANAGER}><StaffCoveragePage /></AppShell>} />
+        <Route path="/app/staff/:userId" element={<AppShell roles={OWNER_MANAGER}><StaffDetailsPage /></AppShell>} />
         <Route path="/app/attendance" element={<AppShell roles={OWNER_MANAGER}><AttendancePage /></AppShell>} />
         <Route path="/app/devices" element={<AppShell roles={OWNER_ONLY}><DevicesPage /></AppShell>} />
         <Route path="/app/devices/new" element={<AppShell roles={OWNER_ONLY}><DeviceConfigurePage /></AppShell>} />
-        <Route path="/app/services" element={<AppShell roles={OWNER_MANAGER}><ServicesPage /></AppShell>} />
-        <Route path="/app/services/:serviceId" element={<AppShell roles={OWNER_MANAGER}><ServiceDetailsPage /></AppShell>} />
-        <Route path="/app/packages" element={<AppShell roles={OWNER_MANAGER}><PackagesPage /></AppShell>} />
+        <Route path="/app/services" element={<AppShell roles={OWNER_MANAGER} />}>
+          <Route index element={<ServicesPage />} />
+          <Route path="new" element={<ServiceFormPage />} />
+          <Route path=":serviceId" element={<ServiceDetailsPage />} />
+        </Route>
+        <Route path="/app/packages" element={<AppShell roles={OWNER_MANAGER} />}>
+          <Route index element={<PackagesPage />} />
+          <Route path="new" element={<PackageFormPage />} />
+          <Route path=":packageId" element={<PackageFormPage />} />
+        </Route>
         <Route path="/app/customers" element={<AppShell roles={OWNER_ONLY}><CustomersPage /></AppShell>} />
         <Route path="/app/customers/:customerId" element={<AppShell roles={OWNER_ONLY}><CustomerDetailsPage /></AppShell>} />
-        <Route path="/app/products" element={<AppShell roles={OWNER_ONLY}><ProductsPage /></AppShell>} />
+        <Route path="/app/products" element={<AppShell roles={OWNER_ONLY} />}>
+          <Route index element={<ProductsPage />} />
+          <Route path="new" element={<ProductFormPage />} />
+          <Route path=":productId" element={<ProductFormPage />} />
+        </Route>
         <Route path="/app/inventory" element={<AppShell roles={OWNER_MANAGER}><InventoryPage /></AppShell>} />
         <Route path="/app/transfers" element={<AppShell roles={[...OWNER_MANAGER, ROLES.DISPATCH]}><TransfersPage /></AppShell>} />
         <Route path="/app/transfers/new" element={<AppShell roles={[...OWNER_MANAGER, ROLES.DISPATCH]}><CreateTransferPage /></AppShell>} />

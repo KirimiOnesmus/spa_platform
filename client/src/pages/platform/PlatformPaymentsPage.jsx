@@ -19,7 +19,6 @@ import {
   FormField,
   Input,
   Select,
-  Textarea,
 } from "../../components/ui/FormField";
 import StatusBadge from "../../components/ui/StatusBadge";
 import Skeleton from "../../components/ui/Skeleton";
@@ -33,6 +32,11 @@ const PROVIDERS = [
   ["cash", "Cash"],
 ];
 
+const MPESA_TX_TYPES = [
+  ["CustomerPayBillOnline", "Paybill (CustomerPayBillOnline)"],
+  ["CustomerBuyGoodsOnline", "Till / Buy Goods (CustomerBuyGoodsOnline)"],
+];
+
 const emptyForm = {
   tenantId: "",
   branchId: "",
@@ -40,7 +44,9 @@ const emptyForm = {
   accountName: "",
   merchantReference: "",
   isDefault: false,
-  credentialsText: '{\n  "consumerKey": "",\n  "consumerSecret": ""\n}',
+  shortcode: "",
+  passkey: "",
+  transactionType: "CustomerPayBillOnline",
 };
 
 function providerLabel(value) {
@@ -62,6 +68,161 @@ function Metric({ label, value, icon: Icon }) {
   );
 }
 
+function DarajaConfigCard() {
+  const [environment, setEnvironment] = useState("sandbox");
+  const [consumerKey, setConsumerKey] = useState("");
+  const [consumerSecret, setConsumerSecret] = useState("");
+  const [row, setRow] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [testing, setTesting] = useState(false);
+  const [error, setError] = useState(null);
+  const [saved, setSaved] = useState(null);
+
+  const load = useCallback(async () => {
+    try {
+      const list = await platformApi.listPaymentProviders();
+      const rows = Array.isArray(list) ? list : list?.data ?? [];
+      const match = rows.find(
+        (item) => item.provider === "mpesa" && item.environment === environment,
+      );
+      setRow(match || null);
+    } catch (err) {
+      setError(err.message || "Could not load Daraja settings.");
+    }
+  }, [environment]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  async function save(event) {
+    event.preventDefault();
+    setError(null);
+    setSaved(null);
+    const key = consumerKey.trim();
+    const secret = consumerSecret.trim();
+    if (!row?.credentialsConfigured && (!key || !secret)) {
+      setError("Enter both the Daraja consumer key and consumer secret.");
+      return;
+    }
+    if ((key && !secret) || (!key && secret)) {
+      setError("Enter both the consumer key and consumer secret to rotate them.");
+      return;
+    }
+    setBusy(true);
+    try {
+      const body = {
+        provider: "mpesa",
+        environment,
+        status: "active",
+      };
+      if (key && secret) body.credentials = { consumerKey: key, consumerSecret: secret };
+      await platformApi.savePaymentProvider(body);
+      setConsumerKey("");
+      setConsumerSecret("");
+      setSaved("Daraja app saved. Test the connection, then STK can use this till.");
+      await load();
+    } catch (err) {
+      setError(err.message || "Could not save Daraja settings.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function test() {
+    if (!row?.providerConfigId) {
+      setError("Save Daraja credentials first, then test.");
+      return;
+    }
+    setTesting(true);
+    setError(null);
+    setSaved(null);
+    try {
+      const result = await platformApi.testPaymentProvider(row.providerConfigId);
+      setSaved(result?.message || (result?.ok ? "Daraja authenticated." : "Daraja test did not succeed."));
+    } catch (err) {
+      setError(err.message || "Daraja test failed.");
+    } finally {
+      setTesting(false);
+    }
+  }
+
+  return (
+    <form onSubmit={save} className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
+      <div>
+        <p className="text-xs uppercase tracking-widest text-indigo-400">
+          Platform Daraja
+        </p>
+        <h2 className="font-semibold text-white mt-1">M-Pesa app credentials</h2>
+        <p className="text-sm text-slate-500 mt-1">
+          Consumer key and consumer secret from the Safaricom Daraja app. These are not the till passkey.
+        </p>
+        {environment === "sandbox" && (
+          <p className="text-sm text-amber-200 mt-2">
+            Sandbox cannot send an STK prompt to a live 07 number. Switch this to production and use the salon’s real till to prompt phones such as 0796…
+          </p>
+        )}
+        {row && !String(row.callbackUrl || "").startsWith("https://") && (
+          <p className="text-sm text-amber-200 mt-2">
+            Callback is not a public https URL. Set PUBLIC_API_BASE_URL on the API to an https origin Safaricom can reach, then save again.
+          </p>
+        )}
+      </div>
+
+      <div className="grid md:grid-cols-2 gap-4">
+        <FormField label="Environment">
+          <Select value={environment} onChange={(e) => setEnvironment(e.target.value)}>
+            <option value="sandbox">Sandbox</option>
+            <option value="production">Production</option>
+          </Select>
+        </FormField>
+        <div className="flex flex-col justify-end text-xs text-slate-500 pb-1">
+          {row?.credentialsConfigured
+            ? `Saved · ${row.status}${row.lastTestStatus && row.lastTestStatus !== "never" ? ` · last test ${row.lastTestStatus}` : ""}`
+            : "Not configured yet — STK prompts will fail until this is saved."}
+        </div>
+        <FormField
+          label="Consumer key"
+          required={!row?.credentialsConfigured}
+          hint="Daraja app → Keys. Leave blank to keep the saved key."
+        >
+          <Input
+            value={consumerKey}
+            onChange={(e) => setConsumerKey(e.target.value)}
+            placeholder="e.g. wkxdT6YabN3dR0pL..."
+            autoComplete="off"
+          />
+        </FormField>
+        <FormField
+          label="Consumer secret"
+          required={!row?.credentialsConfigured}
+          hint="Daraja app → Keys. Leave blank to keep the saved secret."
+        >
+          <Input
+            type="password"
+            value={consumerSecret}
+            onChange={(e) => setConsumerSecret(e.target.value)}
+            placeholder="e.g. 2GkP9s..."
+            autoComplete="new-password"
+          />
+        </FormField>
+      </div>
+
+      {error && <p className="text-sm text-red-300">{error}</p>}
+      {saved && <p className="text-sm text-emerald-300">{saved}</p>}
+
+      <div className="flex flex-wrap gap-2">
+        <Button type="submit" loading={busy} icon={RiCheckLine}>
+          Save Daraja app
+        </Button>
+        <Button type="button" variant="secondary" loading={testing} onClick={test}>
+          Test connection
+        </Button>
+      </div>
+    </form>
+  );
+}
+
 function AccountModal({ account, tenants, onClose, onSaved }) {
   const editing = Boolean(account);
 
@@ -75,7 +236,9 @@ function AccountModal({ account, tenants, onClose, onSaved }) {
           merchantReference: account.merchantReference ?? "",
           isDefault: account.isDefault,
           isActive: account.isActive,
-          credentialsText: "",
+          shortcode: "",
+          passkey: "",
+          transactionType: "CustomerPayBillOnline",
         }
       : { ...emptyForm },
   );
@@ -120,14 +283,26 @@ function AccountModal({ account, tenants, onClose, onSaved }) {
     setError(null);
 
     let credentials;
-
-    if (!editing || form.credentialsText.trim()) {
-      try {
-        credentials = JSON.parse(form.credentialsText);
-      } catch {
-        setError("Credentials must be valid JSON.");
+    if (form.provider === "mpesa") {
+      const shortcode = form.shortcode.trim();
+      const passkey = form.passkey.trim();
+      if (!editing && (!shortcode || !passkey)) {
+        setError("Enter the Lipa Na M-Pesa shortcode and passkey.");
         return;
       }
+      if (editing && (shortcode || passkey) && (!shortcode || !passkey)) {
+        setError("To replace the till, enter both the shortcode and the passkey.");
+        return;
+      }
+      if (shortcode && passkey) {
+        credentials = {
+          shortcode,
+          passkey,
+          transactionType: form.transactionType || "CustomerPayBillOnline",
+        };
+      }
+    } else if (!editing) {
+      credentials = {};
     }
 
     setSaving(true);
@@ -314,27 +489,61 @@ function AccountModal({ account, tenants, onClose, onSaved }) {
           </div>
 
           <FormField
-            label={
-              editing
-                ? "Rotate tenant credentials"
-                : "Tenant merchant credentials"
-            }
-            required={!editing}
+            label={editing ? "Replace till credentials" : "Till credentials"}
             hint={
               editing
-                ? "Leave blank to keep the encrypted credentials."
-                : "Use credentials required by this tenant/provider account. Platform Daraja app credentials are configured above."
+                ? "Leave both blank to keep the encrypted till. Existing secrets cannot be viewed."
+                : "These belong to the salon till. Daraja app keys (consumer key / secret) are saved in Platform Daraja above."
             }
           >
-            <Textarea
-              rows={8}
-              value={form.credentialsText}
-              onChange={(e) =>
-                set("credentialsText", e.target.value)
-              }
-              spellCheck="false"
-              placeholder={'{"shortcode":"...","passkey":"..."}'}
-            />
+            {form.provider === "mpesa" ? (
+              <div className="grid md:grid-cols-2 gap-4">
+                <FormField
+                  label="Shortcode"
+                  required={!editing}
+                  hint="Paybill or till number from Daraja. Sandbox test paybill is often 174379."
+                >
+                  <Input
+                    value={form.shortcode}
+                    onChange={(e) => set("shortcode", e.target.value)}
+                    placeholder="174379"
+                    autoComplete="off"
+                  />
+                </FormField>
+                <FormField
+                  label="Passkey"
+                  required={!editing}
+                  hint="Lipa Na M-Pesa Online passkey from the Daraja app, not the consumer secret."
+                >
+                  <Input
+                    type="password"
+                    value={form.passkey}
+                    onChange={(e) => set("passkey", e.target.value)}
+                    placeholder="bfb279f9aa49c351..."
+                    autoComplete="new-password"
+                  />
+                </FormField>
+                <FormField
+                  label="Transaction type"
+                  hint="Use Paybill for a business number, or Till for Buy Goods."
+                >
+                  <Select
+                    value={form.transactionType}
+                    onChange={(e) => set("transactionType", e.target.value)}
+                  >
+                    {MPESA_TX_TYPES.map(([id, label]) => (
+                      <option key={id} value={id}>
+                        {label}
+                      </option>
+                    ))}
+                  </Select>
+                </FormField>
+              </div>
+            ) : (
+              <p className="text-sm text-slate-500">
+                This provider does not need till credentials in this form.
+              </p>
+            )}
           </FormField>
 
           <div className="rounded-xl border border-amber-500/20 bg-amber-500/5 px-4 py-3 text-xs text-amber-300 flex gap-2">
@@ -490,6 +699,8 @@ export default function PlatformPaymentsPage() {
           icon={RiShieldCheckLine}
         />
       </div>
+
+      <DarajaConfigCard />
 
       <section className="space-y-4">
         <div>

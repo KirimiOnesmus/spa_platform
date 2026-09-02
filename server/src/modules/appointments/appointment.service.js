@@ -1,12 +1,15 @@
 'use strict';
 
-const { ROLES, AUDIT_ACTION }  = require('../../config/constants');
+const db              = require('../../config/database');
+const { ROLES, AUDIT_ACTION, BOOKING_HOLD_STATUS, APPOINTMENT_SOURCE }  = require('../../config/constants');
 const appointmentRepo = require('../../repositories/appointment.repository');
 const customerRepo    = require('../../repositories/customer.repository');
 const serviceRepo     = require('../../repositories/service.repository');
+const holdRepo        = require('../../repositories/bookingHold.repository');
 const notifyEvents    = require('../../utils/notifyEvents');
 const { resolvePrice } = require('../../utils/pricingEngine');
 const { hasBranchAccess, resolveScopedBranchIds } = require('../../utils/branchAccess');
+const { evaluateSlot, listStaffForSlot, normalizeTime } = require('../../utils/availabilityEngine');
 
 async function listAppointments(ctx) {
   const { ctxTenantId, ctxUserId, ctxUserBranches, ctxRole, ctxQuery } = ctx;
@@ -36,55 +39,114 @@ async function getAppointment(ctx) {
 }
 
 async function createAppointment(ctx) {
-  const { ctxTenantId, ctxUserId, ctxUserBranches, ctxRole, ctxParams, ctxQuery, ctxBody } = ctx;
+  const { ctxTenantId, ctxUserId, ctxUserBranches, ctxBody } = ctx;
 
   const { branchId, serviceId, staffId, scheduledDate, scheduledTime,
-          customerPhone, customerName, customerEmail, notes, bookingSource } = ctxBody;
+          customerPhone, customerName, customerEmail, notes, bookingSource, holdId } = ctxBody;
 
   if (!hasBranchAccess(branchId, ctxUserBranches)) return { success: false, reason: 'APPOINTMENTS_CREATEAPPOINTMENT_FORBIDDEN_1' };
 
+  const result = await db.withTransaction(async (conn) => {
+    let slotBranchId = branchId;
+    let slotServiceId = serviceId;
+    let slotStaffId = staffId ?? null;
+    let slotDate = scheduledDate;
+    let slotTime = scheduledTime;
+    let hold = null;
 
-  const branchServices = await serviceRepo.findByBranch(branchId, ctxTenantId);
-  const branchService  = branchServices.find(s => s.service_id === serviceId);
-  if (!branchService) return { success: false, reason: 'APPOINTMENTS_CREATEAPPOINTMENT_BADREQUEST_2' };
+    if (holdId) {
+      await holdRepo.expireDue(conn);
+      hold = await holdRepo.findLiveById(holdId, ctxTenantId, conn);
+      if (!hold) {
+        const existing = await holdRepo.findById(holdId, ctxTenantId, conn);
+        return { success: false, reason: existing ? 'HOLD_EXPIRED' : 'HOLD_NOT_FOUND' };
+      }
+      if (!hasBranchAccess(hold.branch_id, ctxUserBranches)) {
+        return { success: false, reason: 'APPOINTMENTS_CREATEAPPOINTMENT_FORBIDDEN_1' };
+      }
+      slotBranchId = hold.branch_id;
+      slotServiceId = hold.service_id;
+      slotStaffId = hold.staff_id;
+      slotDate = hold.scheduled_date;
+      slotTime = hold.scheduled_time;
+    }
 
-  const durationMinutes = branchService.effective_duration;
+    const branchServices = await serviceRepo.findByBranch(slotBranchId, ctxTenantId);
+    const branchService  = branchServices.find((s) => s.service_id === slotServiceId);
+    if (!branchService) return { success: false, reason: 'APPOINTMENTS_CREATEAPPOINTMENT_BADREQUEST_2' };
 
-  const priceResult   = await resolvePrice({
-    ctxTenantId, serviceId, branchId,
-    date: scheduledDate, time: scheduledTime,
-  });
-  const price         = priceResult.effectivePrice;
-  const depositAmount = branchService.deposit_required ? (branchService.deposit_amount ?? 0) : 0;
-  if (staffId) {
-    const available = await appointmentRepo.checkStaffAvailability({
-      staffId, branchId, date: scheduledDate, time: scheduledTime, durationMinutes,
+    const slot = await evaluateSlot({
+      tenantId: ctxTenantId,
+      branchId: slotBranchId,
+      serviceId: slotServiceId,
+      staffId: slotStaffId,
+      date: slotDate instanceof Date ? slotDate.toISOString().slice(0, 10) : String(slotDate).slice(0, 10),
+      time: normalizeTime(slotTime),
+      durationMinutes: hold?.duration_minutes || branchService.effective_duration,
+      bookingSource: bookingSource || (holdId ? APPOINTMENT_SOURCE.ONLINE : APPOINTMENT_SOURCE.WALK_IN),
+      excludeHoldId: holdId || null,
+      lock: true,
+      conn,
     });
-    if (!available) return { success: false, reason: 'APPOINTMENTS_CREATEAPPOINTMENT_CONFLICT_3' };
-  }
+    if (!slot.ok) return { success: false, reason: slot.reason };
 
+    const priceResult   = await resolvePrice({
+      tenantId: ctxTenantId, serviceId: slotServiceId, branchId: slotBranchId,
+      date: slotDate, time: slotTime,
+    });
+    const price         = priceResult.effectivePrice;
+    const depositAmount = branchService.deposit_required ? (branchService.deposit_amount ?? 0) : 0;
 
-  const identity = await customerRepo.findOrCreateGlobalIdentity({
-    name: customerName, phone: customerPhone, email: customerEmail,
+    const identity = await customerRepo.findOrCreateGlobalIdentity({
+      name: customerName, phone: customerPhone, email: customerEmail,
+    });
+    const tc = await customerRepo.findOrCreateTenantCustomer({ tenantId: ctxTenantId, customerId: identity.customer_id });
+    if (tc.status === 'blocked') return { success: false, reason: 'APPOINTMENTS_CREATEAPPOINTMENT_FORBIDDEN_4' };
+
+    const appointmentId = await appointmentRepo.create({
+      tenantId: ctxTenantId,
+      branchId: slotBranchId,
+      tenantCustomerId: tc.tenant_customer_id,
+      serviceId: slotServiceId,
+      staffId: slotStaffId,
+      scheduledDate: slotDate,
+      scheduledTime: normalizeTime(slotTime),
+      durationMinutes: slot.durationMinutes,
+      price,
+      depositAmount,
+      notes,
+      bookingSource: bookingSource ?? 'online',
+      createdBy: ctxUserId,
+      bookingHoldId: holdId || null,
+    }, conn);
+
+    if (holdId) {
+      await holdRepo.setStatus(holdId, ctxTenantId, {
+        status: BOOKING_HOLD_STATUS.CONVERTED,
+        appointmentId,
+      }, conn);
+    }
+
+    return {
+      success: true,
+      appointmentId,
+      tenantCustomerId: tc.tenant_customer_id,
+      audit: {
+        action: holdId ? AUDIT_ACTION.BOOKING_HOLD_CONVERTED : AUDIT_ACTION.APPOINTMENT_CREATED,
+        targetType: 'appointment',
+        targetId: appointmentId,
+        changes: { serviceId: slotServiceId, scheduledDate: slotDate, scheduledTime: slotTime, branchId: slotBranchId, holdId: holdId || null },
+      },
+    };
   });
-  const tc = await customerRepo.findOrCreateTenantCustomer({ tenantId: ctxTenantId, customerId: identity.customer_id });
 
-  if (tc.status === 'blocked') return { success: false, reason: 'APPOINTMENTS_CREATEAPPOINTMENT_FORBIDDEN_4' };
+  if (!result.success) return result;
 
-  const appointmentId = await appointmentRepo.create({
-    tenantId: ctxTenantId, branchId, tenantCustomerId: tc.tenant_customer_id, serviceId,
-    staffId: staffId ?? null, scheduledDate, scheduledTime, durationMinutes,
-    price, depositAmount, notes, bookingSource: bookingSource ?? 'online', createdBy: ctxUserId,
-  });
-
-  const audit = { action: AUDIT_ACTION.APPOINTMENT_CREATED, targetType: 'appointment', targetId: appointmentId, changes: { serviceId, scheduledDate, scheduledTime, branchId } };
-
-
-  appointmentRepo.findById(appointmentId).then((created) => {
+  appointmentRepo.findById(result.appointmentId).then((created) => {
     if (created) {
       notifyEvents.onAppointmentBooked({
-        appointmentId,
-        tenantCustomerId: tc.tenant_customer_id,
+        appointmentId: result.appointmentId,
+        tenantCustomerId: result.tenantCustomerId,
         serviceName:   created.service_name,
         branchName:    created.branch_name,
         staffName:     created.staff_name,
@@ -95,7 +157,7 @@ async function createAppointment(ctx) {
     }
   }).catch(() => {});
 
-  return { success: true, data: { appointmentId }, audit };
+  return { success: true, data: { appointmentId: result.appointmentId }, audit: result.audit };
 }
 
 async function updateAppointment(ctx) {
@@ -112,6 +174,25 @@ async function updateAppointment(ctx) {
   const fields = {};
   for (const [key, col] of Object.entries(fieldMap)) {
     if (ctxBody[key] !== undefined) fields[col] = ctxBody[key];
+  }
+
+  const nextStaffId = fields.staff_id !== undefined ? fields.staff_id : appt.staff_id;
+  const nextDate = fields.scheduled_date || appt.scheduled_date;
+  const nextTime = fields.scheduled_time || appt.scheduled_time;
+  if (fields.staff_id !== undefined || fields.scheduled_date || fields.scheduled_time) {
+    const slot = await evaluateSlot({
+      tenantId: ctxTenantId,
+      branchId: appt.branch_id,
+      serviceId: appt.service_id,
+      staffId: nextStaffId,
+      date: nextDate instanceof Date ? nextDate.toISOString().slice(0, 10) : String(nextDate).slice(0, 10),
+      time: normalizeTime(nextTime),
+      durationMinutes: appt.duration_minutes,
+      bookingSource: APPOINTMENT_SOURCE.WALK_IN,
+      excludeAppointmentId: appointmentId,
+      lock: false,
+    });
+    if (!slot.ok) return { success: false, reason: slot.reason };
   }
 
   await appointmentRepo.update(appointmentId, ctxTenantId, fields);
@@ -189,7 +270,7 @@ async function updateAppointmentStatus(ctx) {
 
 async function listStaffAvailability(ctx) {
   const { ctxTenantId, ctxUserBranches, ctxQuery } = ctx;
-  const { branchId, date, time, durationMinutes } = ctxQuery;
+  const { branchId, date, time, durationMinutes, serviceId, bookingSource, excludeAppointmentId } = ctxQuery;
   if (!hasBranchAccess(branchId, ctxUserBranches)) {
     return { success: false, reason: 'APPOINTMENTS_STAFFAVAILABILITY_FORBIDDEN_1' };
   }
@@ -197,6 +278,23 @@ async function listStaffAvailability(ctx) {
   const now = new Date();
   const scheduledDate = date || now.toISOString().slice(0, 10);
   const scheduledTime = time || `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:00`;
+
+  if (serviceId) {
+    const staff = await listStaffForSlot({
+      tenantId: ctxTenantId,
+      branchId,
+      serviceId,
+      date: scheduledDate,
+      time: scheduledTime,
+      durationMinutes: durationMinutes || undefined,
+      bookingSource: bookingSource || APPOINTMENT_SOURCE.WALK_IN,
+      excludeAppointmentId: excludeAppointmentId || null,
+    });
+    return {
+      success: true,
+      data: { branchId, date: scheduledDate, time: scheduledTime, serviceId, staff },
+    };
+  }
 
   const rows = await appointmentRepo.listStaffAvailability({
     tenantId: ctxTenantId,

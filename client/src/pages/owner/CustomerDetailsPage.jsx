@@ -69,6 +69,19 @@ export default function CustomerDetailsPage() {
         <div><p className="text-xs text-slate-500">Last visit</p><p>{formatDate(customer.last_visit_at)}</p></div>
         <div><p className="text-xs text-slate-500">Marketing</p><p>{customer.marketing_consent ? 'Consent given' : 'No consent on file'}</p></div>
       </div>
+      {(customer.contactMethods || []).length > 0 && (
+        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5">
+          <h2 className="font-semibold text-white mb-3">Contact methods</h2>
+          <div className="space-y-2 text-sm">
+            {customer.contactMethods.map((method) => (
+              <div key={method.contact_method_id} className="flex justify-between gap-3">
+                <span className="text-slate-400 capitalize">{method.method_type} · {method.purpose}</span>
+                <span className="text-slate-200">{method.value}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
       <Button icon={RiGiftLine} onClick={() => setReward({ discountType: 'percentage', discountValue: 10, validDays: 30, message: '', channels: ['sms'] })}>Reward customer</Button>
       <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden">
         <div className="px-5 py-4 border-b border-slate-800"><h2 className="font-semibold text-white">Visit history</h2></div>

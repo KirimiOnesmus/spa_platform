@@ -45,7 +45,7 @@ export default function ApiClientsPage() {
       };
       const [clientResult, tenantResult] = await Promise.all([
         platformApi.listApiClients(query),
-        platformApi.listTenants({ limit: 500 }),
+        platformApi.listTenants({ limit: 100 }),
       ]);
       const clientData = clientResult?.data ?? clientResult;
       setClients(Array.isArray(clientData) ? clientData : []);

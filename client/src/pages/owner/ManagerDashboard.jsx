@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { RiCalendarLine, RiShoppingBag3Line, RiTeamLine, RiTimeLine } from 'react-icons/ri'
 import { useSession } from '../../stores/session'
 import { appointmentsApi, attendanceApi, ordersApi, reportsApi } from '../../lib/api'
-import { greeting, todayLabel, unwrapList } from '../../lib/owner'
+import { addDaysIso, formatDate, formatTime, greeting, publicBookingRef, todayIso, todayLabel, unwrapList } from '../../lib/owner'
 import StatusBadge from '../../components/ui/StatusBadge'
 import Button from '../../components/ui/Button'
 import { ErrorState, LoadingState } from '../../components/ui/States'
@@ -19,12 +19,12 @@ export default function ManagerDashboard() {
   const [loading, setLoading] = useState(true)
 
   const load = useCallback(async () => {
-    const today = new Date().toISOString().slice(0, 10)
+    const today = todayIso()
     try {
       const [kpi, floorRows, appts, orderRows] = await Promise.all([
         reportsApi.getDashboard(),
         attendanceApi.floor(),
-        appointmentsApi.list({ date: today, limit: 8 }),
+        appointmentsApi.list({ from: today, to: addDaysIso(today, 30), limit: 50 }),
         ordersApi.list({ limit: 20 }),
       ])
       setKpis(kpi)
@@ -83,6 +83,29 @@ export default function ManagerDashboard() {
               </div>
               <StatusBadge status={row.onBreak ? 'busy' : 'open'} />
             </div>
+          ))}
+        </article>
+        <article className="dashboard-card overflow-hidden">
+          <div className="flex items-center justify-between border-b border-slate-800 px-5 py-4">
+            <h2 className="font-semibold text-white">Upcoming appointments</h2>
+            <Button size="sm" variant="ghost" onClick={() => navigate('/app/appointments')}>View all</Button>
+          </div>
+          {appointments.length === 0 && <p className="px-5 py-6 text-sm text-slate-500">No upcoming appointments in the next 30 days.</p>}
+          {appointments.slice(0, 8).map((row) => (
+            <button
+              key={row.appointment_id}
+              type="button"
+              className="flex w-full items-center justify-between border-b border-slate-800 px-5 py-3 text-left last:border-0"
+              onClick={() => navigate(`/app/appointments/${row.appointment_id}`)}
+            >
+              <div className="min-w-0">
+                <p className="truncate text-sm text-slate-200">{row.customer_name}</p>
+                <p className="truncate text-xs text-slate-500">
+                  {publicBookingRef(row.appointment_id)} · {formatDate(row.scheduled_date)} {formatTime(row.scheduled_time)} · {row.staff_name || 'Unassigned'}
+                </p>
+              </div>
+              <StatusBadge status={row.status} />
+            </button>
           ))}
         </article>
         <article className="dashboard-card overflow-hidden">

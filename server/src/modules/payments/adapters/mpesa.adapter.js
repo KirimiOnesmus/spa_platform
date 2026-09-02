@@ -1,6 +1,7 @@
 'use strict';
 
 const PaymentProviderAdapter = require('./base.adapter');
+const { toMsisdn, darajaTimestamp } = require('../../../utils/mpesaStk');
 
 const OAUTH_URLS = {
   sandbox: 'https://sandbox.safaricom.co.ke/oauth/v1/generate?grant_type=client_credentials',
@@ -20,10 +21,12 @@ class MpesaAdapter extends PaymentProviderAdapter {
     super('mpesa');
   }
 
-  validateConfig({ credentials, accountCredentials = {} }) {
+  validateConfig({ credentials, accountCredentials }) {
     const errors = validateCredentials(credentials);
-    if (!String(accountCredentials.shortcode || '').trim()) errors.push('tenant account shortcode is required');
-    if (!String(accountCredentials.passkey || '').trim()) errors.push('tenant account passkey is required');
+    if (accountCredentials) {
+      if (!String(accountCredentials.shortcode || '').trim()) errors.push('tenant account shortcode is required');
+      if (!String(accountCredentials.passkey || '').trim()) errors.push('tenant account passkey is required');
+    }
     return { valid: errors.length === 0, errors };
   }
 
@@ -53,8 +56,8 @@ class MpesaAdapter extends PaymentProviderAdapter {
   }
 
   async createPaymentIntent({ environment, credentials, accountCredentials, amount, phone, accountReference, transactionDesc, callbackUrl }) {
-    const normalizedPhone = String(phone || '').replace(/\D/g, '').replace(/^0/, '254');
-    if (!/^2547\d{8}$/.test(normalizedPhone)) throw new Error('A valid Kenyan M-Pesa phone number is required.');
+    const normalizedPhone = toMsisdn(phone);
+    if (!normalizedPhone) throw new Error('A valid Kenyan M-Pesa phone number is required.');
     const amountNumber = Number(amount);
     if (!Number.isFinite(amountNumber) || amountNumber <= 0) throw new Error('Payment amount must be greater than zero.');
 
@@ -67,7 +70,7 @@ class MpesaAdapter extends PaymentProviderAdapter {
     const oauth = await oauthResponse.json().catch(() => ({}));
     if (!oauthResponse.ok || !oauth.access_token) throw new Error(oauth.error_description || 'Daraja authentication failed.');
 
-    const timestamp = new Date().toISOString().replace(/[-:TZ.]/g, '').slice(0, 14);
+    const timestamp = darajaTimestamp();
     const shortcode = String(accountCredentials.shortcode);
     const password = Buffer.from(`${shortcode}${accountCredentials.passkey}${timestamp}`).toString('base64');
     const endpoint = environment === 'production'

@@ -1,12 +1,18 @@
 'use strict';
 
-const { validateActionToken, peekActionToken, consumeActionToken }  = require('../../utils/actionToken');
+const { validateActionToken, peekActionToken, consumeActionToken, generateActionToken }  = require('../../utils/actionToken');
 const appointmentRepo = require('../../repositories/appointment.repository');
+const appointmentService = require('../appointments/appointment.service');
 const orderRepo       = require('../../repositories/order.repository');
 const inventoryRepo   = require('../../repositories/inventory.repository');
+const tenantRepo      = require('../../repositories/tenant.repository');
 const db              = require('../../config/database');
 const { generateId }  = require('../../utils/crypto');
 const { enqueueWrite } = require('../../utils/dualWrite');
+const { listOpenSlots, listStaffForSlot, normalizeTime } = require('../../utils/availabilityEngine');
+const { APPOINTMENT_SOURCE } = require('../../config/constants');
+const { toPublicRef, parsePublicRef } = require('../../utils/bookingRef');
+const { normalizePhone } = require('../../utils/phone');
 
 function hasBranchAccess(branchId, userBranches) {
   return userBranches === null || userBranches.includes(branchId);
@@ -36,6 +42,195 @@ async function getBookingByToken(ctx) {
     depositPaid:    !!appointment.deposit_paid,
     notes:          appointment.notes,
   } };
+}
+
+function publicBooking(appointment, token = null) {
+  return {
+    appointmentId: appointment.appointment_id,
+    reference: toPublicRef(appointment.appointment_id),
+    token,
+    serviceName: appointment.service_name,
+    branchName: appointment.branch_name,
+    staffName: appointment.staff_name || null,
+    scheduledDate: appointment.scheduled_date,
+    scheduledTime: appointment.scheduled_time,
+    durationMinutes: appointment.duration_minutes,
+    status: appointment.status,
+    price: appointment.price,
+    depositAmount: appointment.deposit_amount,
+    depositPaid: Boolean(appointment.deposit_paid),
+  };
+}
+
+async function resolvePublicTenant(slug) {
+  const tenant = await tenantRepo.findBySlug(slug);
+  if (!tenant || !['active', 'trial'].includes(tenant.status)) {
+    return { success: false, reason: 'PUBLIC_CATALOGUE_NOT_FOUND' };
+  }
+  return { success: true, tenant };
+}
+
+async function listPublicAvailability(ctx) {
+  const resolved = await resolvePublicTenant(ctx.ctxParams.slug);
+  if (!resolved.success) return resolved;
+  const { branchId, serviceId, date } = ctx.ctxQuery;
+  const result = await listOpenSlots({
+    tenantId: resolved.tenant.tenant_id,
+    branchId,
+    serviceId,
+    date,
+    bookingSource: APPOINTMENT_SOURCE.ONLINE,
+  });
+  if (!result.ok) {
+    return {
+      success: true,
+      data: {
+        date,
+        branchId,
+        serviceId,
+        durationMinutes: result.durationMinutes,
+        reason: result.reason,
+        slots: [],
+      },
+    };
+  }
+  return {
+    success: true,
+    data: {
+      date,
+      branchId,
+      serviceId,
+      durationMinutes: result.durationMinutes,
+      slots: result.slots,
+    },
+  };
+}
+
+async function createPublicBooking(ctx) {
+  const resolved = await resolvePublicTenant(ctx.ctxParams.slug);
+  if (!resolved.success) return resolved;
+  const tenantId = resolved.tenant.tenant_id;
+  const body = ctx.ctxBody;
+  const scheduledTime = normalizeTime(body.scheduledTime);
+  let staffId = body.staffId || null;
+
+  if (!staffId) {
+    const staff = await listStaffForSlot({
+      tenantId,
+      branchId: body.branchId,
+      serviceId: body.serviceId,
+      date: body.scheduledDate,
+      time: scheduledTime,
+      bookingSource: APPOINTMENT_SOURCE.ONLINE,
+    });
+    staffId = staff.find((row) => row.isFree)?.userId || null;
+  }
+  if (!staffId) return { success: false, reason: 'STAFF_BUSY' };
+
+  const created = await appointmentService.createAppointment({
+    ctxTenantId: tenantId,
+    ctxUserId: null,
+    ctxUserBranches: null,
+    ctxBody: {
+      branchId: body.branchId,
+      serviceId: body.serviceId,
+      staffId,
+      scheduledDate: body.scheduledDate,
+      scheduledTime,
+      customerPhone: body.customerPhone,
+      customerName: body.customerName,
+      customerEmail: body.customerEmail,
+      notes: body.notes,
+      bookingSource: APPOINTMENT_SOURCE.ONLINE,
+    },
+  });
+  if (!created.success) return created;
+
+  const appointment = await appointmentRepo.findById(created.data.appointmentId);
+  const token = await generateActionToken({
+    tenantId,
+    tenantCustomerId: appointment.tenant_customer_id,
+    actionType: 'booking_view',
+    referenceType: 'appointment',
+    referenceId: appointment.appointment_id,
+  });
+  return { success: true, data: publicBooking(appointment, token) };
+}
+
+function classifyLookupValue(raw) {
+  const value = String(raw || '').trim();
+  if (!value) return null;
+  if (value.includes('@')) return { kind: 'email', value: value.toLowerCase() };
+  if (parsePublicRef(value)) return { kind: 'reference', value };
+  if (normalizePhone(value)) return { kind: 'phone', value: normalizePhone(value) };
+  return { kind: 'reference', value };
+}
+
+async function lookupPublicBooking(ctx) {
+  const resolved = await resolvePublicTenant(ctx.ctxParams.slug);
+  if (!resolved.success) return resolved;
+  const tenantId = resolved.tenant.tenant_id;
+  const body = ctx.ctxBody || {};
+  const query = ctx.ctxQuery || {};
+  let reference = '';
+  let email = null;
+  let phone = null;
+
+  for (const extra of [body.contact, query.contact, body.phone, query.phone, body.email, query.email, body.reference, query.reference]) {
+    const classified = classifyLookupValue(extra);
+    if (!classified) continue;
+    if (classified.kind === 'email' && !email) email = classified.value;
+    if (classified.kind === 'phone' && !phone) phone = classified.value;
+    if (classified.kind === 'reference' && !reference) reference = classified.value;
+  }
+
+  if (reference) {
+    const appointment = /^[a-f0-9]{64}$/i.test(reference)
+      ? null
+      : await appointmentRepo.findByPublicRef(tenantId, reference);
+    if (/^[a-f0-9]{64}$/i.test(reference)) {
+      return getBookingByToken({ ctxParams: { token: reference } });
+    }
+    if (!appointment) return { success: false, reason: 'PUBLIC_GETBOOKINGBYTOKEN_NOTFOUND_2' };
+    if (phone && appointment.customer_phone && normalizePhone(appointment.customer_phone) !== phone) {
+      return { success: false, reason: 'PUBLIC_GETBOOKINGBYTOKEN_NOTFOUND_2' };
+    }
+    if (email && appointment.customer_email && String(appointment.customer_email).toLowerCase() !== email) {
+      return { success: false, reason: 'PUBLIC_GETBOOKINGBYTOKEN_NOTFOUND_2' };
+    }
+    return { success: true, data: publicBooking(appointment) };
+  }
+
+  if (!phone && !email) return { success: false, reason: 'PUBLIC_BOOKING_LOOKUP_REQUIRED' };
+
+  const conditions = ['a.tenant_id = ?', "a.status NOT IN ('cancelled')"];
+  const params = [tenantId];
+  if (phone) {
+    const tail = String(phone).replace(/\D/g, '').slice(-9);
+    conditions.push('(ci.phone = ? OR RIGHT(REPLACE(REPLACE(ci.phone, "+", ""), " ", ""), 9) = ?)');
+    params.push(phone, tail);
+  }
+  if (email) {
+    conditions.push('LOWER(ci.email) = ?');
+    params.push(email);
+  }
+
+  const rows = await db.query(
+    `SELECT a.appointment_id
+       FROM appointments a
+       JOIN tenant_customers tc ON tc.tenant_customer_id = a.tenant_customer_id
+       JOIN customer_identities ci ON ci.customer_id = tc.customer_id
+      WHERE ${conditions.join(' AND ')}
+      ORDER BY a.scheduled_date DESC, a.scheduled_time DESC
+      LIMIT 5`,
+    params,
+  );
+  const bookings = [];
+  for (const row of rows) {
+    const appointment = await appointmentRepo.findById(row.appointment_id);
+    if (appointment) bookings.push(publicBooking(appointment));
+  }
+  return { success: true, data: { bookings } };
 }
 
 async function getOrderByToken(ctx) {
@@ -256,6 +451,37 @@ async function getCatalogueBySlug(ctx) {
     ),
   ]);
 
+  const packageIds = packages.map((pkg) => pkg.package_id);
+  let packageItems = [];
+  if (packageIds.length) {
+    packageItems = await db.query(
+      `SELECT i.package_id, i.service_id, i.quantity, s.name AS service_name
+         FROM catalogue_package_items i
+         JOIN services s ON s.service_id = i.service_id
+        WHERE i.package_id IN (${packageIds.map(() => '?').join(',')})
+        ORDER BY s.name ASC`,
+      packageIds,
+    );
+  }
+  const itemsByPackage = new Map();
+  for (const item of packageItems) {
+    const list = itemsByPackage.get(item.package_id) || [];
+    list.push({
+      service_id: item.service_id,
+      name: item.service_name,
+      quantity: item.quantity,
+    });
+    itemsByPackage.set(item.package_id, list);
+  }
+  const packagesWithItems = packages.map((pkg) => {
+    const items = itemsByPackage.get(pkg.package_id) || [];
+    return {
+      ...pkg,
+      items,
+      includes: items.map((item) => item.name),
+    };
+  });
+
   return {
     success: true,
     data: {
@@ -269,7 +495,7 @@ async function getCatalogueBySlug(ctx) {
       },
       branches,
       services,
-      packages,
+      packages: packagesWithItems,
       products,
       testimonials,
     },
@@ -283,4 +509,7 @@ module.exports = {
   getRatingByToken,
   confirmOrderReceipt,
   getCatalogueBySlug,
+  listPublicAvailability,
+  createPublicBooking,
+  lookupPublicBooking,
 };

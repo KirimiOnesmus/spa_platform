@@ -43,7 +43,7 @@ const updateServiceParams = Joi.object({ serviceId: schemas.uuidParam });
 
 const updateServiceBody = Joi.object({
     name:            Joi.string().trim().min(2).max(150),
-    description:     Joi.string().trim().max(2000),
+    description:     Joi.string().trim().max(2000).allow('', null),
     imageUrl,
     durationMinutes: Joi.number().integer().min(5).max(480),
     basePrice:       Joi.number().min(0).precision(2),

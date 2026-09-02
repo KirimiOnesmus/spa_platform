@@ -4,6 +4,7 @@ const db               = require('../config/database');
 const { enqueueWrite } = require('../utils/dualWrite');
 const { generateId }   = require('../utils/crypto');
 const { applyInFilter } = require('../utils/branchAccess');
+const { parsePublicRef } = require('../utils/bookingRef');
 
 async function findById(appointmentId) {
   return db.queryOne(
@@ -23,6 +24,25 @@ async function findById(appointmentId) {
       WHERE a.appointment_id = ?`,
     [appointmentId],
   );
+}
+
+async function findByPublicRef(tenantId, raw) {
+  const parsed = parsePublicRef(raw);
+  if (!parsed) return null;
+  if (parsed.kind === 'uuid') {
+    const row = await findById(parsed.value);
+    return row && row.tenant_id === tenantId ? row : null;
+  }
+  const compact = parsed.value;
+  const row = await db.queryOne(
+    `SELECT appointment_id
+       FROM appointments
+      WHERE tenant_id = ?
+        AND LOWER(REPLACE(appointment_id, '-', '')) LIKE ?
+      LIMIT 1`,
+    [tenantId, `${compact}%`],
+  );
+  return row ? findById(row.appointment_id) : null;
 }
 
 async function findByTenant(tenantId, { branchId, branchIds, staffId, status, date, from, to, page = 1, limit = 20 } = {}) {
@@ -98,7 +118,8 @@ function addMinutes(timeStr, minutes) {
 
 async function create({ tenantId, branchId, tenantCustomerId, serviceId, staffId,
                         scheduledDate, scheduledTime, durationMinutes, price,
-                        depositAmount, notes, bookingSource, createdBy }) {
+                        depositAmount, notes, bookingSource, createdBy, bookingHoldId,
+                        status = 'scheduled', depositPaid = 0 }, conn = null) {
   const appointmentId = generateId();
   const payload = {
     appointment_id:     appointmentId,
@@ -107,15 +128,16 @@ async function create({ tenantId, branchId, tenantCustomerId, serviceId, staffId
     tenant_customer_id: tenantCustomerId,
     service_id:         serviceId,
     staff_id:           staffId          ?? null,
-    status:             'scheduled',
+    status:             status || 'scheduled',
     scheduled_date:     scheduledDate,
     scheduled_time:     scheduledTime,
     duration_minutes:   durationMinutes,
     price,
     deposit_amount:     depositAmount ?? 0,
-    deposit_paid:       0,
+    deposit_paid:       depositPaid ? 1 : 0,
     notes:              notes         ?? null,
     booking_source:     bookingSource ?? 'online',
+    booking_hold_id:    bookingHoldId    ?? null,
     created_by:         createdBy     ?? null,
   };
 
@@ -123,16 +145,28 @@ async function create({ tenantId, branchId, tenantCustomerId, serviceId, staffId
     `INSERT INTO appointments
        (appointment_id, tenant_id, branch_id, tenant_customer_id, service_id, staff_id,
         status, scheduled_date, scheduled_time, duration_minutes, price, deposit_amount,
-        deposit_paid, notes, booking_source, created_by)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        deposit_paid, notes, booking_source, booking_hold_id, created_by)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       payload.appointment_id, payload.tenant_id, payload.branch_id,
       payload.tenant_customer_id, payload.service_id, payload.staff_id,
       payload.status, payload.scheduled_date, payload.scheduled_time,
       payload.duration_minutes, payload.price, payload.deposit_amount,
-      payload.deposit_paid, payload.notes, payload.booking_source, payload.created_by,
+      payload.deposit_paid, payload.notes, payload.booking_source,
+      payload.booking_hold_id, payload.created_by,
     ],
+    conn,
   );
+
+  if (payload.status === 'confirmed') {
+    await db.query(
+      `INSERT INTO appointment_status_history
+         (history_id, appointment_id, previous_status, new_status, changed_by, reason)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [generateId(), appointmentId, 'scheduled', 'confirmed', createdBy ?? null, 'Payment confirmed'],
+      conn,
+    );
+  }
 
   enqueueWrite({ collection: 'appointments', operation: 'INSERT', payload, primaryKey: appointmentId, tenantId });
   return appointmentId;
@@ -197,7 +231,7 @@ async function updateStatus(appointmentId, tenantId, { newStatus, changedBy, rea
   return true;
 }
 
-async function update(appointmentId, tenantId, fields) {
+async function update(appointmentId, tenantId, fields, conn = null) {
   const allowed = ['staff_id', 'scheduled_date', 'scheduled_time', 'duration_minutes',
                    'price', 'notes', 'internal_notes', 'deposit_paid', 'reminder_sent'];
   const updates = Object.entries(fields).filter(([k]) => allowed.includes(k)).map(([k]) => `${k} = ?`);
@@ -207,9 +241,10 @@ async function update(appointmentId, tenantId, fields) {
     `UPDATE appointments SET ${updates.join(', ')}, updated_at = NOW()
       WHERE appointment_id = ? AND tenant_id = ?`,
     [...values, appointmentId, tenantId],
+    conn,
   );
   enqueueWrite({ collection: 'appointments', operation: 'UPDATE', payload: { appointment_id: appointmentId, ...fields }, primaryKey: appointmentId, tenantId });
   return true;
 }
 
-module.exports = { findById, findByTenant, checkStaffAvailability, listStaffAvailability, create, updateStatus, update };
+module.exports = { findById, findByPublicRef, findByTenant, checkStaffAvailability, listStaffAvailability, create, updateStatus, update };

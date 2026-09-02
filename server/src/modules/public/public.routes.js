@@ -12,6 +12,27 @@ router.use(generalLimiter);
 
 router.get('/catalogue/:slug', validate({ params: validator.getCatalogueParams }), asyncHandler(controller.getCatalogueBySlug));
 
+router.get(
+  '/availability/:slug',
+  validate({ params: validator.getCatalogueParams, query: validator.publicAvailabilityQuery }),
+  asyncHandler(controller.listPublicAvailability),
+);
+router.post(
+  '/bookings/:slug',
+  validate({ params: validator.getCatalogueParams, body: validator.publicCreateBookingBody }),
+  asyncHandler(controller.createPublicBooking),
+);
+router.post(
+  '/bookings/:slug/lookup',
+  validate({ params: validator.getCatalogueParams, body: validator.publicLookupBookingBody }),
+  asyncHandler(controller.lookupPublicBooking),
+);
+
+router.get('/chat/:slug', validate({ params: validator.publicChatParams }), asyncHandler(controller.getPublicChat));
+router.post('/chat/:slug/session', validate({ params: validator.publicChatParams, body: validator.publicChatStartBody }), asyncHandler(controller.startPublicChat));
+router.get('/chat/:slug/messages', validate({ params: validator.publicChatParams, query: validator.publicChatMessagesQuery }), asyncHandler(controller.listPublicChatMessages));
+router.post('/chat/:slug/messages', validate({ params: validator.publicChatParams, body: validator.publicChatMessageBody }), asyncHandler(controller.postPublicChatMessage));
+
 router.get('/booking/:token', validate({ params: validator.getBookingByTokenParams }), asyncHandler(controller.getBookingByToken));
 
 router.get('/order/:token', validate({ params: validator.getOrderByTokenParams }), asyncHandler(controller.getOrderByToken));

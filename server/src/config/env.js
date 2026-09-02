@@ -120,6 +120,28 @@ const env = {
     passwordResetTtlMinutes: parseInt(process.env.PASSWORD_RESET_TTL_MINUTES, 10) || 30,
   },
 
+  whatsapp: {
+    verifyToken: process.env.META_WHATSAPP_VERIFY_TOKEN || '',
+    graphVersion: process.env.META_WHATSAPP_GRAPH_VERSION || 'v21.0',
+    phoneNumberId: process.env.META_WHATSAPP_PHONE_NUMBER_ID || '',
+    accessToken: process.env.META_WHATSAPP_ACCESS_TOKEN || '',
+    appSecret: process.env.META_WHATSAPP_APP_SECRET || '',
+    wabaId: process.env.META_WHATSAPP_WABA_ID || '',
+    displayNumber: process.env.META_WHATSAPP_DISPLAY_NUMBER || '',
+    tenantId: process.env.META_WHATSAPP_TENANT_ID || '',
+  },
+
+  ai: {
+    enabled: process.env.AI_ENABLED !== 'false',
+    provider: (process.env.AI_PROVIDER || 'local').toLowerCase(),
+    model: process.env.AI_MODEL || 'qwen3:8b',
+    baseUrl: (process.env.AI_BASE_URL || 'http://127.0.0.1:11434').replace(/\/$/, ''),
+    timeoutMs: parseInt(process.env.AI_TIMEOUT_MS, 10) || 120000,
+    maxTokens: parseInt(process.env.AI_MAX_TOKENS, 10) || 2048,
+    temperature: Number(process.env.AI_TEMPERATURE || 0.2),
+    toolMode: process.env.AI_TOOL_MODE || 'restricted',
+  },
+
   rateLimit: {
     windowMs: parseInt(process.env.RATE_LIMIT_WINDOW_MS, 10) || 900000,
     maxRequests: parseInt(process.env.RATE_LIMIT_MAX_REQUESTS, 10) || 100,

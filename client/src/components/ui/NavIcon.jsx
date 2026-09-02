@@ -23,6 +23,7 @@ import {
   RiQrScanLine,
   RiFingerprintLine,
   RiIdCardLine,
+  RiChat3Line,
 } from 'react-icons/ri'
 
 const iconMap = {
@@ -51,6 +52,7 @@ const iconMap = {
   attendance: RiFingerprintLine,
   devices: RiQrScanLine,
   idcard: RiIdCardLine,
+  chat: RiChat3Line,
 }
 
 export default function NavIcon({ name, className = '' }) {

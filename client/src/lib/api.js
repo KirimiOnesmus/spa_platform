@@ -208,6 +208,7 @@ export const reportsApi = {
   getCustomerSummary(params) { return api.get('/reports/customers/summary', params) },
   getTopCustomers(params) { return api.get('/reports/customers/top', params) },
   getRatingsSummary(params) { return api.get('/reports/ratings/summary', params) },
+  getStaffPerformance(params) { return api.get('/reports/staff/performance', params) },
   getPlatformTenants(params) { return api.get('/reports/platform/tenants', params) },
 }
 
@@ -262,6 +263,28 @@ export const appointmentsApi = {
     return api.patch(`/appointments/${id}/status`, { status, reason, notes })
   },
   staffAvailability(params) { return api.get('/appointments/staff-availability', params) },
+}
+
+export const staffingApi = {
+  listServices(params) { return api.get('/staff-services', params) },
+  assignService(body) { return api.post('/staff-services', body) },
+  updateService(id, body) { return api.patch(`/staff-services/${id}`, body) },
+  removeService(id) { return api.delete(`/staff-services/${id}`) },
+  listSchedules(params) { return api.get('/staff-schedules', params) },
+  createSchedule(body) { return api.post('/staff-schedules', body) },
+  removeSchedule(id) { return api.delete(`/staff-schedules/${id}`) },
+  listTimeOff(params) { return api.get('/staff-time-off', params) },
+  createTimeOff(body) { return api.post('/staff-time-off', body) },
+  cancelTimeOff(id) { return api.delete(`/staff-time-off/${id}`) },
+}
+
+export const bookingHoldsApi = {
+  list(params) { return api.get('/booking-holds', params) },
+  create(body) { return api.post('/booking-holds', body) },
+  get(id) { return api.get(`/booking-holds/${id}`) },
+  release(id) { return api.post(`/booking-holds/${id}/release`, {}) },
+  sendStk(id, body) { return api.post(`/booking-holds/${id}/stk`, body) },
+  payment(id) { return api.get(`/booking-holds/${id}/payment`) },
 }
 
 export const ordersApi = {
@@ -337,7 +360,10 @@ export const inventoryApi = {
 export const paymentsApi = {
   listAccounts() { return api.get('/payments/accounts') },
   list(params) { return api.getWithMeta('/payments', params) },
+  get(id) { return api.get(`/payments/${id}`) },
   create(body) { return api.post('/payments', body) },
+  listExceptions(params) { return api.get('/payments/exceptions', params) },
+  resolveException(id, body) { return api.post(`/payments/exceptions/${id}/resolve`, body) },
 }
 
 export const promotionsApi = {
@@ -429,6 +455,37 @@ export const publicApi = {
   getRating(token) { return api.get(`/public/rating/${token}`) },
   submitRating(token, body) { return api.post(`/public/rating/${token}`, body) },
   confirmOrder(token, body) { return api.post(`/public/rating/${token}/confirm`, body) },
+  chatInfo(slug) { return api.get(`/public/chat/${slug}`) },
+  startChat(slug, body) { return api.post(`/public/chat/${slug}/session`, body) },
+  chatMessages(slug, sessionToken, params) {
+    return api.get(`/public/chat/${slug}/messages`, params, { headers: { 'X-Chat-Token': sessionToken } })
+  },
+  sendChat(slug, sessionToken, body) {
+    return api.post(`/public/chat/${slug}/messages`, body, { headers: { 'X-Chat-Token': sessionToken } })
+  },
+  catalogue(slug) { return api.get(`/public/catalogue/${slug}`) },
+}
+
+export const conversationsApi = {
+  list(params) { return api.getWithMeta('/conversations', params) },
+  get(id, params) { return api.get(`/conversations/${id}`, params) },
+  reply(id, body) { return api.post(`/conversations/${id}/messages`, { body }) },
+  handoff(id, takeOver) { return api.post(`/conversations/${id}/handoff`, { takeOver }) },
+  channels() { return api.get('/conversations/channels') },
+  saveWhatsapp(body) { return api.post('/conversations/channels/whatsapp', body) },
+  saveWebsite(body) { return api.post('/conversations/channels/website', body) },
+}
+
+export const aiApi = {
+  activity(params) { return api.getWithMeta('/ai/activity', params) },
+  status() { return api.get('/ai/status') },
+  platformStatus() { return api.get('/ai/platform/status') },
+  platformActivity(params) { return api.getWithMeta('/ai/platform/activity', params) },
+  platformTenants(params) { return api.getWithMeta('/ai/platform/tenants', params) },
+  platformHandoffs(params) { return api.getWithMeta('/ai/platform/handoffs', params) },
+  updateTenantAi(tenantId, body) { return api.patch(`/ai/platform/tenants/${tenantId}`, body) },
+  getConfig() { return api.get('/ai/config') },
+  updateConfig(body) { return api.patch('/ai/config', body) },
 }
 
 export default api

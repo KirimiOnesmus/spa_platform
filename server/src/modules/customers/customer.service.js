@@ -1,6 +1,7 @@
 'use strict';
 
 const customerRepo = require('../../repositories/customer.repository');
+const contactMethodRepo = require('../../repositories/contactMethod.repository');
 const promotionRepo = require('../../repositories/promotion.repository');
 const { queueNotification } = require('../../utils/notificationService');
 const { TEMPLATE_KEYS } = require('../../config/notifications');
@@ -22,7 +23,8 @@ async function getCustomer(ctx) {
 
   const customer = await customerRepo.findTenantCustomerById(ctxParams.tenantCustomerId, ctxTenantId);
   if (!customer) return { success: false, reason: 'CUSTOMERS_GETCUSTOMER_NOTFOUND_1' };
-  return { success: true, data: customer };
+  const contactMethods = await contactMethodRepo.listByCustomer(customer.tenant_customer_id, ctxTenantId);
+  return { success: true, data: { ...customer, contactMethods } };
 }
 
 async function getCustomerHistory(ctx) {
@@ -41,6 +43,12 @@ async function createCustomer(ctx) {
   const { name, phone, email, marketingConsent } = ctxBody;
   const identity = await customerRepo.findOrCreateGlobalIdentity({ name, phone, email });
   const tc = await customerRepo.findOrCreateTenantCustomer({ tenantId: ctxTenantId, customerId: identity.customer_id });
+  await contactMethodRepo.upsertFromIdentity({
+    tenantId: ctxTenantId,
+    tenantCustomerId: tc.tenant_customer_id,
+    phone,
+    email,
+  });
   if (marketingConsent) {
     await customerRepo.update(tc.tenant_customer_id, ctxTenantId, { marketing_consent: 1 });
   }

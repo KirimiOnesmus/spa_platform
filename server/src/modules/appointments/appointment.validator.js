@@ -27,6 +27,7 @@ const createAppointmentBody = Joi.object({
     customerEmail:  Joi.string().email().lowercase().trim().max(150).optional(),
     notes:          Joi.string().trim().max(2000).optional(),
     bookingSource:  Joi.string().valid('walk_in', 'phone', 'online').default('online'),
+    holdId:         Joi.string().uuid().optional(),
   });
 
 const updateAppointmentParams = Joi.object({ appointmentId: schemas.uuidParam });
@@ -52,6 +53,9 @@ const staffAvailabilityQuery = Joi.object({
     date:     Joi.string().pattern(/^\d{4}-\d{2}-\d{2}$/).optional(),
     time:     Joi.string().pattern(/^\d{2}:\d{2}(:\d{2})?$/).optional(),
     durationMinutes: Joi.number().integer().min(5).max(480).optional(),
+    serviceId: Joi.string().uuid().optional(),
+    bookingSource: Joi.string().valid('walk_in', 'phone', 'online').optional(),
+    excludeAppointmentId: Joi.string().uuid().optional(),
   });
 
 module.exports = {

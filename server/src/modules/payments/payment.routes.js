@@ -21,7 +21,13 @@ router.get('/', ...common, managerAndAbove, validate({ query: validator.listPaym
 
 router.post('/', ...common, managerAndAbove, validate({ body: validator.createPaymentBody }), asyncHandler(controller.createPayment));
 
+router.get('/exceptions', ...common, managerAndAbove, validate({ query: validator.listExceptionsQuery }), asyncHandler(controller.listExceptions));
+
+router.post('/exceptions/:exceptionId/resolve', ...common, managerAndAbove, validate({ params: validator.resolveExceptionParams, body: validator.resolveExceptionBody }), asyncHandler(controller.resolveException));
+
 router.post('/:paymentId/confirm', ...common, managerAndAbove, validate({ params: validator.confirmPaymentParams, body: validator.confirmPaymentBody }), asyncHandler(controller.confirmPayment));
+
+router.get('/:paymentId', ...common, managerAndAbove, validate({ params: validator.paymentIdParams }), asyncHandler(controller.getPayment));
 
 router.get('/reference/:referenceType/:referenceId', ...common, managerAndAbove, validate({ params: validator.getPaymentsByReferenceParams }), asyncHandler(controller.getPaymentsByReference));
 

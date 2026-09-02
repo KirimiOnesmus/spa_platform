@@ -3,6 +3,7 @@
 const orderRepo     = require('../../repositories/order.repository');
 const customerRepo  = require('../../repositories/customer.repository');
 const inventoryRepo = require('../../repositories/inventory.repository');
+const reservationRepo = require('../../repositories/productReservation.repository');
 const userRepo      = require('../../repositories/user.repository');
 const db            = require('../../config/database');
 const notifyEvents  = require('../../utils/notifyEvents');
@@ -74,8 +75,9 @@ async function createOrder(ctx) {
     if (!product || product.tenant_id !== ctxTenantId) {
       return { success: false, reason: 'ORDERS_CREATEORDER_BADREQUEST_2', params: { item: item } };
     }
-    if (product.quantity < item.quantity) {
-      return { success: false, reason: 'ORDERS_CREATEORDER_CONFLICT_3', params: { product: product } };
+    const available = await reservationRepo.availableQuantity(ctxTenantId, item.productId);
+    if (available < item.quantity) {
+      return { success: false, reason: 'ORDERS_CREATEORDER_CONFLICT_3', params: { product, available } };
     }
   }
 

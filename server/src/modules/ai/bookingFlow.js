@@ -1,0 +1,322 @@
+'use strict';
+
+const { AI_WORKFLOW_STATE } = require('../../config/constants');
+const { extractDate, extractTime, coerceClockTime, customerConfirmsHold, wantsBooking, wantsReplaceHold, wantsChangeSlot } = require('./fallbackUnderstand');
+const { pickNamedRow } = require('./tools/catalogueSearch');
+const { normalizePhone } = require('../../utils/phone');
+const { advancePayment } = require('./paymentFlow');
+
+function emptyContext() {
+  return {
+    serviceId: null,
+    serviceName: null,
+    branchId: null,
+    branchName: null,
+    staffId: null,
+    staffName: null,
+    date: null,
+    time: null,
+    holdId: null,
+    phone: null,
+    awaitingHoldConfirm: false,
+    missing: null,
+  };
+}
+
+function parseContext(raw) {
+  if (!raw) return emptyContext();
+  if (typeof raw === 'object') return { ...emptyContext(), ...raw };
+  try {
+    return { ...emptyContext(), ...JSON.parse(raw) };
+  } catch {
+    return emptyContext();
+  }
+}
+
+function isBookingIntent(intent) {
+  return intent === 'service_booking' || intent === 'availability_check' || intent === 'booking_change';
+}
+
+function isBookingTrack(understanding, context, userMessage) {
+  if (understanding?.intent === 'human_handoff') return false;
+  if (understanding?.intent === 'product_information' || understanding?.intent === 'order_information') return false;
+  if (wantsBooking(userMessage) && understanding?.intent !== 'business_information') return true;
+  if (understanding?.intent === 'service_information' || understanding?.intent === 'business_information' || understanding?.intent === 'greeting') {
+    return Boolean(context.holdId || context.awaitingHoldConfirm);
+  }
+  if (context.serviceId || context.awaitingHoldConfirm || context.holdId) return true;
+  return isBookingIntent(understanding?.intent);
+}
+
+function hasPhone(context, ctx) {
+  return Boolean(resolvePhone(context, ctx) || ctx.tenantCustomerId);
+}
+
+function resolvePhone(context, ctx) {
+  return normalizePhone(context.phone)
+    || normalizePhone(ctx.channelIdentifier)
+    || null;
+}
+
+function mergeContext(previous, understanding, userMessage) {
+  const next = { ...emptyContext(), ...previous };
+  const entities = understanding?.entities || {};
+  if (entities.service) next.serviceQuery = entities.service;
+  if (entities.branch) next.branchQuery = entities.branch;
+  else if (next.serviceId && !next.branchId && !extractDate(userMessage, new Date(), next.date) && !extractTime(userMessage) && !customerConfirmsHold(userMessage) && !wantsChangeSlot(userMessage)) {
+    next.branchQuery = String(userMessage || '').trim() || next.branchQuery;
+  }
+  const previousDate = next.date;
+  const date = entities.date || extractDate(userMessage, new Date(), next.date);
+  const time = coerceClockTime(entities.time) || extractTime(userMessage);
+  if (date) next.date = date;
+  else if (wantsChangeSlot(userMessage) && !time) next.date = null;
+  if (time) {
+    next.time = time;
+    next.awaitingHoldConfirm = false;
+    next.staffId = null;
+    next.staffName = null;
+  }
+  if (next.date !== previousDate) {
+    next.awaitingHoldConfirm = false;
+    next.staffId = null;
+    next.staffName = null;
+  }
+  if (entities.phone && normalizePhone(entities.phone)) next.phone = normalizePhone(entities.phone);
+  const fromMessage = normalizePhone(userMessage);
+  if (fromMessage) next.phone = fromMessage;
+  return next;
+}
+
+function pickByName(rows, name, labelKey = 'name') {
+  if (!Array.isArray(rows) || !rows.length) return null;
+  if (!name) return rows.length === 1 ? rows[0] : null;
+  return pickNamedRow(rows, name, [labelKey]);
+}
+
+function clockLabel(value) {
+  return String(value || '').slice(0, 5);
+}
+
+function availabilityCopy({ date, time, reasons = [], suggestions = [] }) {
+  const clock = clockLabel(time) || 'that time';
+  const day = date || 'that day';
+  const hint = suggestions.length
+    ? ` Times that are free: ${suggestions.join(', ')}.`
+    : ' Please choose another clock time.';
+  if (reasons.includes('HOLD_CONFLICT') || reasons.includes('STAFF_BUSY')) {
+    return `${clock} on ${day} is already taken.${hint}`;
+  }
+  if (reasons.includes('OUTSIDE_BOOKING_WINDOW')) {
+    return `${clock} on ${day} is too soon or has already passed.${hint}`;
+  }
+  if (reasons.includes('STAFF_NOT_SCHEDULED') || reasons.includes('STAFF_NOT_QUALIFIED')) {
+    return `No staff is free at ${clock} on ${day}.${hint}`;
+  }
+  return `${clock} on ${day} is not free.${hint}`;
+}
+
+function serviceQuery(context, userMessage, understanding) {
+  if (context.serviceQuery && context.serviceQuery !== userMessage) return context.serviceQuery;
+  if (understanding?.entities?.service) return understanding.entities.service;
+  return '';
+}
+
+async function advanceBooking({ ctx, context, understanding, userMessage, run }) {
+  const next = { ...context };
+  next.missing = null;
+  let replaceHoldId = null;
+
+  const phoneOnly = Boolean(normalizePhone(userMessage));
+  const newClock = Boolean(
+    extractTime(userMessage)
+    || extractDate(userMessage, new Date(), next.date)
+    || wantsChangeSlot(userMessage)
+  );
+  if (next.holdId && !phoneOnly && (newClock || wantsReplaceHold(userMessage))) {
+    replaceHoldId = next.holdId;
+    await run('release_booking_hold', { holdId: next.holdId });
+    next.holdId = null;
+    next.paymentId = null;
+    next.awaitingHoldConfirm = false;
+    next.staffId = null;
+    next.staffName = null;
+  } else if (next.holdId) {
+    return advancePayment({ ctx, context: next, userMessage, run });
+  }
+
+  if (!next.serviceId) {
+    const hint = serviceQuery(next, userMessage, understanding);
+    const result = await run('search_services', { query: hint });
+    let services = Array.isArray(result?.data) ? result.data : [];
+    let matched = pickByName(services, hint)
+      || pickByName(services, next.serviceQuery)
+      || pickByName(services, understanding?.entities?.service)
+      || pickByName(services, userMessage);
+    if (!matched && hint) {
+      const all = await run('search_services', { query: '' });
+      services = Array.isArray(all?.data) ? all.data : services;
+      matched = pickByName(services, userMessage) || pickByName(services, hint);
+    }
+    if (!matched && services.length === 1) matched = services[0];
+    if (matched) {
+      next.serviceId = matched.service_id;
+      next.serviceName = matched.name;
+    } else {
+      next.missing = 'service';
+      const names = services.slice(0, 8).map((s) => s.name).filter(Boolean);
+      return {
+        context: next,
+        clarify: names.length
+          ? `Which service would you like? ${names.join(', ')}.`
+          : 'Which service would you like to book?',
+        workflowState: AI_WORKFLOW_STATE.DISCOVERY,
+      };
+    }
+  }
+
+  if (!next.branchId) {
+    const result = await run('get_branch_information', {});
+    const branches = Array.isArray(result?.data) ? result.data : [];
+    const matched = pickByName(branches, next.branchQuery)
+      || pickByName(branches, understanding?.entities?.branch)
+      || pickByName(branches, userMessage)
+      || (branches.length === 1 ? branches[0] : null);
+    if (matched) {
+      next.branchId = matched.branch_id;
+      next.branchName = matched.name;
+    } else {
+      next.missing = 'branch';
+      const names = branches.map((b) => b.name).filter(Boolean);
+      return {
+        context: next,
+        clarify: names.length
+          ? `Which branch would you like for ${next.serviceName || 'that service'}? ${names.join(', ')}.`
+          : 'Which branch would you like?',
+        workflowState: AI_WORKFLOW_STATE.SERVICE_SELECTED,
+      };
+    }
+  }
+
+  if (!next.date) {
+    next.missing = 'date';
+    return {
+      context: next,
+      clarify: `What day would you like ${next.serviceName || 'the service'} at ${next.branchName || 'the branch'}? You can say Friday this week, tomorrow, or 3pm on Friday.`,
+      workflowState: AI_WORKFLOW_STATE.BRANCH_SELECTED,
+    };
+  }
+
+  if (!next.time) {
+    next.missing = 'time';
+    return {
+      context: next,
+      clarify: 'What time would you prefer? Please give a clock time such as 3:00 PM.',
+      workflowState: AI_WORKFLOW_STATE.BRANCH_SELECTED,
+    };
+  }
+
+  if (!next.awaitingHoldConfirm || !next.staffId) {
+    const availability = await run('check_service_availability', {
+      serviceId: next.serviceId,
+      branchId: next.branchId,
+      date: next.date,
+      time: next.time,
+      excludeHoldId: replaceHoldId || null,
+    });
+    const data = availability?.data;
+    if (!data?.available || !data.staff?.length) {
+      next.staffId = null;
+      next.staffName = null;
+      next.awaitingHoldConfirm = false;
+      next.missing = 'time';
+      const busyTime = next.time;
+      next.time = null;
+      return {
+        context: next,
+        clarify: availabilityCopy({
+          date: next.date,
+          time: busyTime,
+          reasons: data?.reasons || [],
+          suggestions: data?.suggestions || [],
+        }),
+        workflowState: AI_WORKFLOW_STATE.BRANCH_SELECTED,
+      };
+    }
+    next.staffId = data.staff[0].staff_id;
+    next.staffName = data.staff[0].name || null;
+    next.awaitingHoldConfirm = true;
+    if (!customerConfirmsHold(userMessage)) {
+      next.missing = 'confirm';
+      return {
+        context: next,
+        clarify: `I found ${next.serviceName} at ${next.branchName} on ${next.date} at ${next.time.slice(0, 5)}. I can hold it for 10 minutes. That is not a confirmed booking. Would you like me to reserve it?`,
+        workflowState: AI_WORKFLOW_STATE.TIME_SELECTED,
+      };
+    }
+  }
+
+  if (next.awaitingHoldConfirm) {
+    const sentPhone = Boolean(normalizePhone(userMessage));
+    if (!customerConfirmsHold(userMessage) && !sentPhone) {
+      return {
+        context: next,
+        clarify: `I can still hold ${next.serviceName || 'that service'} at ${next.branchName || 'the branch'} on ${next.date} at ${String(next.time || '').slice(0, 5)} for 10 minutes. Reply yes, or send the mobile number to use.`,
+        workflowState: AI_WORKFLOW_STATE.TIME_SELECTED,
+      };
+    }
+    if (!hasPhone(next, ctx) && !ctx.tenantCustomerId) {
+      next.missing = 'phone';
+      const digits = String(userMessage || '').replace(/\D/g, '');
+      return {
+        context: next,
+        clarify: digits.length >= 8
+          ? 'I could not read that mobile number. Send it like 0712 000 000 or +254712000000.'
+          : 'Please send the mobile number to use for this hold. The hold is still not a confirmed booking.',
+        workflowState: AI_WORKFLOW_STATE.TIME_SELECTED,
+      };
+    }
+    const hold = await run('create_booking_hold', {
+      serviceId: next.serviceId,
+      branchId: next.branchId,
+      staffId: next.staffId,
+      scheduledDate: next.date,
+      scheduledTime: next.time,
+      customerPhone: resolvePhone(next, ctx),
+      customerName: ctx.displayName,
+      replaceHoldId: replaceHoldId || next.holdId,
+    });
+    if (hold?.data?.hold_id) {
+      next.holdId = hold.data.hold_id;
+      next.awaitingHoldConfirm = false;
+      next.missing = null;
+      return advancePayment({ ctx, context: next, userMessage: '', run });
+    }
+    next.awaitingHoldConfirm = false;
+    next.staffId = null;
+    return {
+      context: next,
+      clarify: 'I could not hold that slot. I can check another time, or a team member can help.',
+      workflowState: AI_WORKFLOW_STATE.TIME_SELECTED,
+    };
+  }
+
+  return {
+    context: next,
+    clarify: next.holdId
+      ? 'A hold is already in place. It is not a confirmed booking until payment is verified.'
+      : null,
+    workflowState: next.holdId ? AI_WORKFLOW_STATE.HOLD_CREATED : AI_WORKFLOW_STATE.TIME_SELECTED,
+  };
+}
+
+module.exports = {
+  emptyContext,
+  parseContext,
+  isBookingTrack,
+  mergeContext,
+  coerceClockTime,
+  advanceBooking,
+  pickByName,
+  wantsReplaceHold,
+};

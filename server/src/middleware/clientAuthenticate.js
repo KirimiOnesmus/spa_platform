@@ -6,6 +6,7 @@ const { unauthorized, forbidden } = require('../utils/response');
 const { sanitizeScopes }    = require('../config/apiScopes');
 const { TENANT_STATUS }     = require('../config/constants');
 const logger                = require('../utils/logger');
+const { parseOrigin }       = require('../utils/corsOrigins');
 
 function parseScopes(value) {
   if (!value) return [];
@@ -97,7 +98,7 @@ async function clientAuthenticate(req, res, next) {
       return forbidden(res, 'Tenant is not active');
     }
 
-    const origin = req.headers.origin;
+    const origin = parseOrigin(req.headers.origin) || req.headers.origin;
     const allowedOrigins = parseAllowedOrigins(client.allowed_origins);
     if (origin && allowedOrigins.length > 0 && !allowedOrigins.includes(origin)) {
       logger.warn({ clientId: client.client_id, origin }, 'API client origin not allowed');
@@ -136,9 +137,10 @@ function parseAllowedOrigins(value) {
   if (!value) return [];
   try {
     const parsed = JSON.parse(value);
-    return Array.isArray(parsed) ? parsed : [];
+    const list = Array.isArray(parsed) ? parsed : [];
+    return [...new Set(list.map((item) => parseOrigin(item)).filter(Boolean))];
   } catch {
-    return String(value).split(/\r?\n/).map((item) => item.trim()).filter(Boolean);
+    return [...new Set(String(value).split(/\r?\n/).map((item) => parseOrigin(item.trim())).filter(Boolean))];
   }
 }
 

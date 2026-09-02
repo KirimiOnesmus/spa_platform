@@ -2,6 +2,7 @@
 
 const db = require('../../config/database');
 const { decrypt, generateId } = require('../../utils/crypto');
+const { toMsisdn, isSandboxTestMsisdn, isPublicHttpsCallback } = require('../../utils/mpesaStk');
 const paymentRepository = require('../../repositories/payment.repository');
 const { getPaymentProviderAdapter } = require('./adapters');
 
@@ -25,16 +26,30 @@ async function resolveAccount({ tenantId, branchId, provider }) {
   return rows[0] || null;
 }
 
-async function resolveProviderConfig(provider, environment = 'production') {
-  return db.queryOne(`SELECT * FROM payment_provider_configs WHERE provider = ? AND environment = ? AND status = 'active'`, [provider, environment]);
+async function resolveProviderConfig(provider, environment) {
+  if (environment) {
+    const exact = await db.queryOne(
+      `SELECT * FROM payment_provider_configs WHERE provider = ? AND environment = ? AND status = 'active'`,
+      [provider, environment],
+    );
+    if (exact) return exact;
+  }
+  return db.queryOne(
+    `SELECT * FROM payment_provider_configs
+      WHERE provider = ? AND status = 'active'
+      ORDER BY CASE environment WHEN 'sandbox' THEN 0 ELSE 1 END, updated_at DESC
+      LIMIT 1`,
+    [provider],
+  );
 }
 
-async function createPaymentIntent({ tenantId, branchId, referenceType, referenceId, tenantCustomerId, amount, paymentPurpose = 'full', phone, accountReference, transactionDesc, provider = 'mpesa', environment = 'production' }) {
+async function createPaymentIntent({ tenantId, branchId, referenceType, referenceId, tenantCustomerId, amount, paymentPurpose = 'full', phone, accountReference, transactionDesc, provider = 'mpesa', environment, payerPhone }) {
   const account = await resolveAccount({ tenantId, branchId, provider });
   if (!account) return { success: false, reason: 'PAYMENT_ACCOUNT_NOT_CONFIGURED' };
 
   const providerConfig = await resolveProviderConfig(provider, environment);
   if (!providerConfig) return { success: false, reason: 'PROVIDER_NOT_CONFIGURED' };
+  const resolvedEnvironment = providerConfig.environment || environment || 'sandbox';
 
   const adapter = getPaymentProviderAdapter(provider);
   if (!adapter) return { success: false, reason: 'PROVIDER_UNSUPPORTED' };
@@ -48,8 +63,21 @@ async function createPaymentIntent({ tenantId, branchId, referenceType, referenc
     return { success: false, reason: 'CREDENTIALS_UNREADABLE' };
   }
 
-  const validation = adapter.validateConfig({ environment, credentials: platformCredentials, accountCredentials: tenantCredentials });
+  const validation = adapter.validateConfig({ environment: resolvedEnvironment, credentials: platformCredentials, accountCredentials: tenantCredentials });
   if (!validation.valid) return { success: false, reason: 'INVALID_PROVIDER_CONFIGURATION', errors: validation.errors };
+
+  const msisdn = toMsisdn(phone || payerPhone);
+  if (!msisdn) return { success: false, reason: 'PAYER_PHONE_INVALID' };
+  if (resolvedEnvironment === 'sandbox' && !isSandboxTestMsisdn(msisdn)) {
+    return { success: false, reason: 'SANDBOX_PHONE' };
+  }
+
+  const callbackUrl = publicApiBaseUrl()
+    ? `${publicApiBaseUrl()}${providerConfig.callback_path}`
+    : providerConfig.callback_path;
+  if (!isPublicHttpsCallback(callbackUrl)) {
+    return { success: false, reason: 'CALLBACK_URL_NOT_PUBLIC' };
+  }
 
   const paymentId = await paymentRepository.createPayment({
     tenantId,
@@ -61,27 +89,29 @@ async function createPaymentIntent({ tenantId, branchId, referenceType, referenc
     amount,
     paymentMethod: provider,
     paymentPurpose,
+    payerPhone: payerPhone || phone || null,
   });
 
   try {
     const result = await adapter.createPaymentIntent({
-      environment,
+      environment: resolvedEnvironment,
       credentials: platformCredentials,
       accountCredentials: tenantCredentials,
       amount,
-      phone,
+      phone: msisdn,
       accountReference: accountReference || referenceId,
       transactionDesc: transactionDesc || 'SPA System payment',
-      callbackUrl: publicApiBaseUrl() ? `${publicApiBaseUrl()}${providerConfig.callback_path}` : providerConfig.callback_path,
+      callbackUrl,
       paymentId,
     });
 
     const attemptId = generateId();
     await db.query(`INSERT INTO payment_attempts
-      (attempt_id, payment_id, tenant_id, payment_account_id, provider, merchant_request_id, checkout_request_id, provider_request_id, status, result_code, result_description, response_payload)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?)`, [
+      (attempt_id, payment_id, tenant_id, account_id, provider, merchant_request_id, checkout_request_id, provider_request_id, payer_phone, status, result_code, result_description, response_payload)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?)`, [
       attemptId, paymentId, tenantId, account.account_id, provider,
       result.merchantRequestId || null, result.checkoutRequestId || null, result.providerRequestId || null,
+      payerPhone || phone || null,
       result.resultCode || null, result.resultDescription || null,
       result.rawResponse ? JSON.stringify(result.rawResponse) : null,
     ]);
@@ -101,19 +131,51 @@ async function handleMpesaCallback(callback) {
   const stk = callback?.Body?.stkCallback;
   if (!stk?.CheckoutRequestID) return { ok: false, reason: 'INVALID_CALLBACK' };
 
-  const attempt = await db.queryOne('SELECT * FROM payment_attempts WHERE provider = ? AND checkout_request_id = ?', ['mpesa', stk.CheckoutRequestID]);
-  if (!attempt) return { ok: true, ignored: true };
+  const settled = await db.withTransaction(async (conn) => {
+    const attempt = await db.queryOne(
+      'SELECT * FROM payment_attempts WHERE provider = ? AND checkout_request_id = ? FOR UPDATE',
+      ['mpesa', stk.CheckoutRequestID],
+      conn,
+    );
+    if (!attempt) return { ok: true, ignored: true };
 
-  const success = Number(stk.ResultCode) === 0;
-  const resultItems = Array.isArray(stk.CallbackMetadata?.Item) ? stk.CallbackMetadata.Item : [];
-  const metadata = Object.fromEntries(resultItems.filter(item => item?.Name).map(item => [item.Name, item.Value]));
+    const success = Number(stk.ResultCode) === 0;
+    const alreadyFinal = attempt.status === 'confirmed' || (attempt.status === 'failed' && !success);
+    if (!alreadyFinal) {
+      const resultItems = Array.isArray(stk.CallbackMetadata?.Item) ? stk.CallbackMetadata.Item : [];
+      const metadata = Object.fromEntries(resultItems.filter((item) => item?.Name).map((item) => [item.Name, item.Value]));
+      await db.query(
+        `UPDATE payment_attempts
+            SET status = ?, result_code = ?, result_description = ?, response_payload = ?, updated_at = NOW()
+          WHERE attempt_id = ? AND tenant_id = ?`,
+        [success ? 'confirmed' : 'failed', String(stk.ResultCode ?? ''), stk.ResultDesc || null, JSON.stringify(callback), attempt.attempt_id, attempt.tenant_id],
+        conn,
+      );
+      await db.query(
+        `UPDATE payments
+            SET status = ?, gateway_ref = ?, gateway_response = ?,
+                confirmed_at = CASE WHEN ? = 1 THEN NOW() ELSE confirmed_at END, updated_at = NOW()
+          WHERE payment_id = ? AND tenant_id = ?`,
+        [success ? 'confirmed' : 'failed', metadata.MpesaReceiptNumber || stk.CheckoutRequestID, JSON.stringify(callback), success ? 1 : 0, attempt.payment_id, attempt.tenant_id],
+        conn,
+      );
+    }
 
-  await db.withTransaction(async conn => {
-    await db.query(`UPDATE payment_attempts SET status = ?, result_code = ?, result_description = ?, response_payload = ?, updated_at = NOW() WHERE attempt_id = ? AND tenant_id = ?`, [success ? 'confirmed' : 'failed', String(stk.ResultCode ?? ''), stk.ResultDesc || null, JSON.stringify(callback), attempt.attempt_id, attempt.tenant_id], conn);
-    await db.query(`UPDATE payments SET status = ?, gateway_ref = ?, gateway_response = ?, confirmed_at = CASE WHEN ? = 1 THEN NOW() ELSE confirmed_at END, updated_at = NOW() WHERE payment_id = ? AND tenant_id = ?`, [success ? 'confirmed' : 'failed', metadata.MpesaReceiptNumber || stk.CheckoutRequestID, JSON.stringify(callback), success ? 1 : 0, attempt.payment_id, attempt.tenant_id], conn);
+    return {
+      ok: true,
+      confirmed: success || attempt.status === 'confirmed',
+      duplicate: alreadyFinal,
+      paymentId: attempt.payment_id,
+      tenantId: attempt.tenant_id,
+    };
   });
 
-  return { ok: true, confirmed: success, paymentId: attempt.payment_id, tenantId: attempt.tenant_id };
+  if (settled.confirmed && settled.paymentId) {
+    const { onHoldPaymentSettled } = require('./holdPayment.service');
+    await onHoldPaymentSettled({ paymentId: settled.paymentId, tenantId: settled.tenantId });
+  }
+
+  return settled;
 }
 
 module.exports = { resolveAccount, resolveProviderConfig, createPaymentIntent, handleMpesaCallback };

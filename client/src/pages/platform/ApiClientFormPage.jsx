@@ -21,8 +21,8 @@ export default function ApiClientFormPage() {
   const [form, setForm] = useState({
     tenantId: "",
     name: "",
-    environment: "production",
-    origins: "",
+    environment: "sandbox",
+    origins: "http://localhost:5174",
     scopes: [],
   });
   const [saving, setSaving] = useState(false);
@@ -34,10 +34,11 @@ export default function ApiClientFormPage() {
     (async () => {
       try {
         const [tenantResult, scopeResult] = await Promise.all([
-          platformApi.listTenants({ limit: 500 }),
+          platformApi.listTenants({ limit: 100 }),
           platformApi.listApiScopes(),
         ]);
-        setTenants(tenantResult?.data ?? tenantResult ?? []);
+        const tenantData = tenantResult?.data ?? tenantResult ?? [];
+        setTenants(Array.isArray(tenantData) ? tenantData : []);
         const scopes = Array.isArray(scopeResult)
           ? scopeResult
           : (scopeResult?.data ?? []);
@@ -85,7 +86,15 @@ export default function ApiClientFormPage() {
         environment: form.environment,
         allowedOrigins: form.origins
           .split("\n")
-          .map((x) => x.trim())
+          .map((line) => {
+            const trimmed = line.trim();
+            if (!trimmed) return "";
+            try {
+              return new URL(trimmed).origin;
+            } catch {
+              return trimmed.replace(/\/+$/, "");
+            }
+          })
           .filter(Boolean),
         scopes: form.scopes,
       };
@@ -136,7 +145,7 @@ export default function ApiClientFormPage() {
       <BackLink />
       <PageHeader
         title={editing ? "Edit API client" : "Create API client"}
-        description="Register a frontend or application that needs authenticated access to the platform API."
+        description="Register a trusted backend or server-to-server app. A public salon website can load the catalogue and chat widget without this form. Do not put the client secret in browser JavaScript."
       />
       <ErrorBox error={error} />
       <form
@@ -180,14 +189,14 @@ export default function ApiClientFormPage() {
         </div>
         <FormField
           label="Allowed origins"
-          hint="One origin per line, for example https://app.example.com. Leave empty only for server-to-server clients. Browser callers must match exactly, including protocol and port."
+          hint="One origin per line. Use http://localhost:5174 with no trailing slash. The browser Origin header never includes a path."
         >
           <textarea
             className="w-full px-3.5 py-2.5 rounded-xl bg-slate-900/60 border border-slate-700 text-slate-200 text-sm placeholder:text-slate-600 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/10 outline-none resize-none"
             rows="6"
             value={form.origins}
             onChange={(e) => set("origins", e.target.value)}
-            placeholder={"https://example.com\nhttps://www.example.com"}
+            placeholder={"http://localhost:5174\nhttps://www.example.com"}
           />
         </FormField>
         <div>

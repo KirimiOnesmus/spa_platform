@@ -4,6 +4,7 @@ const db = require("../config/database");
 const { enqueueWrite } = require("../utils/dualWrite");
 const { generateId, encrypt, decrypt } = require("../utils/crypto");
 const { applyInFilter } = require("../utils/branchAccess");
+const contactMethodRepo = require("./contactMethod.repository");
 
 async function createAccount({
   tenantId,
@@ -85,7 +86,8 @@ async function createPayment({
   amount,
   paymentMethod,
   paymentPurpose,
-}) {
+  payerPhone,
+}, conn = null) {
   const paymentId = generateId();
   const payload = {
     payment_id: paymentId,
@@ -121,7 +123,29 @@ async function createPayment({
       payload.payment_purpose,
       payload.status,
     ],
+    conn,
   );
+
+  if (payerPhone) {
+    await db.query(
+      'UPDATE payments SET payer_phone = ? WHERE payment_id = ? AND tenant_id = ?',
+      [payerPhone, paymentId, tenantId],
+      conn,
+    ).catch(() => {});
+    await contactMethodRepo.recordPayerContact({
+      tenantId,
+      paymentId,
+      phone: payerPhone,
+      source: 'stk',
+    }).catch(() => {});
+    if (tenantCustomerId) {
+      await contactMethodRepo.upsertFromIdentity({
+        tenantId,
+        tenantCustomerId,
+        phone: payerPhone,
+      }).catch(() => {});
+    }
+  }
 
   enqueueWrite({
     collection: "payments",
@@ -218,6 +242,36 @@ async function findByTenant(
   return { rows, total };
 }
 
+async function findById(paymentId, tenantId, conn = null) {
+  return db.queryOne(
+    `SELECT * FROM payments WHERE payment_id = ? AND tenant_id = ?`,
+    [paymentId, tenantId],
+    conn,
+  );
+}
+
+async function findPendingByReference(referenceType, referenceId, tenantId, conn = null) {
+  return db.queryOne(
+    `SELECT * FROM payments
+      WHERE reference_type = ? AND reference_id = ? AND tenant_id = ? AND status = 'pending'
+      ORDER BY created_at DESC
+      LIMIT 1`,
+    [referenceType, referenceId, tenantId],
+    conn,
+  );
+}
+
+async function findLatestAttempt(paymentId, tenantId, conn = null) {
+  return db.queryOne(
+    `SELECT * FROM payment_attempts
+      WHERE payment_id = ? AND tenant_id = ?
+      ORDER BY created_at DESC
+      LIMIT 1`,
+    [paymentId, tenantId],
+    conn,
+  );
+}
+
 module.exports = {
   createAccount,
   findAccountsByTenant,
@@ -226,4 +280,7 @@ module.exports = {
   confirmPayment,
   findByReference,
   findByTenant,
+  findById,
+  findPendingByReference,
+  findLatestAttempt,
 };

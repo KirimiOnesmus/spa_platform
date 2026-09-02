@@ -21,7 +21,7 @@ import { reportsApi, appointmentsApi, ordersApi } from '../../lib/api'
 import StatusBadge from '../../components/ui/StatusBadge'
 import AvatarStack from '../../components/ui/AvatarStack'
 import DashboardSkeleton from './DashboardSkeleton'
-import { useAutoRefresh } from '../../lib/owner'
+import { addDaysIso, formatDate, formatTime, publicBookingRef, todayIso, unwrapList, useAutoRefresh } from '../../lib/owner'
 
 
 const ACCENT = {
@@ -152,20 +152,22 @@ function OwnerDashboard() {
       setError(null)
     }
     try {
-      const today = new Date().toISOString().split('T')[0]
+      const today = todayIso()
+      const horizon = addDaysIso(today, 30)
 
       const [kpiData, apptData, orderData] = await Promise.all([
         reportsApi.getDashboard(),
-        appointmentsApi.list({ date: today, limit: 8, sort: 'start_time', order: 'asc' }),
+        appointmentsApi.list({ from: today, to: horizon, limit: 50 }),
         ordersApi.list({ limit: 5, sort: 'created_at', order: 'desc' }),
       ])
 
       setKpis(kpiData)
 
-      // Appointments — server returns { appointments, total } or an array
-      const apptList = Array.isArray(apptData)
-        ? apptData
-        : (apptData?.appointments ?? apptData?.data ?? [])
+      const apptList = unwrapList(apptData).slice().sort((a, b) => {
+        const dateCmp = String(a.scheduled_date || '').localeCompare(String(b.scheduled_date || ''))
+        if (dateCmp !== 0) return dateCmp
+        return String(a.scheduled_time || '').localeCompare(String(b.scheduled_time || ''))
+      })
       setAppointments(apptList)
 
       // Extract on-shift staff names from today's appointments
@@ -286,17 +288,17 @@ function OwnerDashboard() {
 
         {/* Today's schedule */}
         <div className="dashboard-card overflow-hidden">
-          <SectionHeader icon={RiCalendarLine} title="Today's schedule" action="View all" onAction={() => navigate('/app/appointments')} />
+          <SectionHeader icon={RiCalendarLine} title="Upcoming appointments" action="View all" onAction={() => navigate('/app/appointments')} />
           <div className="divide-y divide-slate-800">
             {appointments.length === 0
-              ? <EmptyRow message="No appointments scheduled for today." />
+              ? <EmptyRow message="No upcoming appointments in the next 14 days." />
               : appointments.map(apt => {
-                  const timeStr = apt.start_time ?? apt.startTime ?? apt.time ?? ''
-                  const displayTime = timeStr.length > 5 ? timeStr.slice(11, 16) : timeStr
+                  const displayTime = formatTime(apt.scheduled_time ?? apt.start_time ?? apt.startTime ?? apt.time)
                   const customer = apt.customer_name ?? apt.customerName ?? apt.customer ?? '—'
                   const service  = apt.service_name  ?? apt.serviceName  ?? apt.service  ?? '—'
-                  const staff    = apt.staff_name    ?? apt.staffName    ?? apt.staff    ?? '—'
+                  const staff    = apt.staff_name    ?? apt.staffName    ?? apt.staff    ?? ''
                   const status   = apt.status ?? 'scheduled'
+                  const when = formatDate(apt.scheduled_date)
 
                   return (
                     <div
@@ -311,12 +313,14 @@ function OwnerDashboard() {
                         <p className="text-sm font-semibold text-slate-200">{displayTime || '—'}</p>
                         <p className="mt-0.5 flex items-center gap-1 text-[11px] text-slate-500">
                           <RiTimeLine aria-hidden="true" />
-                          Today
+                          {when}
                         </p>
                       </div>
                       <div className="min-w-0">
                         <p className="truncate text-sm font-semibold text-slate-200">{customer}</p>
-                        <p className="mt-0.5 truncate text-xs text-slate-500">{service} · {staff}</p>
+                        <p className="mt-0.5 truncate text-xs text-slate-500">
+                          {publicBookingRef(apt.appointment_id)} · {service} · {staff || 'Unassigned'}
+                        </p>
                       </div>
                       <StatusBadge status={status} />
                     </div>
@@ -325,7 +329,7 @@ function OwnerDashboard() {
             }
           </div>
           <div className="flex items-center justify-between border-t border-slate-800 bg-slate-950/30 px-5 py-3">
-            <p className="text-xs text-slate-500">{totalAppts} appointments scheduled today</p>
+            <p className="text-xs text-slate-500">{appointments.length} upcoming in the next 30 days</p>
             <div className="flex items-center gap-1 text-xs font-medium text-emerald-400">
               <RiCheckboxCircleLine aria-hidden="true" />
               {confirmedAppts} confirmed

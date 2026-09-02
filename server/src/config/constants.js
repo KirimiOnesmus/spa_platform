@@ -121,6 +121,13 @@ const PAYMENT_REFERENCE_TYPE = Object.freeze({
   APPOINTMENT:     'appointment',
   ORDER:           'order',
   PACKAGE_INQUIRY: 'package_inquiry',
+  BOOKING_HOLD:    'booking_hold',
+});
+
+const PAYMENT_EXCEPTION_STATUS = Object.freeze({
+  OPEN:     'open',
+  RESOLVED: 'resolved',
+  REFUNDED: 'refunded',
 });
 
 
@@ -243,6 +250,18 @@ const AUDIT_ACTION = Object.freeze({
   APPOINTMENT_UPDATED:        'appointment.updated',
   APPOINTMENT_STATUS_CHANGED: 'appointment.status_changed',
 
+  STAFF_SERVICE_ASSIGNED:     'staff.service_assigned',
+  STAFF_SERVICE_UPDATED:      'staff.service_updated',
+  STAFF_SCHEDULE_SAVED:       'staff.schedule_saved',
+  STAFF_TIME_OFF_CREATED:     'staff.time_off_created',
+  BOOKING_HOLD_CREATED:       'booking.hold_created',
+  BOOKING_HOLD_RELEASED:      'booking.hold_released',
+  BOOKING_HOLD_CONVERTED:     'booking.hold_converted',
+  CONVERSATION_REPLIED:       'conversation.replied',
+  CONVERSATION_HANDOFF:       'conversation.handoff',
+  CHANNEL_WHATSAPP_SAVED:     'channel.whatsapp_saved',
+  AI_TURN_COMPLETED:          'ai.turn_completed',
+
 
   ID_CARD_ISSUED:            'staff_id_card.issued',
   ID_CARD_REGENERATED:       'staff_id_card.regenerated',
@@ -261,6 +280,9 @@ const AUDIT_ACTION = Object.freeze({
   PAYMENT_ACCOUNT_UPDATED: 'payment.account_updated',
   PAYMENT_CONFIRMED:       'payment.confirmed',
   PAYMENT_REFUNDED:        'payment.refunded',
+  PAYMENT_STK_REQUESTED:   'payment.stk_requested',
+  PAYMENT_EXCEPTION_OPENED:'payment.exception_opened',
+  PAYMENT_EXCEPTION_RESOLVED: 'payment.exception_resolved',
 
 
   STOCK_ADJUSTED:          'inventory.stock_adjusted',
@@ -323,7 +345,123 @@ const LIMITS = Object.freeze({
   // Safety net for staff who never scan out; the shift is closed and flagged.
   SHIFT_MAX_DURATION_HOURS:  16,
   ID_CARD_NUMBER_LENGTH:     10,
+  BOOKING_HOLD_MINUTES:      10,
+  PRODUCT_RESERVATION_MINUTES: 10,
 });
+
+const BOOKING_HOLD_STATUS = Object.freeze({
+  ACTIVE:     'active',
+  CONVERTED:  'converted',
+  EXPIRED:    'expired',
+  RELEASED:   'released',
+  CANCELLED:  'cancelled',
+});
+
+const PRODUCT_RESERVATION_STATUS = Object.freeze({
+  ACTIVE:     'active',
+  CONVERTED:  'converted',
+  EXPIRED:    'expired',
+  RELEASED:   'released',
+  CANCELLED:  'cancelled',
+});
+
+const STAFF_ASSIGNMENT_STATUS = Object.freeze({
+  ACTIVE:   'active',
+  INACTIVE: 'inactive',
+});
+
+const CONVERSATION_CHANNEL = Object.freeze({
+  WHATSAPP: 'whatsapp',
+  WEBSITE:  'website',
+});
+
+const CONVERSATION_MODE = Object.freeze({
+  AI_ACTIVE:    'AI_ACTIVE',
+  HUMAN_ACTIVE: 'HUMAN_ACTIVE',
+});
+
+const CONVERSATION_STATUS = Object.freeze({
+  OPEN:               'open',
+  HANDOFF_REQUESTED:  'handoff_requested',
+  CLOSED:             'closed',
+});
+
+const CONVERSATION_SENDER = Object.freeze({
+  CUSTOMER: 'customer',
+  STAFF:    'staff',
+  SYSTEM:   'system',
+});
+
+const CONTACT_METHOD_TYPE = Object.freeze({
+  WHATSAPP: 'whatsapp',
+  PHONE:    'phone',
+  EMAIL:    'email',
+});
+
+const CONTACT_METHOD_PURPOSE = Object.freeze({
+  CONVERSATION: 'conversation',
+  BOOKING:      'booking',
+  NOTIFICATION: 'notification',
+  PAYMENT:      'payment',
+});
+
+const AI_TOOL_STATUS = Object.freeze({
+  OK:     'ok',
+  ERROR:  'error',
+  DENIED: 'denied',
+});
+
+const AI_WORKFLOW_STATE = Object.freeze({
+  NEW: 'NEW',
+  DISCOVERY: 'DISCOVERY',
+  SERVICE_SELECTED: 'SERVICE_SELECTED',
+  BRANCH_SELECTED: 'BRANCH_SELECTED',
+  TIME_SELECTED: 'TIME_SELECTED',
+  HOLD_CREATED: 'HOLD_CREATED',
+  PAYMENT_PENDING: 'PAYMENT_PENDING',
+  PAYMENT_CONFIRMED: 'PAYMENT_CONFIRMED',
+  BOOKING_CONFIRMED: 'BOOKING_CONFIRMED',
+  PRODUCT_SELECTED: 'PRODUCT_SELECTED',
+  PRODUCT_RESERVED: 'PRODUCT_RESERVED',
+  ORDER_LOOKUP: 'ORDER_LOOKUP',
+  HANDOFF: 'HANDOFF',
+  CLOSED: 'CLOSED',
+});
+
+const AI_FIRST_TOOLS = Object.freeze([
+  'search_services',
+  'get_service_details',
+  'get_branch_information',
+  'check_staff_availability',
+  'check_service_availability',
+  'create_booking_hold',
+  'get_booking_hold',
+  'release_booking_hold',
+  'request_human_handoff',
+]);
+
+const AI_PAYMENT_TOOLS = Object.freeze([
+  'calculate_deposit',
+  'create_payment_request',
+  'check_payment_status',
+]);
+
+const AI_COMMERCE_TOOLS = Object.freeze([
+  'search_products',
+  'check_product_inventory',
+  'create_product_reservation',
+  'get_order_status',
+]);
+
+const AI_PLATFORM_TOOLS = Object.freeze([...AI_FIRST_TOOLS, ...AI_PAYMENT_TOOLS, ...AI_COMMERCE_TOOLS]);
+
+const AI_BLOCKED_TOOLS = Object.freeze([
+  'create_booking_payment',
+  'create_booking',
+  'create_order',
+  'place_order',
+  'get_payment_status',
+]);
 
 
 const HTTP = Object.freeze({
@@ -368,6 +506,7 @@ module.exports = {
   PAYMENT_METHOD,
   PAYMENT_PURPOSE,
   PAYMENT_REFERENCE_TYPE,
+  PAYMENT_EXCEPTION_STATUS,
   TRANSFER_STATUS,
   PRODUCT_UNIT_STATUS,
   TOKEN_ACTION,
@@ -378,6 +517,22 @@ module.exports = {
   ATTENDANCE_DEVICE_STATUS,
   SHIFT_STATUS,
   SHIFT_SOURCE,
+  BOOKING_HOLD_STATUS,
+  PRODUCT_RESERVATION_STATUS,
+  STAFF_ASSIGNMENT_STATUS,
+  CONVERSATION_CHANNEL,
+  CONVERSATION_MODE,
+  CONVERSATION_STATUS,
+  CONVERSATION_SENDER,
+  CONTACT_METHOD_TYPE,
+  CONTACT_METHOD_PURPOSE,
+  AI_TOOL_STATUS,
+  AI_WORKFLOW_STATE,
+  AI_FIRST_TOOLS,
+  AI_PAYMENT_TOOLS,
+  AI_COMMERCE_TOOLS,
+  AI_PLATFORM_TOOLS,
+  AI_BLOCKED_TOOLS,
   AUDIT_ACTION,
   RATE_LIMIT_KEY,
   LIMITS,

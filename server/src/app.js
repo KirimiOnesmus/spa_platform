@@ -3,6 +3,7 @@
 const express        = require('express');
 const helmet         = require('helmet');
 const cors           = require('cors');
+const { isAllowedOrigin } = require('./utils/corsOrigins');
 const compression    = require('compression');
 const crypto         = require('crypto');
 const env            = require('./config/env');
@@ -44,6 +45,11 @@ const staffIdCardRoutes   = require('./modules/staff-id-cards/staffIdCard.routes
 const deviceRoutes        = require('./modules/devices/device.routes');
 const attendanceRoutes    = require('./modules/attendance/attendance.routes');
 const integrationRoutes   = require('./modules/integrations/integration.routes');
+const staffingRoutes     = require('./modules/staffing/staffing.routes');
+const bookingHoldRoutes  = require('./modules/booking-holds/bookingHold.routes');
+const conversationRoutes = require('./modules/conversations/conversation.routes');
+const whatsappWebhookRoutes = require('./modules/whatsapp/whatsapp.webhook');
+const aiRoutes = require('./modules/ai/ai.routes');
 const { apiClientRequestLog } = require('./middleware/apiClientRequestLog');
 
 function createApp() {
@@ -99,29 +105,19 @@ function createApp() {
   
   app.use(
     cors({
-      origin(origin, callback) {
-        if (!origin) return callback(null, true);
-
-        if (env.cors.allowedOrigins.includes(origin)) {
-          return callback(null, origin);
-        }
-
-        if (env.node.isDev) {
-          try {
-            const { hostname } = new URL(origin);
-            if (hostname === 'localhost' || hostname === '127.0.0.1') {
-              return callback(null, origin);
-            }
-          } catch {
-            // Fall through to reject.
+      async origin(origin, callback) {
+        try {
+          if (await isAllowedOrigin(origin)) {
+            return callback(null, origin || true);
           }
+          logger.warn({ origin }, 'CORS rejected origin');
+          return callback(null, false);
+        } catch (err) {
+          return callback(err);
         }
-
-        logger.warn({ origin }, 'CORS rejected origin');
-        return callback(null, false);
       },
       methods:            ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-      allowedHeaders:     ['Content-Type', 'Authorization', 'X-Request-ID', 'X-Device-Key', 'X-Device-Secret', 'X-Client-Key', 'X-Client-Secret'],
+      allowedHeaders:     ['Content-Type', 'Authorization', 'X-Request-ID', 'X-Device-Key', 'X-Device-Secret', 'X-Client-Key', 'X-Client-Secret', 'X-Chat-Token'],
       exposedHeaders:     ['X-Request-ID', 'X-RateLimit-Limit', 'X-RateLimit-Remaining'],
       credentials:        true,
       maxAge:             86400, // 24h preflight cache
@@ -132,7 +128,10 @@ function createApp() {
   app.use(
     express.json({
       limit:  '2mb',
-      strict: true, 
+      strict: true,
+      verify: (req, _res, buf) => {
+        req.rawBody = buf;
+      },
     }),
   );
 
@@ -172,6 +171,7 @@ function createApp() {
   // Provider callbacks are mounted ahead of the general limiter: Daraja retries from a
   // small pool of Safaricom IPs, and a dropped callback leaves a payment stuck as pending.
   app.use('/api/v1/webhooks/payments', paymentWebhookRoutes);
+  app.use('/api/v1/webhooks/whatsapp', whatsappWebhookRoutes);
 
   app.use(generalLimiter);
   app.use(apiClientRequestLog);
@@ -209,6 +209,12 @@ function createApp() {
   app.use('/api/v1/reports',       reportRoutes);
 
   app.use('/api/v1/staff',         staffIdCardRoutes);
+  app.use('/api/v1/staff-services', staffingRoutes.staffServices);
+  app.use('/api/v1/staff-schedules', staffingRoutes.staffSchedules);
+  app.use('/api/v1/staff-time-off', staffingRoutes.staffTimeOff);
+  app.use('/api/v1/booking-holds', bookingHoldRoutes);
+  app.use('/api/v1/conversations', conversationRoutes);
+  app.use('/api/v1/ai', aiRoutes);
   app.use('/api/v1/devices',       deviceRoutes);
   app.use('/api/v1/attendance',    attendanceRoutes);
   app.use('/api/v1/integrations',  integrationRoutes);
