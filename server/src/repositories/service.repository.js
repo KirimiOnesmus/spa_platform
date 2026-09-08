@@ -4,6 +4,17 @@ const db = require("../config/database");
 const { enqueueWrite } = require("../utils/dualWrite");
 const { generateId } = require("../utils/crypto");
 
+async function findAssignedBranches(serviceId, tenantId) {
+  return db.query(
+    `SELECT b.branch_id, b.name, b.location_type, b.town
+       FROM branch_services bs
+       JOIN branches b ON b.branch_id = bs.branch_id AND b.tenant_id = bs.tenant_id
+      WHERE bs.service_id = ? AND bs.tenant_id = ? AND bs.is_available = 1
+      ORDER BY (b.location_type = 'main') DESC, b.name ASC`,
+    [serviceId, tenantId],
+  );
+}
+
 async function findById(serviceId) {
   return db.queryOne(
     `SELECT s.*, sc.name AS category_name
@@ -237,6 +248,7 @@ module.exports = {
   findById,
   findByTenant,
   findByBranch,
+  findAssignedBranches,
   create,
   update,
   assignToBranch,

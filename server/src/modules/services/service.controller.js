@@ -14,6 +14,8 @@ const FAILURE = {
   SERVICES_REMOVESERVICEFROMBRANCH_FORBIDDEN_1: (r) => response.forbidden(r.res, 'Branch access denied'),
   SERVICES_CREATESERVICE_FORBIDDEN_1: (r) => response.forbidden(r.res, 'You can only assign services to your branches'),
   SERVICES_CREATESERVICE_BADREQUEST_2: (r) => response.badRequest(r.res, 'Assign the service to at least one of your branches'),
+  SERVICES_UPDATESERVICE_FORBIDDEN_2: (r) => response.forbidden(r.res, 'You can only assign services to your branches'),
+  SERVICES_UPDATESERVICE_BADREQUEST_3: (r) => response.badRequest(r.res, 'Assign the service to at least one of your branches'),
 };
 
 function sendFailure(res, result) {

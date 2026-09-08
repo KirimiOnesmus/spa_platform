@@ -48,7 +48,15 @@ async function getService(ctx) {
   const service = await serviceRepo.findById(ctxParams.serviceId);
   if (!service || service.tenant_id !== ctxTenantId)
     return { success: false, reason: "SERVICES_GETSERVICE_NOTFOUND_1" };
-  return { success: true, data: service };
+  const branches = await serviceRepo.findAssignedBranches(ctxParams.serviceId, ctxTenantId);
+  return {
+    success: true,
+    data: {
+      ...service,
+      branches,
+      branch_ids: branches.map((row) => row.branch_id),
+    },
+  };
 }
 
 async function createService(ctx) {
@@ -85,7 +93,7 @@ async function createService(ctx) {
 }
 
 async function updateService(ctx) {
-  const { ctxTenantId, ctxParams, ctxBody } = ctx;
+  const { ctxTenantId, ctxUserBranches, ctxParams, ctxBody } = ctx;
   const { serviceId } = ctxParams;
   const service = await serviceRepo.findById(serviceId);
   if (!service || service.tenant_id !== ctxTenantId)
@@ -111,14 +119,44 @@ async function updateService(ctx) {
   if (fields.image_url === '') fields.image_url = null;
   if (fields.description === '') fields.description = null;
 
-  await serviceRepo.update(serviceId, ctxTenantId, fields);
+  if (Object.keys(fields).length) {
+    await serviceRepo.update(serviceId, ctxTenantId, fields);
+  }
+
+  let syncedBranches = null;
+  if (ctxBody.branchIds !== undefined) {
+    const nextIds = [...new Set((ctxBody.branchIds || []).filter(Boolean))];
+    if (!assertBranchIdsInScope(nextIds, ctxUserBranches)) {
+      return { success: false, reason: "SERVICES_UPDATESERVICE_FORBIDDEN_2" };
+    }
+    if (ctxUserBranches !== null && !nextIds.length) {
+      return { success: false, reason: "SERVICES_UPDATESERVICE_BADREQUEST_3" };
+    }
+
+    const current = await serviceRepo.findAssignedBranches(serviceId, ctxTenantId);
+    const currentIds = current.map((row) => row.branch_id);
+    const hiddenIds = currentIds.filter((id) => !hasBranchAccess(id, ctxUserBranches));
+    const visibleCurrent = currentIds.filter((id) => hasBranchAccess(id, ctxUserBranches));
+    const toAdd = nextIds.filter((id) => !visibleCurrent.includes(id));
+    const toRemove = visibleCurrent.filter((id) => !nextIds.includes(id));
+
+    for (const branchId of toAdd) {
+      await serviceRepo.assignToBranch({ branchId, serviceId, tenantId: ctxTenantId });
+    }
+    for (const branchId of toRemove) {
+      await serviceRepo.removeFromBranch({ branchId, serviceId });
+    }
+    syncedBranches = [...hiddenIds, ...nextIds];
+    fields.branchIds = syncedBranches;
+  }
+
   const audit = {
     action: "pricing.changed",
     targetType: "service",
     targetId: serviceId,
     changes: fields,
   };
-  return { success: true, data: { serviceId, updated: true }, audit };
+  return { success: true, data: { serviceId, updated: true, branchIds: syncedBranches }, audit };
 }
 
 async function assignServiceToBranch(ctx) {

@@ -327,6 +327,7 @@ export const servicesApi = {
   createCategory(body) { return api.post('/services/categories', body) },
   listByBranch(branchId) { return api.get(`/services/branch/${branchId}`) },
   assignBranch(serviceId, branchId, body) { return api.post(`/services/${serviceId}/branches/${branchId}`, body) },
+  removeBranch(serviceId, branchId) { return api.delete(`/services/${serviceId}/branches/${branchId}`) },
 }
 
 export const customersApi = {

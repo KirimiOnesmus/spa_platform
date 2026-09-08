@@ -52,6 +52,7 @@ const updateServiceBody = Joi.object({
     displayOrder:    Joi.number().integer().min(0),
     isActive:        Joi.boolean(),
     categoryId:      Joi.string().uuid().allow(null),
+    branchIds:       Joi.array().items(Joi.string().uuid()).unique(),
   }).min(1);
 
 const assignServiceToBranchParams = Joi.object({ serviceId: schemas.uuidParam, branchId: schemas.uuidParam });
