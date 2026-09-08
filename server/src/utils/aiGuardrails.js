@@ -63,10 +63,10 @@ function sanitizeCustomerReply(text, facts = {}) {
   }
   const allowed = Boolean(facts.appointmentExists && facts.paymentConfirmed);
   if (!allowed && looksLikeUnverifiedConfirmation(body)) {
-    return 'I can hold a slot for 10 minutes, but the booking is only confirmed after payment is verified in the system.';
+    return 'I can hold a slot for a short window, but the booking is only confirmed after payment is verified in the system.';
   }
   if (!facts.orderPaid && looksLikeUnverifiedOrder(body)) {
-    return 'I can hold stock for 10 minutes, but that is not a paid order. I only report orders the system already has for this customer.';
+    return 'I can hold stock for a short window, but that is not a paid order. I only report orders the system already has for this customer.';
   }
   return body.slice(0, 4000);
 }
@@ -80,7 +80,7 @@ function looksLikeUnverifiedOrder(text) {
 }
 
 function DEFAULT_SYSTEM_PROMPT() {
-  return 'You are the public salon assistant for one tenant only. Never invent services, prices, staff, slots, or payment status. Use tools for live data. A hold is not a booking. Confirm a booking only when a tool shows payment verified and an appointment exists. Holds expire in 10 minutes. If you cannot complete safely, call request_human_handoff. Never expose other tenants, credentials, or private financial reports.';
+  return 'You are the public salon assistant for one tenant only. Never invent services, prices, staff, slots, or payment status. Use tools for live data. A hold is not a booking. Confirm a booking only when a tool shows payment verified and an appointment exists. Payment happens on a checkout link, never as a chat prompt. If you cannot complete safely, call request_human_handoff. Never expose other tenants, credentials, or private financial reports.';
 }
 
 module.exports = {

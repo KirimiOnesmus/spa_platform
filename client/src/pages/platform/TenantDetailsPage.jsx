@@ -16,11 +16,14 @@ import {
   RiFileList3Line,
   RiKey2Line,
   RiQrScanLine,
+  RiMailLine,
+  RiWhatsappLine,
 } from "react-icons/ri";
 import Button from "../../components/ui/Button";
 import StatusBadge from "../../components/ui/StatusBadge";
+import { FormField, Input } from "../../components/ui/FormField";
 import { ErrorState, LoadingState } from "../../components/ui/States";
-import { platformApi } from "../../lib/api";
+import { ApiError, platformApi } from "../../lib/api";
 
 function fmtDate(value) {
   if (!value) return "—";
@@ -48,6 +51,292 @@ function Card({ children, className = "" }) {
       className={`bg-slate-900 border border-slate-800 rounded-2xl ${className}`}
     >
       {children}
+    </div>
+  );
+}
+
+function TenantCommunications({ tenantId, tenantName }) {
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [saved, setSaved] = useState(null);
+  const [emailBusy, setEmailBusy] = useState(false);
+  const [whatsappBusy, setWhatsappBusy] = useState(false);
+  const [email, setEmail] = useState({
+    host: "",
+    port: 587,
+    secure: false,
+    user: "",
+    password: "",
+    fromName: tenantName || "",
+    fromEmail: "",
+    configured: false,
+  });
+  const [whatsapp, setWhatsapp] = useState({
+    phoneNumberId: "",
+    accessToken: "",
+    appSecret: "",
+    wabaId: "",
+    displayNumber: "",
+    enabled: true,
+    configured: false,
+    webhookUrl: "/api/v1/webhooks/whatsapp",
+    verifyTokenConfigured: false,
+  });
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const data = await platformApi.getTenantCommunications(tenantId);
+      const mail = data.email || {};
+      const wa = data.whatsapp || {};
+      setEmail((prev) => ({
+        ...prev,
+        host: mail.host || "",
+        port: mail.port ?? 587,
+        secure: Boolean(mail.secure),
+        user: mail.user || "",
+        password: "",
+        fromName: mail.fromName || tenantName || "",
+        fromEmail: mail.fromEmail || "",
+        configured: Boolean(mail.configured),
+      }));
+      setWhatsapp((prev) => ({
+        ...prev,
+        phoneNumberId: wa.phoneNumberId || "",
+        accessToken: "",
+        appSecret: "",
+        wabaId: wa.wabaId || "",
+        displayNumber: wa.displayNumber || "",
+        enabled: wa.configured ? Boolean(wa.enabled) : true,
+        configured: Boolean(wa.configured),
+        webhookUrl: wa.webhookUrl || "/api/v1/webhooks/whatsapp",
+        verifyTokenConfigured: Boolean(wa.verifyTokenConfigured),
+      }));
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Failed to load communication settings");
+    } finally {
+      setLoading(false);
+    }
+  }, [tenantId, tenantName]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  async function saveEmail(event) {
+    event.preventDefault();
+    setEmailBusy(true);
+    setError(null);
+    setSaved(null);
+    try {
+      await platformApi.saveTenantEmail(tenantId, {
+        host: email.host,
+        port: Number(email.port) || 587,
+        secure: email.secure,
+        user: email.user,
+        password: email.password || undefined,
+        fromName: email.fromName,
+        fromEmail: email.fromEmail,
+      });
+      setEmail((prev) => ({ ...prev, password: "", configured: true }));
+      setSaved("Tenant email (SMTP) saved. Customer and staff mail will send from this address.");
+      await load();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Could not save email settings");
+    } finally {
+      setEmailBusy(false);
+    }
+  }
+
+  async function saveWhatsapp(event) {
+    event.preventDefault();
+    setWhatsappBusy(true);
+    setError(null);
+    setSaved(null);
+    try {
+      await platformApi.saveTenantWhatsapp(tenantId, {
+        phoneNumberId: whatsapp.phoneNumberId,
+        accessToken: whatsapp.accessToken || undefined,
+        appSecret: whatsapp.appSecret || undefined,
+        wabaId: whatsapp.wabaId || undefined,
+        displayNumber: whatsapp.displayNumber || undefined,
+        enabled: whatsapp.enabled,
+      });
+      setWhatsapp((prev) => ({ ...prev, accessToken: "", appSecret: "", configured: true }));
+      setSaved("Tenant WhatsApp saved. Inbound messages route to this shop by phone number ID.");
+      await load();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Could not save WhatsApp settings");
+    } finally {
+      setWhatsappBusy(false);
+    }
+  }
+
+  if (loading) {
+    return (
+      <Card className="p-5">
+        <LoadingState label="Loading communication settings…" />
+      </Card>
+    );
+  }
+
+  return (
+    <div className="space-y-3">
+      <div>
+        <h2 className="font-semibold text-white">Tenant communications</h2>
+        <p className="text-xs text-slate-500 mt-1">
+          Each shop uses its own domain mailbox and WhatsApp number. Owners cannot change these credentials.
+        </p>
+      </div>
+      {error && <ErrorState message={error} />}
+      {saved && <p className="text-sm text-emerald-400">{saved}</p>}
+      <div className="grid xl:grid-cols-2 gap-5">
+        <Card className="p-5">
+          <div className="flex items-center justify-between gap-3 mb-4">
+            <div className="flex items-center gap-2">
+              <RiMailLine className="text-indigo-400" />
+              <h3 className="font-semibold text-white">Domain email (SMTP)</h3>
+            </div>
+            <StatusBadge status={email.configured ? "active" : "inactive"} />
+          </div>
+          <form className="space-y-4" onSubmit={saveEmail}>
+            <FormField label="From name" required hint="Shown as the sender, for example Royal Beauty Hub.">
+              <Input
+                value={email.fromName}
+                onChange={(e) => setEmail({ ...email, fromName: e.target.value })}
+                required
+              />
+            </FormField>
+            <FormField label="From email" required hint="The shop mailbox, for example bookings@thesalon.com.">
+              <Input
+                type="email"
+                value={email.fromEmail}
+                onChange={(e) => setEmail({ ...email, fromEmail: e.target.value })}
+                required
+              />
+            </FormField>
+            <FormField label="SMTP host" required>
+              <Input
+                value={email.host}
+                onChange={(e) => setEmail({ ...email, host: e.target.value })}
+                placeholder="smtp.zoho.com"
+                required
+              />
+            </FormField>
+            <div className="grid grid-cols-2 gap-3">
+              <FormField label="Port">
+                <Input
+                  type="number"
+                  value={email.port}
+                  onChange={(e) => setEmail({ ...email, port: e.target.value })}
+                />
+              </FormField>
+              <FormField label="SMTP username" required>
+                <Input
+                  value={email.user}
+                  onChange={(e) => setEmail({ ...email, user: e.target.value })}
+                  required
+                />
+              </FormField>
+            </div>
+            <label className="flex items-center gap-3 text-sm text-slate-200">
+              <input
+                type="checkbox"
+                checked={email.secure}
+                onChange={(e) => setEmail({ ...email, secure: e.target.checked })}
+              />
+              Use TLS (port 465)
+            </label>
+            <FormField
+              label="SMTP password"
+              required={!email.configured}
+              hint={email.configured ? "Stored encrypted. Leave blank to keep the current password." : "App password for this mailbox."}
+            >
+              <Input
+                type="password"
+                value={email.password}
+                onChange={(e) => setEmail({ ...email, password: e.target.value })}
+                required={!email.configured}
+                autoComplete="new-password"
+              />
+            </FormField>
+            <div className="flex justify-end">
+              <Button type="submit" loading={emailBusy}>Save email</Button>
+            </div>
+          </form>
+        </Card>
+
+        <Card className="p-5">
+          <div className="flex items-center justify-between gap-3 mb-4">
+            <div className="flex items-center gap-2">
+              <RiWhatsappLine className="text-indigo-400" />
+              <h3 className="font-semibold text-white">WhatsApp Cloud API</h3>
+            </div>
+            <StatusBadge status={whatsapp.configured ? "active" : "inactive"} />
+          </div>
+          <p className="text-xs text-slate-500 mb-4">
+            Webhook URL for Meta: <span className="text-slate-300 break-all">{whatsapp.webhookUrl}</span>
+            {whatsapp.verifyTokenConfigured
+              ? " Use the platform META_WHATSAPP_VERIFY_TOKEN in that Meta app."
+              : " Set META_WHATSAPP_VERIFY_TOKEN on the API before Meta can verify the webhook."}
+          </p>
+          <form className="space-y-4" onSubmit={saveWhatsapp}>
+            <label className="flex items-center gap-3 text-sm text-slate-200">
+              <input
+                type="checkbox"
+                checked={whatsapp.enabled}
+                onChange={(e) => setWhatsapp({ ...whatsapp, enabled: e.target.checked })}
+              />
+              Enable WhatsApp for this tenant
+            </label>
+            <FormField label="Phone number ID" required>
+              <Input
+                value={whatsapp.phoneNumberId}
+                onChange={(e) => setWhatsapp({ ...whatsapp, phoneNumberId: e.target.value })}
+                required
+              />
+            </FormField>
+            <FormField
+              label="Access token"
+              required={!whatsapp.configured}
+              hint={whatsapp.configured ? "Stored encrypted. Leave blank to keep the current token." : "Permanent token from the shop WABA."}
+            >
+              <Input
+                type="password"
+                value={whatsapp.accessToken}
+                onChange={(e) => setWhatsapp({ ...whatsapp, accessToken: e.target.value })}
+                required={!whatsapp.configured}
+                autoComplete="new-password"
+              />
+            </FormField>
+            <FormField label="App secret" hint="Used to verify inbound webhook signatures.">
+              <Input
+                type="password"
+                value={whatsapp.appSecret}
+                onChange={(e) => setWhatsapp({ ...whatsapp, appSecret: e.target.value })}
+                autoComplete="new-password"
+              />
+            </FormField>
+            <FormField label="WABA ID">
+              <Input
+                value={whatsapp.wabaId}
+                onChange={(e) => setWhatsapp({ ...whatsapp, wabaId: e.target.value })}
+              />
+            </FormField>
+            <FormField label="Display number">
+              <Input
+                value={whatsapp.displayNumber}
+                onChange={(e) => setWhatsapp({ ...whatsapp, displayNumber: e.target.value })}
+                placeholder="07xx"
+              />
+            </FormField>
+            <div className="flex justify-end">
+              <Button type="submit" loading={whatsappBusy}>Save WhatsApp</Button>
+            </div>
+          </form>
+        </Card>
+      </div>
     </div>
   );
 }
@@ -289,6 +578,8 @@ export default function TenantDetailsPage() {
           </Card>
         ))}
       </div>
+
+      <TenantCommunications tenantId={tenantId} tenantName={tenant.name} />
 
       <div className="grid xl:grid-cols-3 gap-5">
         <Card className="p-5 xl:col-span-2">

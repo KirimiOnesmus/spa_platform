@@ -1,13 +1,15 @@
 'use strict';
 
-const env = require('../../config/env');
+const aiConfig = require('../../config/ai');
 const logger = require('../../utils/logger');
 const conversationRepo = require('../../repositories/conversation.repository');
+const aiUsage = require('../../repositories/aiUsage.repository');
 const { AI_WORKFLOW_STATE } = require('../../config/constants');
 const { sanitizeCustomerReply } = require('../../utils/aiGuardrails');
 const { createAIProvider } = require('./providers');
 const contextService = require('./contextService');
 const permissionService = require('./permissionService');
+const handoffService = require('./handoffService');
 const { executeTool } = require('./toolRegistry');
 const {
   fallbackUnderstand,
@@ -23,6 +25,41 @@ const { isProductTrack, advanceProduct } = require('./productFlow');
 
 const provider = createAIProvider();
 
+const TRANSACTIONAL_STATES = new Set([
+  AI_WORKFLOW_STATE.TIME_SELECTED,
+  AI_WORKFLOW_STATE.HOLD_CREATED,
+  AI_WORKFLOW_STATE.PAYMENT_PENDING,
+  AI_WORKFLOW_STATE.PAYMENT_CONFIRMED,
+  AI_WORKFLOW_STATE.BOOKING_CONFIRMED,
+  AI_WORKFLOW_STATE.PRODUCT_RESERVED,
+]);
+
+const TRANSACTIONAL_INTENTS = new Set([
+  'service_booking',
+  'availability_check',
+  'booking_change',
+  'payment_request',
+  'payment_status',
+]);
+
+function pickModel(workflowState, understanding) {
+  if (TRANSACTIONAL_STATES.has(workflowState) || TRANSACTIONAL_INTENTS.has(understanding?.intent)) {
+    return aiConfig.models.transactional;
+  }
+  return aiConfig.models.informational;
+}
+
+function usageFrom(result) {
+  if (result?._usage) return result._usage;
+  if (result?.usage) return result.usage;
+  return { inputTokens: 0, outputTokens: 0 };
+}
+
+function replyText(result) {
+  if (result && typeof result === 'object' && result.content != null) return String(result.content).trim();
+  return String(result || '').trim();
+}
+
 function isNextStepQuestion(question) {
   return /\b(which service|which branch|what day|what time|clock time|reserve it|mobile number|which product)\b/i.test(String(question || ''));
 }
@@ -35,6 +72,10 @@ function catalogueHitCount(toolResults) {
     }
     return count + (Array.isArray(item.result.data) ? item.result.data.length : 0);
   }, 0);
+}
+
+function draftMinutes() {
+  return aiConfig.draftExpiryMinutes;
 }
 
 function formatFallbackReply(tenantName, toolResults, understanding, clarify, publicConfig = {}) {
@@ -85,10 +126,13 @@ function formatFallbackReply(tenantName, toolResults, understanding, clarify, pu
       lines.push(`${data.name} has ${data.available} available${data.unit_price != null ? `, KES ${Number(data.unit_price).toLocaleString()}` : ''}.`);
     }
     if (item.name === 'create_product_reservation' && data?.reservation_id) {
-      lines.push(`I held ${data.quantity} ${data.product_name} for 10 minutes. That is not a paid order.`);
+      lines.push(`I held ${data.quantity} ${data.product_name} for ${draftMinutes()} minutes. That is not a paid order.`);
     }
     if (item.name === 'create_booking_hold' && data?.hold_id) {
-      lines.push('I held that slot for 10 minutes. It is not a booking until payment is verified.');
+      lines.push(`I held that slot for ${draftMinutes()} minutes. It is not a booking until payment is verified.`);
+    }
+    if (item.name === 'generate_checkout_link' && data?.checkout_url) {
+      lines.push(`Pay here: ${data.checkout_url}. I only confirm after the system verifies payment.`);
     }
     if (item.name === 'get_order_status') {
       const orders = data?.orders || (data?.order_id ? [data] : []);
@@ -106,7 +150,7 @@ function formatFallbackReply(tenantName, toolResults, understanding, clarify, pu
   return lines.join(' ');
 }
 
-async function understandTurn({ context, userMessage }) {
+async function understandTurn({ context, userMessage, model }) {
   const fallback = sanitizeUnderstanding(fallbackUnderstand(userMessage), context.allowedTools);
   const booking = context.booking || {};
   const inFlight = Boolean(
@@ -125,19 +169,25 @@ async function understandTurn({ context, userMessage }) {
     || phoneOnly
     || inFlight
   ) {
-    return { understanding: fallback, engine: 'fallback' };
+    return { understanding: fallback, engine: 'fallback', usage: { inputTokens: 0, outputTokens: 0 } };
   }
   try {
     const raw = await provider.understand({
       system: contextService.toUnderstandSystem(),
       user: contextService.toUnderstandUser({ userMessage, context }),
+      model,
     });
-    return { understanding: sanitizeUnderstanding(raw, context.allowedTools), engine: 'local' };
+    return {
+      understanding: sanitizeUnderstanding(raw, context.allowedTools),
+      engine: aiConfig.provider,
+      usage: usageFrom(raw),
+    };
   } catch (err) {
-    logger.debug({ err }, 'Local understand() failed; using fallback classifier');
+    logger.debug({ err }, 'understand() failed; using fallback classifier');
     return {
       understanding: sanitizeUnderstanding(fallbackUnderstand(userMessage), context.allowedTools),
       engine: 'fallback',
+      usage: { inputTokens: 0, outputTokens: 0 },
     };
   }
 }
@@ -228,17 +278,60 @@ async function decideAndRunTools({ ctx, conversation, understanding, userMessage
   };
 }
 
-async function generateTurnReply({ context, userMessage, understanding, toolResults, engine, clarify }) {
+async function generateTurnReply({
+  context, userMessage, understanding, toolResults, engine, clarify, model, useModel = true,
+}) {
   const publicConfig = { greeting: context.greeting, tone: context.tone };
-  return formatFallbackReply(context.tenantName, toolResults, understanding, clarify, publicConfig);
+  const fallback = formatFallbackReply(context.tenantName, toolResults, understanding, clarify, publicConfig);
+  if (!aiConfig.enabled || !useModel) {
+    return { text: fallback, usage: { inputTokens: 0, outputTokens: 0 }, engine: engine || 'fallback' };
+  }
+
+  try {
+    const generated = await provider.generateResponse({
+      system: contextService.toResponseSystem(),
+      user: contextService.toResponseUser({
+        userMessage,
+        context,
+        understanding,
+        toolResults,
+        clarify,
+      }),
+      model,
+    });
+    const text = replyText(generated);
+    if (!text) return { text: fallback, usage: usageFrom(generated), engine: engine || aiConfig.provider };
+    return { text, usage: usageFrom(generated), engine: aiConfig.provider };
+  } catch (err) {
+    logger.debug({ err }, 'generateResponse() failed; using tool fallback copy');
+    return { text: fallback, usage: { inputTokens: 0, outputTokens: 0 }, engine: 'fallback' };
+  }
 }
 
 async function runTurn({ tenant, conversation, history = [], userMessage }) {
-  if (!env.ai.enabled || !(await permissionService.isTenantAiEnabled(tenant.tenant_id))) {
+  if (!aiConfig.enabled || !(await permissionService.isTenantAiEnabled(tenant.tenant_id))) {
     return {
       reply: sanitizeCustomerReply('', {}),
       toolResults: [],
       engine: 'disabled',
+    };
+  }
+
+  if (!(await aiUsage.isWithinCap(tenant.tenant_id))) {
+    try {
+      await handoffService.request({
+        tenantId: tenant.tenant_id,
+        conversationId: conversation.conversation_id,
+        reason: 'ai_quota_exceeded',
+      });
+    } catch (err) {
+      logger.warn({ err }, 'Could not hand off after AI quota');
+    }
+    return {
+      reply: 'A team member will continue this chat. The assistant has reached its spend limit for this period.',
+      toolResults: [],
+      engine: 'quota',
+      workflowState: AI_WORKFLOW_STATE.HANDOFF,
     };
   }
 
@@ -252,7 +345,12 @@ async function runTurn({ tenant, conversation, history = [], userMessage }) {
     channelIdentifier: conversation.channel_identifier,
   };
 
-  const { understanding, engine } = await understandTurn({ context, userMessage });
+  const model = pickModel(conversation.workflow_state, null);
+  const { understanding, engine, usage: understandUsage } = await understandTurn({
+    context,
+    userMessage,
+    model,
+  });
   const decided = await decideAndRunTools({
     ctx,
     conversation,
@@ -262,16 +360,19 @@ async function runTurn({ tenant, conversation, history = [], userMessage }) {
   });
   const { toolResults, clarify, bookingContext, facts } = decided;
   const workflowState = decided.workflowState || conversation.workflow_state || AI_WORKFLOW_STATE.NEW;
+  const replyModel = pickModel(workflowState, understanding);
 
-  const rawReply = await generateTurnReply({
+  const generated = await generateTurnReply({
     context,
     userMessage,
     understanding,
     toolResults,
     engine,
     clarify,
+    model: replyModel,
+    useModel: aiConfig.isHosted() || engine === aiConfig.provider,
   });
-  const reply = sanitizeCustomerReply(rawReply, facts || { appointmentExists: false, paymentConfirmed: false });
+  const reply = sanitizeCustomerReply(generated.text, facts || { appointmentExists: false, paymentConfirmed: false });
 
   try {
     await conversationRepo.update(conversation.conversation_id, tenant.tenant_id, {
@@ -283,10 +384,19 @@ async function runTurn({ tenant, conversation, history = [], userMessage }) {
     logger.debug({ err }, 'Could not persist conversation workflow state');
   }
 
+  try {
+    await aiUsage.increment(tenant.tenant_id, {
+      inputTokens: Number(understandUsage?.inputTokens || 0) + Number(generated.usage?.inputTokens || 0),
+      outputTokens: Number(understandUsage?.outputTokens || 0) + Number(generated.usage?.outputTokens || 0),
+    });
+  } catch (err) {
+    logger.debug({ err }, 'Could not increment tenant AI usage');
+  }
+
   return {
     reply,
     toolResults,
-    engine,
+    engine: generated.engine || engine,
     intent: understanding.intent,
     workflowState,
   };
@@ -295,11 +405,14 @@ async function runTurn({ tenant, conversation, history = [], userMessage }) {
 async function getRuntimeStatus() {
   const health = await provider.health();
   return {
-    enabled: env.ai.enabled,
-    provider: env.ai.provider,
-    model: env.ai.model,
-    baseUrl: env.ai.baseUrl,
-    toolMode: env.ai.toolMode,
+    enabled: aiConfig.enabled,
+    provider: aiConfig.provider,
+    models: aiConfig.models,
+    model: aiConfig.models.informational,
+    baseUrl: aiConfig.baseUrl,
+    toolMode: aiConfig.toolMode,
+    hosted: aiConfig.isHosted(),
+    costCap: aiConfig.costCap,
     reachable: Boolean(health.ok),
     health,
   };

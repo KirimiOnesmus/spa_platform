@@ -31,18 +31,22 @@ async function listPlatformTenants(ctx) {
       tenant_id: row.tenant_id,
       name: row.name,
       status: row.status,
-      ai_enabled: Boolean(Number(row.ai_enabled)),
+      subscription_plan: row.subscription_plan,
+      includes_ai_assistant: Boolean(Number(row.includes_ai_assistant)),
+      ai_enabled: Boolean(Number(row.includes_ai_assistant)),
+      cost_used_usd: Number(row.cost_used_usd || 0),
+      quota_exceeded_at: row.quota_exceeded_at || null,
     })),
     meta: { total, page, limit },
   };
 }
 
-async function updateTenantAi(ctx) {
-  const tenantId = ctx.ctxParams.tenantId;
-  const enabled = Boolean(ctx.ctxBody.aiEnabled);
-  const ok = await permissionService.setTenantAiEnabled(tenantId, enabled);
-  if (!ok) return { success: false, reason: 'TENANT_NOT_FOUND' };
-  return { success: true, data: { tenantId, aiEnabled: enabled } };
+async function updateTenantAi() {
+  return {
+    success: false,
+    reason: 'TENANT_NOT_FOUND',
+    message: 'AI replies follow the tenant subscription plan, not a separate toggle.',
+  };
 }
 
 async function getConfig(ctx) {
@@ -75,8 +79,11 @@ async function getStatus() {
     data: {
       enabled: runtime.enabled,
       provider: runtime.provider,
-      engine: runtime.health?.reason === 'ok' ? 'local' : 'fallback',
+      engine: runtime.health?.reason === 'ok' ? runtime.provider : 'fallback',
       model: runtime.model,
+      models: runtime.models,
+      hosted: Boolean(runtime.hosted),
+      costCap: runtime.costCap,
       baseUrl: runtime.baseUrl,
       reachable: runtime.reachable,
       modelInstalled: Boolean(runtime.health?.installed),

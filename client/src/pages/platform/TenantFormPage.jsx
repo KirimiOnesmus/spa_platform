@@ -411,15 +411,15 @@ export default function TenantFormPage() {
                 }
               >
                 <option value="starter">
-                  Starter
+                  Starter — WhatsApp inbox, no AI assistant
                 </option>
 
                 <option value="professional">
-                  Professional
+                  Professional — AI assistant included
                 </option>
 
                 <option value="enterprise">
-                  Enterprise
+                  Enterprise — AI assistant included
                 </option>
               </Select>
             </FormField>

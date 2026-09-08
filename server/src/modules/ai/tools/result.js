@@ -1,5 +1,6 @@
 'use strict';
 
+const aiConfig = require('../../../config/ai');
 const { AI_TOOL_STATUS } = require('../../../config/constants');
 
 function fail(error) {
@@ -80,10 +81,10 @@ function publicProductReservation(row) {
     unit_price: row.unit_price,
     status: row.status,
     expires_at: row.expires_at,
-    hold_minutes: 10,
+    hold_minutes: aiConfig.draftExpiryMinutes,
     confirmed: false,
     paid: false,
-    note: 'This holds stock for 10 minutes. It is not a paid order.',
+    note: `This holds stock for ${aiConfig.draftExpiryMinutes} minutes. It is not a paid order.`,
   };
 }
 

@@ -1,5 +1,6 @@
 'use strict';
 
+const aiConfig = require('../../config/ai');
 const { AI_WORKFLOW_STATE } = require('../../config/constants');
 const { extractDate, extractTime, coerceClockTime, customerConfirmsHold, wantsBooking, wantsReplaceHold, wantsChangeSlot } = require('./fallbackUnderstand');
 const { pickNamedRow } = require('./tools/catalogueSearch');
@@ -250,7 +251,7 @@ async function advanceBooking({ ctx, context, understanding, userMessage, run })
       next.missing = 'confirm';
       return {
         context: next,
-        clarify: `I found ${next.serviceName} at ${next.branchName} on ${next.date} at ${next.time.slice(0, 5)}. I can hold it for 10 minutes. That is not a confirmed booking. Would you like me to reserve it?`,
+        clarify: `I found ${next.serviceName} at ${next.branchName} on ${next.date} at ${next.time.slice(0, 5)}. I can hold it for ${aiConfig.draftExpiryMinutes} minutes. That is not a confirmed booking. Would you like me to reserve it?`,
         workflowState: AI_WORKFLOW_STATE.TIME_SELECTED,
       };
     }
@@ -261,7 +262,7 @@ async function advanceBooking({ ctx, context, understanding, userMessage, run })
     if (!customerConfirmsHold(userMessage) && !sentPhone) {
       return {
         context: next,
-        clarify: `I can still hold ${next.serviceName || 'that service'} at ${next.branchName || 'the branch'} on ${next.date} at ${String(next.time || '').slice(0, 5)} for 10 minutes. Reply yes, or send the mobile number to use.`,
+        clarify: `I can still hold ${next.serviceName || 'that service'} at ${next.branchName || 'the branch'} on ${next.date} at ${String(next.time || '').slice(0, 5)} for ${aiConfig.draftExpiryMinutes} minutes. Reply yes, or send the mobile number to use.`,
         workflowState: AI_WORKFLOW_STATE.TIME_SELECTED,
       };
     }

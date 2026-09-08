@@ -1,6 +1,7 @@
 'use strict';
 
 const platformService = require('./platform.service');
+const platformCommunications = require('./platform-communications.service');
 const platformUserService = require('./platform-user.service');
 const { provisionTenant } = require('./platform.provision.service');
 const { auditLog }    = require('../../middleware/auditLogger');
@@ -288,6 +289,47 @@ async function updateTenant(req, res) {
   return response.success(res, result);
 }
 
+async function getTenantCommunications(req, res) {
+  const result = await platformCommunications.getTenantCommunications(req.params.tenantId);
+  if (!result.success) return response.notFound(res, 'Tenant not found');
+  return response.success(res, result.data);
+}
+
+async function saveTenantEmail(req, res) {
+  const result = await platformCommunications.saveTenantEmail(
+    req.params.tenantId,
+    req.body,
+    req.user.userId,
+  );
+  if (!result.success) {
+    if (result.reason === 'EMAIL_PASSWORD_REQUIRED') {
+      return response.badRequest(res, 'SMTP password is required the first time email is configured');
+    }
+    return response.notFound(res, 'Tenant not found');
+  }
+  auditLog({ req, ...result.audit });
+  return response.success(res, result.data);
+}
+
+async function saveTenantWhatsapp(req, res) {
+  const result = await platformCommunications.saveTenantWhatsapp(
+    req.params.tenantId,
+    req.body,
+    req.user.userId,
+  );
+  if (!result.success) {
+    if (result.reason === 'WHATSAPP_TOKEN_REQUIRED') {
+      return response.badRequest(res, 'Access token is required the first time WhatsApp is configured');
+    }
+    if (result.reason === 'WHATSAPP_NUMBER_TAKEN') {
+      return response.conflict(res, 'That WhatsApp phone number ID is already linked to another tenant');
+    }
+    return response.notFound(res, 'Tenant not found');
+  }
+  auditLog({ req, ...result.audit });
+  return response.success(res, result.data);
+}
+
 async function updateTenantStatus(req, res) {
   const { tenantId } = req.params;
 
@@ -420,6 +462,9 @@ module.exports = {
   provisionTenantPackage,
   createTenant,
   getTenant,
+  getTenantCommunications,
+  saveTenantEmail,
+  saveTenantWhatsapp,
   updateTenant,
   updateTenantStatus,
   getStoreHealth,

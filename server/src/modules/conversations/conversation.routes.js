@@ -5,7 +5,7 @@ const controller = require('./conversation.controller');
 const validator = require('./conversation.validator');
 const { asyncHandler } = require('../../middleware/asyncHandler');
 const { authenticate } = require('../../middleware/authenticate');
-const { managerAndAbove, ownerAndAbove } = require('../../middleware/authorize');
+const { managerAndAbove, ownerAndAbove, systemAdminOnly } = require('../../middleware/authorize');
 const { requireTenantContext } = require('../../middleware/tenantContext');
 const { resolveBranchScope } = require('../../middleware/branchScope');
 const { validate } = require('../../middleware/validateRequest');
@@ -15,7 +15,7 @@ const common = [authenticate, requireTenantContext, resolveBranchScope, managerA
 const owner = [authenticate, requireTenantContext, resolveBranchScope, ownerAndAbove];
 
 router.get('/channels', ...owner, asyncHandler(controller.getChannelConfig));
-router.post('/channels/whatsapp', ...owner, validate({ body: validator.saveWhatsappBody }), asyncHandler(controller.saveWhatsappChannel));
+router.post('/channels/whatsapp', authenticate, requireTenantContext, resolveBranchScope, systemAdminOnly, validate({ body: validator.saveWhatsappBody }), asyncHandler(controller.saveWhatsappChannel));
 router.post('/channels/website', ...owner, validate({ body: validator.saveWebsiteBody }), asyncHandler(controller.saveWebsiteChannel));
 
 router.get('/', ...common, validate({ query: validator.listQuery }), asyncHandler(controller.listConversations));

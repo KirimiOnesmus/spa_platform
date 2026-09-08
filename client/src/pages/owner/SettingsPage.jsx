@@ -11,14 +11,6 @@ const FALLBACK_SECONDARY = '#c9a227'
 export default function SettingsPage() {
   const [form, setForm] = useState(null)
   const [channels, setChannels] = useState(null)
-  const [whatsapp, setWhatsapp] = useState({
-    phoneNumberId: '',
-    accessToken: '',
-    appSecret: '',
-    wabaId: '',
-    displayNumber: '',
-    enabled: true,
-  })
   const [websiteEnabled, setWebsiteEnabled] = useState(false)
   const [websiteOrigin, setWebsiteOrigin] = useState('')
   const [assistant, setAssistant] = useState({
@@ -57,11 +49,6 @@ export default function SettingsPage() {
     try {
       const channelConfig = await conversationsApi.channels()
       setChannels(channelConfig)
-      setWhatsapp((prev) => ({
-        ...prev,
-        phoneNumberId: channelConfig?.whatsapp?.phoneNumberId || prev.phoneNumberId,
-        enabled: channelConfig?.whatsapp?.configured ? channelConfig.whatsapp.enabled : true,
-      }))
       setWebsiteEnabled(Boolean(channelConfig?.websiteChat?.enabled))
       setWebsiteOrigin(channelConfig?.websiteChat?.origin || '')
     } catch {
@@ -109,23 +96,6 @@ export default function SettingsPage() {
       setError(err instanceof ApiError ? err.message : 'Could not save assistant settings')
     } finally {
       setBusy(false)
-    }
-  }
-
-  async function saveWhatsapp(event) {
-    event.preventDefault()
-    setChannelBusy(true)
-    setError(null)
-    setSaved(null)
-    try {
-      await conversationsApi.saveWhatsapp(whatsapp)
-      setSaved('WhatsApp Cloud API credentials saved. Inbound messages will appear under Conversations.')
-      setWhatsapp((prev) => ({ ...prev, accessToken: '', appSecret: '' }))
-      await load()
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Could not save WhatsApp settings')
-    } finally {
-      setChannelBusy(false)
     }
   }
 
@@ -234,7 +204,7 @@ export default function SettingsPage() {
       <div>
         <h2 className="text-lg font-bold text-white">Customer chat</h2>
         <p className="text-sm text-slate-500 mt-0.5">
-          WhatsApp and website chat share one inbox. Scripted replies never confirm a booking or payment.
+          Website chat is configured here. Domain email and WhatsApp numbers are set by the platform administrator for this salon.
         </p>
       </div>
 
@@ -271,37 +241,19 @@ export default function SettingsPage() {
         </div>
       </form>
 
-      <form className="space-y-5 bg-slate-900 border border-slate-800 rounded-2xl p-5" onSubmit={saveWhatsapp}>
+      <div className="space-y-3 bg-slate-900 border border-slate-800 rounded-2xl p-5">
         <p className="text-sm text-slate-400">
-          {channels?.whatsapp?.configured ? 'WhatsApp is configured. Saving again replaces the access token.' : 'Paste Cloud API credentials from Meta. The webhook path is /api/v1/webhooks/whatsapp.'}
+          WhatsApp for this salon is configured by the platform administrator.
+          {channels?.whatsapp?.configured
+            ? channels.whatsapp.enabled
+              ? ' It is connected and enabled.'
+              : ' Credentials are saved but WhatsApp is currently disabled.'
+            : ' It is not connected yet.'}
         </p>
-        <label className="flex items-center gap-3 text-sm text-slate-200">
-          <input
-            type="checkbox"
-            checked={whatsapp.enabled}
-            onChange={(e) => setWhatsapp({ ...whatsapp, enabled: e.target.checked })}
-          />
-          Enable WhatsApp
-        </label>
-        <FormField label="Phone number ID" required>
-          <Input value={whatsapp.phoneNumberId} onChange={(e) => setWhatsapp({ ...whatsapp, phoneNumberId: e.target.value })} required />
-        </FormField>
-        <FormField label="Access token" required hint="Stored encrypted. Leave blank only if you are not rotating the token.">
-          <Input type="password" value={whatsapp.accessToken} onChange={(e) => setWhatsapp({ ...whatsapp, accessToken: e.target.value })} required />
-        </FormField>
-        <FormField label="App secret" hint="Used to verify inbound webhook signatures.">
-          <Input type="password" value={whatsapp.appSecret} onChange={(e) => setWhatsapp({ ...whatsapp, appSecret: e.target.value })} />
-        </FormField>
-        <FormField label="WABA ID">
-          <Input value={whatsapp.wabaId} onChange={(e) => setWhatsapp({ ...whatsapp, wabaId: e.target.value })} />
-        </FormField>
-        <FormField label="Display number">
-          <Input value={whatsapp.displayNumber} onChange={(e) => setWhatsapp({ ...whatsapp, displayNumber: e.target.value })} placeholder="07xx" />
-        </FormField>
-        <div className="flex justify-end">
-          <Button type="submit" loading={channelBusy}>Save WhatsApp</Button>
-        </div>
-      </form>
+        {channels?.whatsapp?.phoneNumberId && (
+          <p className="text-xs text-slate-500">Phone number ID: <span className="text-slate-300">{channels.whatsapp.phoneNumberId}</span></p>
+        )}
+      </div>
     </div>
   )
 }

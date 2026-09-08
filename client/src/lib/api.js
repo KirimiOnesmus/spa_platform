@@ -217,6 +217,9 @@ export const platformApi = {
   updatePlatformSettings(settings) { return api.patch('/platform/settings', { settings }) },
   listTenants(params) { return api.getWithMeta('/platform/tenants', params) },
   getTenant(tenantId) { return api.get(`/platform/tenants/${tenantId}`) },
+  getTenantCommunications(tenantId) { return api.get(`/platform/tenants/${tenantId}/communications`) },
+  saveTenantEmail(tenantId, body) { return api.put(`/platform/tenants/${tenantId}/communications/email`, body) },
+  saveTenantWhatsapp(tenantId, body) { return api.put(`/platform/tenants/${tenantId}/communications/whatsapp`, body) },
   createTenant(body) { return api.post('/platform/tenants', body) },
   provisionTenant(body) { return api.post('/platform/tenants/provision', body) },
   updateTenant(tenantId, body) { return api.patch(`/platform/tenants/${tenantId}`, body) },
@@ -464,6 +467,9 @@ export const publicApi = {
     return api.post(`/public/chat/${slug}/messages`, body, { headers: { 'X-Chat-Token': sessionToken } })
   },
   catalogue(slug) { return api.get(`/public/catalogue/${slug}`) },
+  getCheckout(token) { return api.get(`/public/checkout/${token}`) },
+  startCheckout(token, body) { return api.post(`/public/checkout/${token}/pay`, body) },
+  checkoutStatus(token) { return api.get(`/public/checkout/${token}/status`) },
 }
 
 export const conversationsApi = {

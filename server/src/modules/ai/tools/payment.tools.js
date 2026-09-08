@@ -1,12 +1,38 @@
 'use strict';
 
 const holdPayment = require('../../payments/holdPayment.service');
-const { PAYMENT_STATUS } = require('../../../config/constants');
+const holdRepo = require('../../../repositories/bookingHold.repository');
+const customerRepo = require('../../../repositories/customer.repository');
+const { generateActionToken } = require('../../../utils/actionToken');
+const { normalizePhone } = require('../../../utils/phone');
+const env = require('../../../config/env');
+const aiConfig = require('../../../config/ai');
+const { PAYMENT_STATUS, TOKEN_ACTION } = require('../../../config/constants');
 const { fail, ok } = require('./result');
 const { paymentIsConfirmed } = require('../../../utils/aiGuardrails');
 
 function holdArgs(ctx, args = {}) {
   return args.holdId || args.hold_id || ctx.holdId;
+}
+
+async function resolveCustomerId(ctx, hold, args = {}) {
+  if (ctx.tenantCustomerId) return ctx.tenantCustomerId;
+  if (hold?.tenant_customer_id) return hold.tenant_customer_id;
+  const phone = normalizePhone(args.phone || args.payer_phone || args.customerPhone || ctx.channelIdentifier);
+  if (!phone) return null;
+  const identity = await customerRepo.findOrCreateGlobalIdentity({
+    name: args.customerName || ctx.displayName || 'Customer',
+    phone,
+  });
+  const tc = await customerRepo.findOrCreateTenantCustomer({
+    tenantId: ctx.tenantId,
+    customerId: identity.customer_id,
+  });
+  if (tc.status === 'blocked') return null;
+  if (hold?.hold_id) {
+    await holdRepo.attachCustomer(hold.hold_id, ctx.tenantId, tc.tenant_customer_id);
+  }
+  return tc.tenant_customer_id;
 }
 
 async function calculate_deposit(ctx, args = {}) {
@@ -29,31 +55,32 @@ async function calculate_deposit(ctx, args = {}) {
   });
 }
 
-async function create_payment_request(ctx, args = {}) {
+async function generate_checkout_link(ctx, args = {}) {
   const holdId = holdArgs(ctx, args);
-  const phone = args.phone || args.payer_phone || args.customerPhone;
   if (!holdId) return fail('holdId is required');
-  if (!phone) return fail('payer phone is required');
-  const result = await holdPayment.startHoldStk({
-    ctxTenantId: ctx.tenantId,
-    ctxUserBranches: null,
-    ctxParams: { holdId },
-    ctxBody: {
-      phone,
-      customerName: args.customerName || ctx.displayName,
-    },
+  const hold = await holdRepo.findById(holdId, ctx.tenantId);
+  if (!hold) return fail('HOLD_NOT_FOUND');
+  if (String(hold.status).toLowerCase() !== 'active') return fail('HOLD_NOT_ACTIVE');
+
+  const customerId = await resolveCustomerId(ctx, hold, args);
+  if (!customerId) return fail('CUSTOMER_REQUIRED');
+
+  const rawToken = await generateActionToken({
+    tenantId: ctx.tenantId,
+    tenantCustomerId: customerId,
+    actionType: TOKEN_ACTION.CHECKOUT,
+    referenceType: 'booking_hold',
+    referenceId: holdId,
+    expiresMinutes: aiConfig.checkoutLinkExpiryMinutes,
   });
-  if (!result.success) return fail(result.reason || 'Could not start payment');
+  const portal = env.app.portalBaseUrl;
+  const checkoutUrl = portal ? `${portal}/pay/${rawToken}` : `/pay/${rawToken}`;
   return ok({
-    hold_id: result.data.holdId,
-    payment_id: result.data.paymentId,
-    status: result.data.status || 'pending',
-    amount: result.data.amount,
-    purpose: result.data.purpose,
-    expires_at: result.data.expiresAt,
-    reused: Boolean(result.data.reused),
+    hold_id: holdId,
+    checkout_url: checkoutUrl,
+    expires_minutes: aiConfig.checkoutLinkExpiryMinutes,
     confirmed: false,
-    note: 'An M-Pesa prompt was requested. Payment is not confirmed until the webhook verifies it.',
+    note: 'Payment happens on the checkout page. Chat never starts a payment prompt.',
   });
 }
 
@@ -84,4 +111,11 @@ async function check_payment_status(ctx, args = {}) {
   });
 }
 
-module.exports = { calculate_deposit, create_payment_request, check_payment_status };
+const get_payment_status = check_payment_status;
+
+module.exports = {
+  calculate_deposit,
+  generate_checkout_link,
+  check_payment_status,
+  get_payment_status,
+};

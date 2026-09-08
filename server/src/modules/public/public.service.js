@@ -502,6 +502,91 @@ async function getCatalogueBySlug(ctx) {
   };
 }
 
+async function getCheckoutByToken(ctx) {
+  const tokenRecord = await peekActionToken(ctx.ctxParams.token, 'checkout');
+  if (!tokenRecord) return { success: false, reason: 'PUBLIC_CHECKOUT_UNAUTHORIZED' };
+  if (tokenRecord.reference_type !== 'booking_hold') {
+    return { success: false, reason: 'PUBLIC_CHECKOUT_UNSUPPORTED' };
+  }
+
+  const holdPayment = require('../payments/holdPayment.service');
+  const quote = await holdPayment.quoteHold({
+    ctxTenantId: tokenRecord.tenant_id,
+    ctxUserBranches: null,
+    ctxParams: { holdId: tokenRecord.reference_id },
+  });
+  if (!quote.success) return { success: false, reason: quote.reason || 'HOLD_NOT_ACTIVE' };
+
+  const status = await holdPayment.getHoldPayment({
+    ctxTenantId: tokenRecord.tenant_id,
+    ctxUserBranches: null,
+    ctxParams: { holdId: tokenRecord.reference_id },
+  });
+  const hold = status.data?.hold || {};
+  const payment = status.data?.payment;
+  return {
+    success: true,
+    data: {
+      kind: 'booking_hold',
+      holdId: tokenRecord.reference_id,
+      serviceName: hold.service_name || null,
+      branchName: hold.branch_name || null,
+      staffName: hold.staff_name || null,
+      scheduledDate: hold.scheduled_date || null,
+      scheduledTime: hold.scheduled_time || null,
+      amount: quote.data.amount,
+      purpose: quote.data.purpose,
+      expiresAt: quote.data.expiresAt,
+      paymentStatus: payment?.status || 'none',
+      confirmed: Boolean(status.data && (payment?.status === 'confirmed')),
+      verified: Boolean(status.data?.live === false && hold.appointment_id),
+    },
+  };
+}
+
+async function startCheckoutPayment(ctx) {
+  const tokenRecord = await peekActionToken(ctx.ctxParams.token, 'checkout');
+  if (!tokenRecord) return { success: false, reason: 'PUBLIC_CHECKOUT_UNAUTHORIZED' };
+  if (tokenRecord.reference_type !== 'booking_hold') {
+    return { success: false, reason: 'PUBLIC_CHECKOUT_UNSUPPORTED' };
+  }
+  const holdPayment = require('../payments/holdPayment.service');
+  return holdPayment.startHoldStk({
+    ctxTenantId: tokenRecord.tenant_id,
+    ctxUserBranches: null,
+    ctxParams: { holdId: tokenRecord.reference_id },
+    ctxBody: {
+      phone: ctx.ctxBody.phone,
+      customerName: ctx.ctxBody.customerName,
+    },
+  });
+}
+
+async function getCheckoutStatus(ctx) {
+  const tokenRecord = await peekActionToken(ctx.ctxParams.token, 'checkout');
+  if (!tokenRecord) return { success: false, reason: 'PUBLIC_CHECKOUT_UNAUTHORIZED' };
+  const holdPayment = require('../payments/holdPayment.service');
+  const status = await holdPayment.getHoldPayment({
+    ctxTenantId: tokenRecord.tenant_id,
+    ctxUserBranches: null,
+    ctxParams: { holdId: tokenRecord.reference_id },
+  });
+  if (!status.success) return { success: false, reason: status.reason || 'HOLD_NOT_FOUND' };
+  const hold = status.data.hold;
+  const payment = status.data.payment;
+  return {
+    success: true,
+    data: {
+      holdId: hold.hold_id,
+      holdStatus: hold.status,
+      appointmentId: hold.appointment_id || null,
+      paymentStatus: payment?.status || 'none',
+      confirmed: payment?.status === 'confirmed',
+      verified: Boolean(payment?.status === 'confirmed' && hold.appointment_id),
+    },
+  };
+}
+
 module.exports = {
   getBookingByToken,
   getOrderByToken,
@@ -512,4 +597,7 @@ module.exports = {
   listPublicAvailability,
   createPublicBooking,
   lookupPublicBooking,
+  getCheckoutByToken,
+  startCheckoutPayment,
+  getCheckoutStatus,
 };

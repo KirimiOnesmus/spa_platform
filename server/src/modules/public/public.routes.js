@@ -33,6 +33,10 @@ router.post('/chat/:slug/session', validate({ params: validator.publicChatParams
 router.get('/chat/:slug/messages', validate({ params: validator.publicChatParams, query: validator.publicChatMessagesQuery }), asyncHandler(controller.listPublicChatMessages));
 router.post('/chat/:slug/messages', validate({ params: validator.publicChatParams, body: validator.publicChatMessageBody }), asyncHandler(controller.postPublicChatMessage));
 
+router.get('/checkout/:token', validate({ params: validator.checkoutTokenParams }), asyncHandler(controller.getCheckoutByToken));
+router.post('/checkout/:token/pay', validate({ params: validator.checkoutTokenParams, body: validator.checkoutPayBody }), asyncHandler(controller.startCheckoutPayment));
+router.get('/checkout/:token/status', validate({ params: validator.checkoutTokenParams }), asyncHandler(controller.getCheckoutStatus));
+
 router.get('/booking/:token', validate({ params: validator.getBookingByTokenParams }), asyncHandler(controller.getBookingByToken));
 
 router.get('/order/:token', validate({ params: validator.getOrderByTokenParams }), asyncHandler(controller.getOrderByToken));

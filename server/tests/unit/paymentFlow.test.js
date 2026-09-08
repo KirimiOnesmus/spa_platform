@@ -21,7 +21,7 @@ describe('Payment AI', () => {
     channelIdentifier: '+254712000000',
   };
 
-  test('quotes the deposit after a hold and does not start STK yet', async () => {
+  test('quotes the deposit after a hold and does not mint a checkout link yet', async () => {
     const { run, calls } = mockRun({
       check_payment_status: () => ({ data: { confirmed: false }, status: 'ok' }),
       calculate_deposit: () => ({ data: { amount: 1500, purpose: 'deposit' }, status: 'ok' }),
@@ -34,15 +34,18 @@ describe('Payment AI', () => {
     });
     expect(stepped.workflowState).toBe(AI_WORKFLOW_STATE.HOLD_CREATED);
     expect(stepped.clarify).toMatch(/1,500/);
-    expect(calls.some((c) => c.name === 'create_payment_request')).toBe(false);
+    expect(calls.some((c) => c.name === 'generate_checkout_link')).toBe(false);
     expect(stepped.facts.paymentConfirmed).toBe(false);
   });
 
-  test('starts a payment request when the customer says pay', async () => {
+  test('sends a checkout link when the customer says pay', async () => {
     const { run, calls } = mockRun({
       check_payment_status: () => ({ data: { confirmed: false }, status: 'ok' }),
       calculate_deposit: () => ({ data: { amount: 1500 }, status: 'ok' }),
-      create_payment_request: () => ({ data: { payment_id: 'p1', amount: 1500, status: 'pending' }, status: 'ok' }),
+      generate_checkout_link: () => ({
+        data: { checkout_url: 'https://portal.example/pay/abc', hold_id: 'h1' },
+        status: 'ok',
+      }),
     });
     const stepped = await advancePayment({
       ctx,
@@ -51,16 +54,17 @@ describe('Payment AI', () => {
       run,
     });
     expect(stepped.workflowState).toBe(AI_WORKFLOW_STATE.PAYMENT_PENDING);
-    expect(calls.some((c) => c.name === 'create_payment_request')).toBe(true);
-    expect(stepped.clarify).toMatch(/M-Pesa prompt/i);
+    expect(calls.some((c) => c.name === 'generate_checkout_link')).toBe(true);
+    expect(stepped.clarify).toMatch(/checkout link/i);
+    expect(stepped.clarify).toMatch(/portal.example\/pay\/abc/);
     expect(stepped.facts.paymentConfirmed).toBe(false);
   });
 
-  test('explains missing platform Daraja config instead of a generic failure', async () => {
-    const { run } = mockRun({
+  test('explains a missing customer instead of starting STK', async () => {
+    const { run, calls } = mockRun({
       check_payment_status: () => ({ data: { confirmed: false }, status: 'ok' }),
       calculate_deposit: () => ({ data: { amount: 3000 }, status: 'ok' }),
-      create_payment_request: () => ({ error: 'PROVIDER_NOT_CONFIGURED', status: 'error' }),
+      generate_checkout_link: () => ({ error: 'CUSTOMER_REQUIRED', status: 'error' }),
     });
     const stepped = await advancePayment({
       ctx,
@@ -68,24 +72,9 @@ describe('Payment AI', () => {
       userMessage: '0796161027',
       run,
     });
-    expect(stepped.clarify).toMatch(/not connected on the platform/i);
-    expect(stepped.clarify).not.toMatch(/could not start the payment request/i);
-  });
-
-  test('explains sandbox cannot prompt a live phone', async () => {
-    const { run } = mockRun({
-      check_payment_status: () => ({ data: { confirmed: false }, status: 'ok' }),
-      calculate_deposit: () => ({ data: { amount: 3000 }, status: 'ok' }),
-      create_payment_request: () => ({ error: 'SANDBOX_PHONE', status: 'error' }),
-    });
-    const stepped = await advancePayment({
-      ctx,
-      context: { holdId: 'h1' },
-      userMessage: '0796161027',
-      run,
-    });
-    expect(stepped.clarify).toMatch(/test mode/i);
-    expect(stepped.clarify).not.toMatch(/Safaricom did not send the prompt/i);
+    expect(calls.some((c) => c.name === 'generate_checkout_link')).toBe(true);
+    expect(stepped.clarify).toMatch(/mobile number/i);
+    expect(stepped.clarify).not.toMatch(/M-Pesa prompt/i);
   });
 
   test('does not treat I paid as confirmation', async () => {
@@ -125,11 +114,11 @@ describe('Payment AI', () => {
       .toBe('Your booking is confirmed for Friday');
   });
 
-  test('clears the hold when payment reports it is no longer active', async () => {
+  test('clears the hold when checkout reports it is no longer active', async () => {
     const { run } = mockRun({
       check_payment_status: () => ({ data: { confirmed: false }, status: 'ok' }),
       calculate_deposit: () => ({ data: { amount: 3000 }, status: 'ok' }),
-      create_payment_request: () => ({ error: 'HOLD_NOT_ACTIVE', status: 'error' }),
+      generate_checkout_link: () => ({ error: 'HOLD_NOT_ACTIVE', status: 'error' }),
     });
     const stepped = await advancePayment({
       ctx,
@@ -157,6 +146,6 @@ describe('Payment AI', () => {
     expect(stepped.context.holdId).toBeNull();
     expect(stepped.context.time).toBeNull();
     expect(stepped.clarify).toMatch(/no longer active/i);
-    expect(stepped.clarify).not.toMatch(/10-minute hold is in place/i);
+    expect(stepped.clarify).not.toMatch(/hold is in place/i);
   });
 });

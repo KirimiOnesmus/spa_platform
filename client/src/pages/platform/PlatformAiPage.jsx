@@ -5,19 +5,22 @@ import { EmptyState, ErrorState, LoadingState } from '../../components/ui/States
 import { ApiError, aiApi } from '../../lib/api'
 import { unwrapList } from '../../lib/owner'
 
+const ACTIVITY_PAGE_SIZE = 20
+
 export default function PlatformAiPage() {
   const [status, setStatus] = useState(null)
   const [activity, setActivity] = useState([])
+  const [activityPage, setActivityPage] = useState(1)
+  const [activityMeta, setActivityMeta] = useState({ total: 0, page: 1, pages: 1, limit: ACTIVITY_PAGE_SIZE })
+  const [activityLoading, setActivityLoading] = useState(false)
   const [tenants, setTenants] = useState([])
   const [handoffs, setHandoffs] = useState([])
   const [error, setError] = useState(null)
-  const [savingId, setSavingId] = useState(null)
 
   const load = useCallback(async () => {
     try {
-      const [statusRes, activityRes, tenantRes, handoffRes] = await Promise.allSettled([
+      const [statusRes, tenantRes, handoffRes] = await Promise.allSettled([
         aiApi.platformStatus(),
-        aiApi.platformActivity({ limit: 40 }),
         aiApi.platformTenants({ limit: 50 }),
         aiApi.platformHandoffs({ limit: 40, status: 'pending' }),
       ])
@@ -25,7 +28,6 @@ export default function PlatformAiPage() {
         throw statusRes.reason
       }
       setStatus(statusRes.value)
-      setActivity(activityRes.status === 'fulfilled' ? unwrapList(activityRes.value) : [])
       setTenants(tenantRes.status === 'fulfilled' ? unwrapList(tenantRes.value) : [])
       setHandoffs(handoffRes.status === 'fulfilled' ? unwrapList(handoffRes.value) : [])
       setError(null)
@@ -34,28 +36,36 @@ export default function PlatformAiPage() {
     }
   }, [])
 
-  useEffect(() => { load() }, [load])
-
-  async function toggleAi(tenant) {
-    setSavingId(tenant.tenant_id)
+  const loadActivity = useCallback(async () => {
+    setActivityLoading(true)
     try {
-      await aiApi.updateTenantAi(tenant.tenant_id, { aiEnabled: !tenant.ai_enabled })
-      await load()
+      const result = await aiApi.platformActivity({ page: activityPage, limit: ACTIVITY_PAGE_SIZE })
+      setActivity(unwrapList(result))
+      if (result?.meta) setActivityMeta(result.meta)
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Could not update tenant AI')
+      setActivity([])
+      setError(err instanceof ApiError ? err.message : 'Could not load tool activity')
     } finally {
-      setSavingId(null)
+      setActivityLoading(false)
     }
-  }
+  }, [activityPage])
+
+  useEffect(() => { load() }, [load])
+  useEffect(() => { loadActivity() }, [loadActivity])
 
   if (!status && !error) return <LoadingState label="Loading AI status…" />
 
+  const pageSize = Number(activityMeta.limit) || ACTIVITY_PAGE_SIZE
+  const activityFrom = activity.length === 0 ? 0 : (activityPage - 1) * pageSize + 1
+  const activityTo = (activityPage - 1) * pageSize + activity.length
+  const activityPages = Number(activityMeta.pages) || 1
+
   return (
-    <div className="max-w-5xl space-y-5">
+    <div className="max-w-full space-y-5">
       <div>
-        <h1 className="text-xl font-bold text-white">Local AI</h1>
+        <h1 className="text-xl font-bold text-white">AI assistant</h1>
         <p className="text-sm text-slate-500 mt-0.5">
-          Platform prompt and approved tools. The model never confirms payments, invents stock, or chooses a tenant.
+          Swap vendor and model names in environment variables. The assistant never confirms payments, invents stock, or chooses a tenant.
         </p>
       </div>
       {error && <ErrorState message={error} />}
@@ -66,16 +76,28 @@ export default function PlatformAiPage() {
             <StatusBadge status={status.engine} />
           </div>
           <p className="text-sm text-slate-300">
-            {status.agentName} · {status.provider} · {status.model} · prompt {status.promptVersion}
+            {status.agentName} · {status.provider} · prompt {status.promptVersion}
+          </p>
+          <p className="text-sm text-slate-400">
+            Informational: {status.models?.informational || status.model}
+            {' · '}
+            Transactional: {status.models?.transactional || status.model}
           </p>
           <p className="text-sm text-slate-400">{status.baseUrl}</p>
+          {status.costCap && (
+            <p className="text-sm text-slate-400">
+              Monthly cap ${status.costCap.monthlyCapUsd} · enforced at ${status.costCap.enforcementCheckpointUsd}
+            </p>
+          )}
           {status.engine === 'fallback' && (
             <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 px-4 py-3 text-sm text-amber-200/90">
-              <p className="font-medium text-amber-100">Using live-tool fallback, not Qwen.</p>
-              <p className="mt-1 text-amber-200/80">{status.detail || 'Ollama is not reachable. Customer chat still answers from salon tools and will not invent prices or slots.'}</p>
-              <p className="mt-2 text-xs text-amber-200/60">
-                Install Ollama, keep it running, then: ollama pull {status.model}. Refresh this page. The badge should change from fallback to local.
-              </p>
+              <p className="font-medium text-amber-100">Using live-tool fallback, not the configured model.</p>
+              <p className="mt-1 text-amber-200/80">{status.detail || 'The configured provider is not reachable. Customer chat still answers from salon tools and will not invent prices or slots.'}</p>
+              {!status.hosted && (
+                <p className="mt-2 text-xs text-amber-200/60">
+                  For Ollama, keep it running, then: ollama pull {status.model}. Hosted vendors need AI_PROVIDER and AI_API_KEY.
+                </p>
+              )}
             </div>
           )}
           <p className="text-sm text-slate-400 whitespace-pre-wrap">{status.systemPrompt}</p>
@@ -88,30 +110,25 @@ export default function PlatformAiPage() {
 
       <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden">
         <div className="px-5 py-4 border-b border-slate-800">
-          <h2 className="font-semibold text-white">Tenant AI</h2>
-          <p className="text-xs text-slate-500 mt-1">Disable public chat replies for a salon without changing the model.</p>
+          <h2 className="font-semibold text-white">Tenant plans</h2>
+          <p className="text-xs text-slate-500 mt-1">
+            WhatsApp works on every plan. Professional and Enterprise include the assistant. Change this on the tenant page.
+          </p>
         </div>
         {tenants.length === 0 && (
-          <EmptyState title="No tenants" body="Provision a salon to toggle its public assistant." />
+          <EmptyState title="No tenants" body="Provision a salon and assign a plan." />
         )}
         <div className="divide-y divide-slate-800">
           {tenants.map((tenant) => (
             <div key={tenant.tenant_id} className="px-5 py-3 flex items-center justify-between gap-3">
               <div>
                 <p className="text-sm text-white font-medium">{tenant.name}</p>
-                <p className="text-xs text-slate-500">{tenant.status}</p>
+                <p className="text-xs text-slate-500">
+                  {tenant.status} · {tenant.subscription_plan || 'no plan'}
+                  {tenant.cost_used_usd != null ? ` · $${Number(tenant.cost_used_usd).toFixed(2)} used` : ''}
+                </p>
               </div>
-              <div className="flex items-center gap-3">
-                <StatusBadge status={tenant.ai_enabled ? 'active' : 'inactive'} />
-                <Button
-                  size="sm"
-                  variant={tenant.ai_enabled ? 'secondary' : 'primary'}
-                  loading={savingId === tenant.tenant_id}
-                  onClick={() => toggleAi(tenant)}
-                >
-                  {tenant.ai_enabled ? 'Disable' : 'Enable'}
-                </Button>
-              </div>
+              <StatusBadge status={tenant.includes_ai_assistant || tenant.ai_enabled ? 'active' : 'inactive'} />
             </div>
           ))}
         </div>
@@ -144,22 +161,50 @@ export default function PlatformAiPage() {
           <h2 className="font-semibold text-white">Tool activity</h2>
           <p className="text-xs text-slate-500 mt-1">Recent approved tool calls across tenants. Summaries only; no raw chat bodies.</p>
         </div>
-        {activity.length === 0 && (
+        {activityLoading && activity.length === 0 ? (
+          <LoadingState label="Loading tool activity…" />
+        ) : activity.length === 0 ? (
           <EmptyState title="No tool calls yet" body="When a customer chats, live service, stock, hold, and payment checks appear here." />
-        )}
-        <div className="divide-y divide-slate-800">
-          {activity.map((row) => (
-            <div key={row.tool_call_id} className="px-5 py-3 text-sm">
-              <div className="flex items-center justify-between gap-3">
-                <p className="text-white font-medium">{row.tool_name}</p>
-                <StatusBadge status={row.status} />
+        ) : (
+          <div className={`divide-y divide-slate-800 ${activityLoading ? 'opacity-60' : ''}`}>
+            {activity.map((row) => (
+              <div key={row.tool_call_id} className="px-5 py-3 text-sm">
+                <div className="flex items-center justify-between gap-3">
+                  <p className="text-white font-medium">{row.tool_name}</p>
+                  <StatusBadge status={row.status} />
+                </div>
+                <p className="text-xs text-slate-500 mt-1">{row.tenant_name}</p>
+                <p className="text-xs text-slate-500 mt-1">{row.input_summary}</p>
+                <p className="text-xs text-slate-400 mt-1">{row.result_summary}</p>
               </div>
-              <p className="text-xs text-slate-500 mt-1">{row.tenant_name}</p>
-              <p className="text-xs text-slate-500 mt-1">{row.input_summary}</p>
-              <p className="text-xs text-slate-400 mt-1">{row.result_summary}</p>
+            ))}
+          </div>
+        )}
+        {activityMeta.total > 0 && (
+          <div className="px-5 py-3 border-t border-slate-800 flex items-center justify-between gap-3 text-sm text-slate-500">
+            <span>
+              {activityFrom}–{activityTo} of {activityMeta.total}
+            </span>
+            <div className="flex gap-2">
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={activityPage <= 1 || activityLoading}
+                onClick={() => setActivityPage((page) => page - 1)}
+              >
+                Previous
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={activityPage >= activityPages || activityLoading}
+                onClick={() => setActivityPage((page) => page + 1)}
+              >
+                Next
+              </Button>
             </div>
-          ))}
-        </div>
+          </div>
+        )}
       </div>
     </div>
   )

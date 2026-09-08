@@ -146,7 +146,12 @@ async function updateTenant(ctxTenantId, body, actingUserId) {
   if (body.logoPath !== undefined) fields.logo_path = body.logoPath;
   if (body.primaryColor !== undefined) fields.primary_color = body.primaryColor;
   if (body.secondaryColor !== undefined) fields.secondary_color = body.secondaryColor;
-  if (body.subscriptionPlan !== undefined) fields.subscription_plan = body.subscriptionPlan;
+  if (body.subscriptionPlan !== undefined) {
+    fields.subscription_plan = body.subscriptionPlan;
+    const { resolvePlanId } = require('../ai/planAccess');
+    const planId = await resolvePlanId(body.subscriptionPlan);
+    if (planId) fields.plan_id = planId;
+  }
   if (body.defaultTimezone !== undefined) fields.default_timezone = body.defaultTimezone;
 
   if (fields.slug && fields.slug !== existing.slug) {

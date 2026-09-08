@@ -4,6 +4,7 @@ const inventoryRepo = require('../../../repositories/inventory.repository');
 const orderRepo = require('../../../repositories/order.repository');
 const reservationRepo = require('../../../repositories/productReservation.repository');
 const reservationService = require('../../inventory/productReservation.service');
+const aiConfig = require('../../../config/ai');
 const { availableFromOnHand } = require('../../../utils/productReservationMath');
 const { fail, ok, denied, publicProduct, publicProductReservation, publicOrder } = require('./result');
 const { matchCatalogue } = require('./catalogueSearch');
@@ -57,6 +58,7 @@ async function create_product_reservation(ctx, args = {}) {
     branchId: args.branchId || args.branch_id || null,
     tenantCustomerId: ctx.tenantCustomerId || null,
     conversationId: ctx.conversationId || null,
+    holdMinutes: aiConfig.draftExpiryMinutes,
   });
   if (!result.success) {
     if (result.reason === 'INSUFFICIENT_STOCK') {

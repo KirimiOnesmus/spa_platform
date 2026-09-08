@@ -5,7 +5,7 @@ const controller = require('./notification.controller');
 const { asyncHandler } = require('../../middleware/asyncHandler');
 const validator = require('./notification.validator');
 const { authenticate }    = require('../../middleware/authenticate');
-const { managerAndAbove, ownerAndAbove, tenantStaff } = require('../../middleware/authorize');
+const { managerAndAbove, ownerAndAbove, tenantStaff, systemAdminOnly } = require('../../middleware/authorize');
 const { requireTenantContext }  = require('../../middleware/tenantContext');
 const { resolveBranchScope }    = require('../../middleware/branchScope');
 const { validate } = require('../../middleware/validateRequest');
@@ -25,7 +25,7 @@ router.patch('/templates/:templateId', ...common, ownerAndAbove, validate({ para
 
 router.post('/credentials/sms', ...common, ownerAndAbove, validate({ body: validator.saveSmsCredentialsBody }), asyncHandler(controller.saveSmsCredentials));
 
-router.post('/credentials/email', ...common, ownerAndAbove, validate({ body: validator.saveEmailCredentialsBody }), asyncHandler(controller.saveEmailCredentials));
+router.post('/credentials/email', ...common, systemAdminOnly, validate({ body: validator.saveEmailCredentialsBody }), asyncHandler(controller.saveEmailCredentials));
 
 router.get('/credentials', ...common, ownerAndAbove, asyncHandler(controller.getCredentials));
 

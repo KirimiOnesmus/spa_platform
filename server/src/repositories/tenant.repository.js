@@ -93,11 +93,15 @@ async function create({
     default_timezone: defaultTimezone ?? "Africa/Nairobi",
   };
 
+  const { resolvePlanId } = require("../modules/ai/planAccess");
+  const planId = await resolvePlanId(payload.subscription_plan);
+  payload.plan_id = planId;
+
   await db.query(
     `INSERT INTO tenants
        (tenant_id, name, slug, logo_path, primary_color, secondary_color,
-        status, subscription_plan, default_timezone)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        status, subscription_plan, default_timezone, plan_id)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     Object.values(payload),
   );
 
@@ -122,6 +126,7 @@ async function update(tenantId, fields) {
     "status",
     "subscription_plan",
     "default_timezone",
+    "plan_id",
   ];
 
   const updates = Object.entries(fields)
@@ -235,7 +240,7 @@ async function updateManagementPackage(tenantId, { tenantFields = {}, owner, bra
       throw err;
     }
 
-    const tenantAllowed = ['name', 'slug', 'logo_path', 'primary_color', 'secondary_color', 'subscription_plan', 'default_timezone'];
+    const tenantAllowed = ['name', 'slug', 'logo_path', 'primary_color', 'secondary_color', 'subscription_plan', 'default_timezone', 'plan_id'];
     const tenantEntries = Object.entries(tenantFields).filter(([key]) => tenantAllowed.includes(key));
     if (tenantEntries.length) {
       const updates = tenantEntries.map(([key]) => `${key} = ?`).join(', ');

@@ -1,6 +1,7 @@
 'use strict';
 
 const holdService = require('../../booking-holds/bookingHold.service');
+const aiConfig = require('../../../config/ai');
 const { fail, ok, publicHold } = require('./result');
 
 async function create_booking_hold(ctx, args = {}) {
@@ -27,12 +28,13 @@ async function create_booking_hold(ctx, args = {}) {
       customerPhone: args.customerPhone || args.customer_phone || ctx.channelIdentifier,
       customerName: args.customerName || args.customer_name || ctx.displayName,
       replaceHoldId: args.replaceHoldId || args.replace_hold_id || ctx.holdId || null,
+      holdMinutes: args.holdMinutes || aiConfig.draftExpiryMinutes,
     },
   });
   if (!result.success) return fail(result.reason || 'Could not create hold');
   return ok({
     ...publicHold(result.data),
-    hold_minutes: 10,
+    hold_minutes: aiConfig.draftExpiryMinutes,
     confirmed: false,
     note: 'This is a temporary hold, not a confirmed booking.',
   });

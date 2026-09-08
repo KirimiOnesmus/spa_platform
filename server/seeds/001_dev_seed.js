@@ -193,6 +193,13 @@ async function upsertTenant({ tenantId, name, slug, status, subscriptionPlan, de
        name = VALUES(name), status = VALUES(status)`,
     [tenantId, name, slug, status, subscriptionPlan, defaultTimezone],
   );
+  await db.query(
+    `UPDATE tenants t
+        JOIN subscription_plans p ON p.name = t.subscription_plan
+       SET t.plan_id = p.plan_id
+     WHERE t.tenant_id = ?`,
+    [tenantId],
+  ).catch(() => {});
   logger.info({ name }, 'Tenant seeded');
 }
 

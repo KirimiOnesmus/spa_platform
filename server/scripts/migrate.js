@@ -4,6 +4,22 @@
 
 require('dotenv').config();
 
+function applyMysqlUrl(raw) {
+  if (!raw) return;
+  const url = new URL(raw);
+  process.env.MYSQL_HOST = process.env.MYSQL_HOST || url.hostname;
+  process.env.MYSQL_PORT = process.env.MYSQL_PORT || url.port || '3306';
+  if (url.username) process.env.MYSQL_USER = process.env.MYSQL_USER || decodeURIComponent(url.username);
+  if (url.password) process.env.MYSQL_PASSWORD = process.env.MYSQL_PASSWORD || decodeURIComponent(url.password);
+  const database = url.pathname.replace(/^\//, '');
+  if (database) process.env.MYSQL_DATABASE = process.env.MYSQL_DATABASE || database;
+  if (url.protocol === 'mysqls:' || url.searchParams.get('ssl') === 'true') {
+    process.env.MYSQL_SSL = process.env.MYSQL_SSL || 'true';
+  }
+}
+
+applyMysqlUrl(process.env.MYSQL_URL);
+
 const fs   = require('fs');
 const path = require('path');
 const mysql = require('mysql2/promise');
@@ -17,6 +33,7 @@ async function getConnection() {
     database: process.env.MYSQL_DATABASE,
     user:     process.env.MYSQL_USER,
     password: process.env.MYSQL_PASSWORD || '',
+    ...(process.env.MYSQL_SSL === 'true' ? { ssl: { rejectUnauthorized: true } } : {}),
     multipleStatements: true, 
   });
 }
@@ -40,10 +57,12 @@ async function getAppliedMigrations(conn) {
 }
 
 function getMigrationFiles() {
+  // Only top-level *.sql files. Historical 001–046 live in migrations/legacy/
+  // and are not applied. Fresh databases use 001_schema.sql as the baseline.
   return fs
     .readdirSync(MIGRATIONS_DIR)
     .filter((f) => f.endsWith('.sql'))
-    .sort(); // Numeric prefix ensures correct order
+    .sort();
 }
 
 function checksum(content) {

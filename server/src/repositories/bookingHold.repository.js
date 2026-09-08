@@ -4,6 +4,11 @@ const db               = require('../config/database');
 const { enqueueWrite } = require('../utils/dualWrite');
 const { generateId }   = require('../utils/crypto');
 const { BOOKING_HOLD_STATUS, LIMITS } = require('../config/constants');
+const aiConfig = require('../config/ai');
+
+function liveWindowMinutes() {
+  return Math.max(LIMITS.BOOKING_HOLD_MINUTES, Number(aiConfig.draftExpiryMinutes) || 0);
+}
 
 async function findById(holdId, tenantId, conn = null) {
   return db.queryOne(
@@ -28,14 +33,14 @@ async function findLiveById(holdId, tenantId, conn = null) {
       WHERE h.hold_id = ? AND h.tenant_id = ?
         AND h.status = ? AND h.expires_at > NOW()
         AND h.created_at > DATE_SUB(NOW(), INTERVAL ? MINUTE)`,
-    [holdId, tenantId, BOOKING_HOLD_STATUS.ACTIVE, LIMITS.BOOKING_HOLD_MINUTES],
+    [holdId, tenantId, BOOKING_HOLD_STATUS.ACTIVE, liveWindowMinutes()],
     conn,
   );
 }
 
 async function listActiveByTenant(tenantId, { branchId, staffId } = {}, conn = null) {
   const conditions = ['h.tenant_id = ?', 'h.status = ?', 'h.expires_at > NOW()', 'h.created_at > DATE_SUB(NOW(), INTERVAL ? MINUTE)'];
-  const params = [tenantId, BOOKING_HOLD_STATUS.ACTIVE, LIMITS.BOOKING_HOLD_MINUTES];
+  const params = [tenantId, BOOKING_HOLD_STATUS.ACTIVE, liveWindowMinutes()];
   if (branchId) { conditions.push('h.branch_id = ?'); params.push(branchId); }
   if (staffId) { conditions.push('h.staff_id = ?'); params.push(staffId); }
 
@@ -116,7 +121,7 @@ async function expireDue(conn = null) {
           expires_at <= NOW()
           OR created_at <= DATE_SUB(NOW(), INTERVAL ? MINUTE)
         )`,
-    [BOOKING_HOLD_STATUS.EXPIRED, BOOKING_HOLD_STATUS.ACTIVE, LIMITS.BOOKING_HOLD_MINUTES],
+    [BOOKING_HOLD_STATUS.EXPIRED, BOOKING_HOLD_STATUS.ACTIVE, liveWindowMinutes()],
     conn,
   );
   return result.affectedRows || 0;

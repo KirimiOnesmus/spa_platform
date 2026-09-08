@@ -2,6 +2,7 @@
 
 const Joi = require('joi');
 const { TENANT_STATUS } = require('../../config/constants');
+const { phoneSchema } = require('../../utils/phone');
 
 
 const updatePlatformSettings = Joi.object({
@@ -152,6 +153,25 @@ const provisionTenant = Joi.object({
   }).default({ enabled: false }),
 });
 
+const saveTenantEmailBody = Joi.object({
+  host: Joi.string().trim().max(255).required(),
+  port: Joi.number().integer().min(1).max(65535).default(587),
+  secure: Joi.boolean().default(false),
+  user: Joi.string().trim().max(150).required(),
+  password: Joi.string().max(255).allow('', null).optional(),
+  fromName: Joi.string().trim().max(100).required(),
+  fromEmail: Joi.string().email().lowercase().trim().required(),
+});
+
+const saveTenantWhatsappBody = Joi.object({
+  phoneNumberId: Joi.string().trim().min(5).max(40).required(),
+  accessToken: Joi.string().trim().max(500).allow('', null).optional(),
+  appSecret: Joi.string().trim().max(200).allow('', null).optional(),
+  wabaId: Joi.string().trim().max(40).allow('', null).optional(),
+  displayNumber: phoneSchema(Joi).allow('', null).optional(),
+  enabled: Joi.boolean().default(true),
+});
+
 const platformNoticeBody = Joi.object({
   title: Joi.string().trim().min(2).max(200).required(),
   body: Joi.string().trim().min(1).max(4000).required(),
@@ -172,4 +192,6 @@ module.exports = {
   listApiClientActivityQuery,
   listAuditLogsQuery,
   platformNoticeBody,
+  saveTenantEmailBody,
+  saveTenantWhatsappBody,
 };

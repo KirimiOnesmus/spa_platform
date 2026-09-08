@@ -25,6 +25,8 @@ const {
   AI_WORKFLOW_STATE,
 } = require('../../config/constants');
 const env = require('../../config/env');
+const aiConfig = require('../../config/ai');
+const permissionService = require('../ai/permissionService');
 const logger = require('../../utils/logger');
 const { parseOrigin, invalidateWebsiteOriginCache } = require('../../utils/corsOrigins');
 const orchestrator = require('../ai/orchestrator');
@@ -74,13 +76,14 @@ async function findOrCreateThread({
     }
     return { ...existing, ...fields };
   }
+  const aiOn = aiConfig.enabled && await permissionService.isTenantAiEnabled(tenantId);
   const conversationId = await conversationRepo.create({
     tenantId,
     tenantCustomerId,
     channel,
     channelIdentifier,
     displayName,
-    mode: CONVERSATION_MODE.AI_ACTIVE,
+    mode: aiOn ? CONVERSATION_MODE.AI_ACTIVE : CONVERSATION_MODE.HUMAN_ACTIVE,
     status: CONVERSATION_STATUS.OPEN,
   });
   return conversationRepo.findById(conversationId, tenantId);
@@ -138,7 +141,15 @@ async function appendAndMaybeReply({
     return { conversationId: conversation.conversation_id, handoff: true };
   }
 
-  if (!shouldAutoReply(conversation.mode)) {
+  const aiOn = aiConfig.enabled && await permissionService.isTenantAiEnabled(tenant.tenant_id);
+  if (!aiOn && conversation.mode === CONVERSATION_MODE.AI_ACTIVE) {
+    await conversationRepo.update(conversation.conversation_id, tenant.tenant_id, {
+      mode: CONVERSATION_MODE.HUMAN_ACTIVE,
+    });
+    conversation.mode = CONVERSATION_MODE.HUMAN_ACTIVE;
+  }
+
+  if (!aiOn || !shouldAutoReply(conversation.mode)) {
     return { conversationId: conversation.conversation_id, queuedForStaff: true };
   }
 
@@ -146,7 +157,7 @@ async function appendAndMaybeReply({
   let reply = cannedWelcome(tenant.name);
   let metadata = { kind: 'scripted' };
 
-  if (env.ai.enabled) {
+  if (aiOn) {
     try {
       const turn = await orchestrator.runTurn({
         tenant,
@@ -300,16 +311,23 @@ async function setHandoff(ctx) {
   const conversation = await conversationRepo.findById(ctx.ctxParams.conversationId, ctx.ctxTenantId);
   if (!conversation) return { success: false, reason: 'CONVERSATION_NOT_FOUND' };
   const takeOver = ctx.ctxBody.takeOver !== false;
+  const canResumeAi = !takeOver && aiConfig.enabled
+    && await permissionService.isTenantAiEnabled(ctx.ctxTenantId);
+  const nextMode = takeOver || !canResumeAi
+    ? CONVERSATION_MODE.HUMAN_ACTIVE
+    : CONVERSATION_MODE.AI_ACTIVE;
   await conversationRepo.update(conversation.conversation_id, ctx.ctxTenantId, {
-    mode: takeOver ? CONVERSATION_MODE.HUMAN_ACTIVE : CONVERSATION_MODE.AI_ACTIVE,
+    mode: nextMode,
     status: CONVERSATION_STATUS.OPEN,
-    workflow_state: takeOver ? AI_WORKFLOW_STATE.HANDOFF : AI_WORKFLOW_STATE.DISCOVERY,
+    workflow_state: nextMode === CONVERSATION_MODE.HUMAN_ACTIVE
+      ? AI_WORKFLOW_STATE.HANDOFF
+      : AI_WORKFLOW_STATE.DISCOVERY,
   });
   return {
     success: true,
     data: {
       conversationId: conversation.conversation_id,
-      mode: takeOver ? CONVERSATION_MODE.HUMAN_ACTIVE : CONVERSATION_MODE.AI_ACTIVE,
+      mode: nextMode,
     },
     audit: {
       action: AUDIT_ACTION.CONVERSATION_HANDOFF,

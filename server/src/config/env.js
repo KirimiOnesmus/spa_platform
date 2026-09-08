@@ -2,13 +2,37 @@
 
 require('dotenv').config();
 
+function applyMysqlUrl(raw) {
+  if (!raw) return;
+  const url = new URL(raw);
+  process.env.MYSQL_HOST = process.env.MYSQL_HOST || url.hostname;
+  process.env.MYSQL_PORT = process.env.MYSQL_PORT || url.port || '3306';
+  if (url.username) process.env.MYSQL_USER = process.env.MYSQL_USER || decodeURIComponent(url.username);
+  if (url.password) process.env.MYSQL_PASSWORD = process.env.MYSQL_PASSWORD || decodeURIComponent(url.password);
+  const database = url.pathname.replace(/^\//, '');
+  if (database) process.env.MYSQL_DATABASE = process.env.MYSQL_DATABASE || database;
+  if (url.protocol === 'mysqls:' || url.searchParams.get('ssl') === 'true') {
+    process.env.MYSQL_SSL = process.env.MYSQL_SSL || 'true';
+  }
+}
+
+function applyRedisUrl(raw) {
+  if (!raw) return;
+  const url = new URL(raw);
+  process.env.REDIS_HOST = process.env.REDIS_HOST || url.hostname;
+  process.env.REDIS_PORT = process.env.REDIS_PORT || url.port || '6379';
+  if (url.password) process.env.REDIS_PASSWORD = process.env.REDIS_PASSWORD || decodeURIComponent(url.password);
+  if (url.protocol === 'rediss:') process.env.REDIS_TLS = process.env.REDIS_TLS || 'true';
+}
+
+applyMysqlUrl(process.env.MYSQL_URL);
+applyRedisUrl(process.env.REDIS_URL);
 
 const REQUIRED_VARS = [
   'MYSQL_HOST',
   'MYSQL_PORT',
   'MYSQL_DATABASE',
   'MYSQL_USER',
-  // 'MYSQL_PASSWORD',
   'STORE_SYNC_URI',
   'REDIS_HOST',
   'REDIS_PORT',
@@ -65,7 +89,8 @@ const env = {
     port: parseInt(process.env.MYSQL_PORT, 10) || 3306,
     database: process.env.MYSQL_DATABASE,
     user: process.env.MYSQL_USER,
-    password: process.env.MYSQL_PASSWORD,
+    password: process.env.MYSQL_PASSWORD || '',
+    ssl: process.env.MYSQL_SSL === 'true',
     poolMin: parseInt(process.env.MYSQL_POOL_MIN, 10) || 2,
     poolMax: parseInt(process.env.MYSQL_POOL_MAX, 10) || 20,
     connectionTimeout: parseInt(process.env.MYSQL_CONNECTION_TIMEOUT, 10) || 30000,
@@ -131,16 +156,7 @@ const env = {
     tenantId: process.env.META_WHATSAPP_TENANT_ID || '',
   },
 
-  ai: {
-    enabled: process.env.AI_ENABLED !== 'false',
-    provider: (process.env.AI_PROVIDER || 'local').toLowerCase(),
-    model: process.env.AI_MODEL || 'qwen3:8b',
-    baseUrl: (process.env.AI_BASE_URL || 'http://127.0.0.1:11434').replace(/\/$/, ''),
-    timeoutMs: parseInt(process.env.AI_TIMEOUT_MS, 10) || 120000,
-    maxTokens: parseInt(process.env.AI_MAX_TOKENS, 10) || 2048,
-    temperature: Number(process.env.AI_TEMPERATURE || 0.2),
-    toolMode: process.env.AI_TOOL_MODE || 'restricted',
-  },
+  ai: require('./ai'),
 
   rateLimit: {
     windowMs: parseInt(process.env.RATE_LIMIT_WINDOW_MS, 10) || 900000,

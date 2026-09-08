@@ -1,5 +1,6 @@
 'use strict';
 
+const aiConfig = require('../../config/ai');
 const { AI_WORKFLOW_STATE } = require('../../config/constants');
 const { customerConfirmsHold } = require('./fallbackUnderstand');
 const { pickByName } = require('./bookingFlow');
@@ -99,7 +100,7 @@ async function advanceProduct({ ctx, context, understanding, userMessage, run })
   if (next.reservationId) {
     return {
       context: next,
-      clarify: `I am holding ${next.quantity} ${next.productName || 'item(s)'} for 10 minutes. That is not a paid order.`,
+      clarify: `I am holding ${next.quantity} ${next.productName || 'item(s)'} for ${aiConfig.draftExpiryMinutes} minutes. That is not a paid order.`,
       workflowState: AI_WORKFLOW_STATE.PRODUCT_RESERVED,
       facts: { appointmentExists: false, paymentConfirmed: false },
     };
@@ -164,7 +165,7 @@ async function advanceProduct({ ctx, context, understanding, userMessage, run })
     next.awaitingProductReserve = true;
     return {
       context: next,
-      clarify: `${next.productName} has ${available} available at KES ${Number(stock.data.unit_price || 0).toLocaleString()}. I can hold ${qty} for 10 minutes. That is not a paid order. Should I reserve it?`,
+      clarify: `${next.productName} has ${available} available at KES ${Number(stock.data.unit_price || 0).toLocaleString()}. I can hold ${qty} for ${aiConfig.draftExpiryMinutes} minutes. That is not a paid order. Should I reserve it?`,
       workflowState: AI_WORKFLOW_STATE.PRODUCT_SELECTED,
       facts: { appointmentExists: false, paymentConfirmed: false },
     };
@@ -179,7 +180,7 @@ async function advanceProduct({ ctx, context, understanding, userMessage, run })
     next.awaitingProductReserve = false;
     return {
       context: next,
-      clarify: `I held ${qty} ${next.productName} for 10 minutes. This is not a paid order and does not confirm a sale.`,
+      clarify: `I held ${qty} ${next.productName} for ${aiConfig.draftExpiryMinutes} minutes. This is not a paid order and does not confirm a sale.`,
       workflowState: AI_WORKFLOW_STATE.PRODUCT_RESERVED,
       facts: { appointmentExists: false, paymentConfirmed: false },
     };

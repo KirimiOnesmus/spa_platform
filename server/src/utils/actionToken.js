@@ -17,12 +17,16 @@ const TOKEN_EXPIRY_HOURS = {
 const SINGLE_USE_ACTIONS = new Set(['service_rating', 'product_rating']);
 
 
-async function generateActionToken({ tenantId, tenantCustomerId, actionType, referenceType, referenceId }) {
+async function generateActionToken({
+  tenantId, tenantCustomerId, actionType, referenceType, referenceId, expiresMinutes,
+}) {
   const rawToken  = generateToken(32);
   const tokenHash = hashToken(rawToken);
   const tokenId   = generateId();
   const expiryHours = TOKEN_EXPIRY_HOURS[actionType] ?? 24 * 7;
-  const expiresAt = new Date(Date.now() + expiryHours * 60 * 60 * 1000);
+  const expiresAt = expiresMinutes
+    ? new Date(Date.now() + Number(expiresMinutes) * 60 * 1000)
+    : new Date(Date.now() + expiryHours * 60 * 60 * 1000);
 
   await db.query(
     `INSERT INTO customer_action_tokens

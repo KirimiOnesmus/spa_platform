@@ -1,7 +1,7 @@
 'use strict';
 
 const { AIProvider } = require('./AIProvider');
-const env = require('../../../config/env');
+const aiConfig = require('../../../config/ai');
 const logger = require('../../../utils/logger');
 
 function extractJson(text) {
@@ -22,19 +22,20 @@ function stripThink(text) {
     .trim();
 }
 
-async function ollamaChat({ messages, json = false, maxTokens }) {
-  const base = env.ai.baseUrl;
-  const timeoutMs = env.ai.timeoutMs;
+async function ollamaChat({ messages, json = false, maxTokens, model }) {
+  const base = aiConfig.baseUrl;
+  const timeoutMs = aiConfig.timeoutMs;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const chosen = model || aiConfig.models.informational;
   const body = {
-    model: env.ai.model,
+    model: chosen,
     messages,
     stream: false,
     think: false,
     options: {
-      temperature: json ? 0 : env.ai.temperature,
-      num_predict: maxTokens || env.ai.maxTokens,
+      temperature: json ? 0 : aiConfig.temperature,
+      num_predict: maxTokens || aiConfig.maxOutputTokens,
     },
   };
   if (json) body.format = 'json';
@@ -50,31 +51,40 @@ async function ollamaChat({ messages, json = false, maxTokens }) {
     if (!res.ok) {
       throw new Error(data.error || `Ollama HTTP ${res.status}`);
     }
-    return stripThink(data.message?.content || data.response || '');
+    return {
+      content: stripThink(data.message?.content || data.response || ''),
+      usage: {
+        inputTokens: Number(data.prompt_eval_count || 0),
+        outputTokens: Number(data.eval_count || 0),
+      },
+    };
   } finally {
     clearTimeout(timer);
   }
 }
 
 class LocalAIProvider extends AIProvider {
-  async understand({ system, user }) {
-    const content = await ollamaChat({
+  async understand({ system, user, model }) {
+    const result = await ollamaChat({
       json: true,
       maxTokens: 400,
+      model: model || aiConfig.models.informational,
       messages: [
         { role: 'system', content: system },
         { role: 'user', content: user },
       ],
     });
-    const parsed = extractJson(content);
+    const parsed = extractJson(result.content);
     if (!parsed) {
       throw new Error('Local model did not return valid JSON');
     }
+    parsed._usage = result.usage;
     return parsed;
   }
 
-  async generateResponse({ system, user }) {
+  async generateResponse({ system, user, model }) {
     return ollamaChat({
+      model: model || aiConfig.models.informational,
       messages: [
         { role: 'system', content: system },
         { role: 'user', content: user },
@@ -83,38 +93,39 @@ class LocalAIProvider extends AIProvider {
   }
 
   async health() {
+    const model = aiConfig.models.informational;
     try {
-      const res = await fetch(`${env.ai.baseUrl}/api/tags`, { signal: AbortSignal.timeout(4000) });
+      const res = await fetch(`${aiConfig.baseUrl}/api/tags`, { signal: AbortSignal.timeout(4000) });
       if (!res.ok) {
         return {
           ok: false,
-          provider: 'local',
-          model: env.ai.model,
+          provider: 'ollama',
+          model,
           reason: 'unreachable',
-          detail: `Ollama returned HTTP ${res.status} at ${env.ai.baseUrl}`,
+          detail: `Ollama returned HTTP ${res.status} at ${aiConfig.baseUrl}`,
         };
       }
       const data = await res.json();
       const names = (data.models || []).map((m) => m.name);
-      const installed = names.some((n) => n === env.ai.model || n.startsWith(`${env.ai.model}:`));
+      const installed = names.some((n) => n === model || n.startsWith(`${model}:`));
       return {
         ok: true,
-        provider: 'local',
-        model: env.ai.model,
+        provider: 'ollama',
+        model,
         installed,
         reason: installed ? 'ok' : 'model_missing',
         detail: installed
-          ? `Ollama is running with ${env.ai.model}`
-          : `Ollama is running, but ${env.ai.model} is not installed. Run: ollama pull ${env.ai.model}`,
+          ? `Ollama is running with ${model}`
+          : `Ollama is running, but ${model} is not installed. Run: ollama pull ${model}`,
       };
     } catch (err) {
-      logger.info({ err: err.message, baseUrl: env.ai.baseUrl }, 'Local AI health check failed');
+      logger.info({ err: err.message, baseUrl: aiConfig.baseUrl }, 'Local AI health check failed');
       return {
         ok: false,
-        provider: 'local',
-        model: env.ai.model,
+        provider: 'ollama',
+        model,
         reason: 'unreachable',
-        detail: `Nothing is listening at ${env.ai.baseUrl}. Install Ollama, then run: ollama pull ${env.ai.model}`,
+        detail: `Nothing is listening at ${aiConfig.baseUrl}. Install Ollama, then run: ollama pull ${model}`,
       };
     }
   }

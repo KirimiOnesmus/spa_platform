@@ -19,6 +19,11 @@ const FAILURE = {
   MESSAGE_REQUIRED: (r) => response.badRequest(r.res, 'Message body is required'),
   PUBLIC_ORDER_NOT_IN_TRANSIT: (r) => response.badRequest(r.res, 'This order is not waiting for delivery confirmation'),
   PUBLIC_ORDER_CODE_MISMATCH: (r) => response.badRequest(r.res, 'That code does not match an item on this order'),
+  PUBLIC_CHECKOUT_UNAUTHORIZED: (r) => response.unauthorized(r.res, 'This checkout link is invalid or has expired'),
+  PUBLIC_CHECKOUT_UNSUPPORTED: (r) => response.badRequest(r.res, 'This checkout link cannot be used'),
+  HOLD_NOT_FOUND: (r) => response.notFound(r.res, 'That hold was not found'),
+  HOLD_NOT_ACTIVE: (r) => response.badRequest(r.res, 'That hold is no longer active'),
+  PAYER_PHONE_REQUIRED: (r) => response.badRequest(r.res, 'Enter the M-Pesa number to pay with'),
   PUBLIC_BOOKING_LOOKUP_REQUIRED: (r) => response.badRequest(r.res, 'Enter a phone number or booking reference'),
   APPOINTMENTS_CREATEAPPOINTMENT_FORBIDDEN_1: (r) => response.forbidden(r.res, 'Branch access denied'),
   APPOINTMENTS_CREATEAPPOINTMENT_BADREQUEST_2: (r) => response.badRequest(r.res, 'Service is not available at this branch'),
@@ -167,7 +172,31 @@ async function confirmOrderReceipt(req, res) {
   return response.success(res, result.data);
 }
 
+async function getCheckoutByToken(req, res) {
+  const result = await publicService.getCheckoutByToken({ ctxParams: req.params });
+  if (!result.success) return sendFailure(res, result);
+  return response.success(res, result.data);
+}
+
+async function startCheckoutPayment(req, res) {
+  const result = await publicService.startCheckoutPayment({
+    ctxParams: req.params,
+    ctxBody: req.body,
+  });
+  if (!result.success) return sendFailure(res, result);
+  return response.success(res, result.data);
+}
+
+async function getCheckoutStatus(req, res) {
+  const result = await publicService.getCheckoutStatus({ ctxParams: req.params });
+  if (!result.success) return sendFailure(res, result);
+  return response.success(res, result.data);
+}
+
 module.exports = {
+  getCheckoutByToken,
+  startCheckoutPayment,
+  getCheckoutStatus,
   getBookingByToken,
   getOrderByToken,
   submitRating,

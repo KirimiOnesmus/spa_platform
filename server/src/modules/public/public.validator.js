@@ -5,6 +5,13 @@ const { phoneSchema } = require('../../utils/phone');
 
 const getBookingByTokenParams = Joi.object({ token: Joi.string().hex().length(64).required() });
 
+const checkoutTokenParams = Joi.object({ token: Joi.string().hex().length(64).required() });
+
+const checkoutPayBody = Joi.object({
+  phone: phoneSchema(Joi).required(),
+  customerName: Joi.string().trim().max(150).allow('', null).optional(),
+});
+
 const getOrderByTokenParams = Joi.object({ token: Joi.string().hex().length(64).required() });
 
 const submitRatingParams = Joi.object({ token: Joi.string().hex().length(64).required() });
@@ -80,6 +87,8 @@ const confirmReceiptBody = Joi.object({
 });
 
 module.exports = {
+  checkoutTokenParams,
+  checkoutPayBody,
   getBookingByTokenParams,
   getOrderByTokenParams,
   submitRatingParams,

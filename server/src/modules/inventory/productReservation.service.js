@@ -43,6 +43,7 @@ async function createReservation({
   branchId = null,
   tenantCustomerId = null,
   conversationId = null,
+  holdMinutes = null,
 }) {
   const product = await inventoryRepo.findProductById(productId);
   if (!product || product.tenant_id !== tenantId || !Number(product.is_active)) {
@@ -70,7 +71,9 @@ async function createReservation({
       tenantCustomerId,
       conversationId,
       quantity: qty,
-      expiresAt: holdExpiry(),
+      expiresAt: holdMinutes
+        ? new Date(Date.now() + Number(holdMinutes) * 60_000)
+        : holdExpiry(),
     }, conn);
     return {
       success: true,

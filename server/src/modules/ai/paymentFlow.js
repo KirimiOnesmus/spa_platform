@@ -1,10 +1,11 @@
 'use strict';
 
+const aiConfig = require('../../config/ai');
 const { AI_WORKFLOW_STATE } = require('../../config/constants');
 const { customerConfirmsHold } = require('./fallbackUnderstand');
 const { normalizePhone } = require('../../utils/phone');
 
-const WANTS_PAY = /\b(pay|stk|mpesa|m-pesa|deposit|prompt|lipa|send it)\b/i;
+const WANTS_PAY = /\b(pay|stk|mpesa|m-pesa|deposit|prompt|lipa|send it|checkout|link)\b/i;
 const CLAIMED_PAID = /\b(i paid|i've paid|i have paid|paid already|payment sent|nimeslip|nimepay)\b/i;
 
 function wantsPay(text) {
@@ -20,36 +21,18 @@ function formatKes(amount) {
   return `KES ${Number(amount).toLocaleString()}`;
 }
 
-function paymentStartCopy(result) {
+function checkoutStartCopy(result) {
   const reason = String(result?.error || result?.reason || '');
-  if (reason === 'PROVIDER_NOT_CONFIGURED') {
-    return 'M-Pesa is not connected on the platform yet, so I cannot send a prompt. A team member can take payment at the desk.';
-  }
-  if (reason === 'PAYMENT_ACCOUNT_NOT_CONFIGURED') {
-    return 'This salon has not connected an M-Pesa till yet. A team member can take payment at the desk.';
-  }
-  if (reason === 'INVALID_PROVIDER_CONFIGURATION' || reason === 'CREDENTIALS_UNREADABLE') {
-    return 'M-Pesa till details are incomplete. A team member can take payment at the desk.';
-  }
-  if (reason === 'SANDBOX_PHONE') {
-    return 'M-Pesa is in test mode, so a prompt cannot go to a live phone. A team member can take payment at the desk.';
-  }
-  if (reason === 'CALLBACK_URL_NOT_PUBLIC') {
-    return 'M-Pesa cannot send a prompt until the platform has a public https callback. A team member can take payment at the desk.';
-  }
-  if (reason === 'PAYER_PHONE_INVALID') {
-    return 'That number cannot receive an M-Pesa prompt. Send it like 0712 000 000.';
-  }
   if (reason === 'HOLD_NOT_ACTIVE' || reason === 'HOLD_NOT_FOUND') {
     return 'That hold is no longer active. Tell me another time and I can reserve again.';
   }
-  if (reason === 'MPESA_STK_FAILED' || /daraja|stk|callback/i.test(reason)) {
-    return 'Safaricom did not send the prompt. Check the number, or a team member can take payment at the desk.';
+  if (reason === 'CUSTOMER_REQUIRED') {
+    return 'I need a mobile number on this chat before I can send a checkout link.';
   }
   if (/Tool is not enabled/i.test(reason)) {
-    return 'Payment prompts are not enabled for this salon. A team member can take payment at the desk.';
+    return 'Checkout links are not enabled for this salon. A team member can take payment at the desk.';
   }
-  return 'I could not start the M-Pesa prompt. A team member can take payment at the desk, or we can try another number.';
+  return 'I could not create a checkout link. A team member can take payment at the desk.';
 }
 
 function paymentFacts(data) {
@@ -68,6 +51,7 @@ async function advancePayment({ ctx, context, userMessage, run }) {
   function dropHold() {
     next.holdId = null;
     next.paymentId = null;
+    next.checkoutUrl = null;
     next.awaitingHoldConfirm = false;
     next.staffId = null;
     next.staffName = null;
@@ -111,7 +95,7 @@ async function advancePayment({ ctx, context, userMessage, run }) {
     return {
       context: next,
       facts,
-      clarify: 'I cannot confirm payment from a chat message. Complete the M-Pesa prompt if one was sent. I only confirm after the system verifies it.',
+      clarify: 'I cannot confirm payment from a chat message. Open the checkout link if one was sent. I only confirm after the system verifies it.',
       workflowState: AI_WORKFLOW_STATE.PAYMENT_PENDING,
     };
   }
@@ -121,30 +105,19 @@ async function advancePayment({ ctx, context, userMessage, run }) {
   const payerFromMessage = normalizePhone(userMessage);
   if (payerFromMessage) next.payerPhone = payerFromMessage;
 
-  const phone = next.payerPhone || normalizePhone(ctx.channelIdentifier);
   if (wantsPay(userMessage) || payerFromMessage) {
-    if (!phone) {
-      next.missing = 'payer_phone';
-      return {
-        context: next,
-        facts,
-        clarify: 'Which M-Pesa number should receive the payment prompt? It can be different from this chat number.',
-        workflowState: AI_WORKFLOW_STATE.HOLD_CREATED,
-      };
-    }
-    const pay = await run('create_payment_request', {
+    const pay = await run('generate_checkout_link', {
       holdId: next.holdId,
-      phone,
+      phone: next.payerPhone || ctx.channelIdentifier,
       customerName: ctx.displayName,
     });
-    if (pay?.data?.payment_id) {
-      next.paymentId = pay.data.payment_id;
-      next.payerPhone = phone;
-      const kes = formatKes(pay.data.amount) || amountLabel || 'the deposit';
+    if (pay?.data?.checkout_url) {
+      next.checkoutUrl = pay.data.checkout_url;
+      const kes = amountLabel || 'the amount due';
       return {
         context: next,
         facts,
-        clarify: `An M-Pesa prompt for ${kes} was requested. Complete it on the phone. I will only confirm after payment is verified. The hold is not a booking yet.`,
+        clarify: `Pay ${kes} on this checkout link: ${pay.data.checkout_url}. I will only confirm after payment is verified. The hold is not a booking yet.`,
         workflowState: AI_WORKFLOW_STATE.PAYMENT_PENDING,
       };
     }
@@ -155,18 +128,19 @@ async function advancePayment({ ctx, context, userMessage, run }) {
     return {
       context: next,
       facts,
-      clarify: paymentStartCopy(pay),
+      clarify: checkoutStartCopy(pay),
       workflowState: AI_WORKFLOW_STATE.HOLD_CREATED,
     };
   }
 
+  const minutes = aiConfig.draftExpiryMinutes;
   return {
     context: next,
     facts,
     clarify: amountLabel
-      ? `A 10-minute hold is in place. The amount to pay is ${amountLabel}. Reply pay or send the M-Pesa number for the prompt. This does not confirm the booking.`
-      : 'A 10-minute hold is in place. Reply pay to request an M-Pesa prompt. This does not confirm the booking.',
-    workflowState: next.paymentId ? AI_WORKFLOW_STATE.PAYMENT_PENDING : AI_WORKFLOW_STATE.HOLD_CREATED,
+      ? `A ${minutes}-minute hold is in place. The amount to pay is ${amountLabel}. Reply pay and I will send a checkout link. This does not confirm the booking.`
+      : `A ${minutes}-minute hold is in place. Reply pay and I will send a checkout link. This does not confirm the booking.`,
+    workflowState: next.checkoutUrl || next.paymentId ? AI_WORKFLOW_STATE.PAYMENT_PENDING : AI_WORKFLOW_STATE.HOLD_CREATED,
   };
 }
 

@@ -163,6 +163,24 @@ router.patch(
 );
 
 router.get(
+  '/tenants/:tenantId/communications',
+  validate({ params: validator.tenantIdParam }),
+  asyncHandler(controller.getTenantCommunications),
+);
+
+router.put(
+  '/tenants/:tenantId/communications/email',
+  validate({ params: validator.tenantIdParam, body: validator.saveTenantEmailBody }),
+  asyncHandler(controller.saveTenantEmail),
+);
+
+router.put(
+  '/tenants/:tenantId/communications/whatsapp',
+  validate({ params: validator.tenantIdParam, body: validator.saveTenantWhatsappBody }),
+  asyncHandler(controller.saveTenantWhatsapp),
+);
+
+router.get(
   '/store/health',
   asyncHandler(controller.getStoreHealth),
 );

@@ -157,6 +157,7 @@ const TOKEN_ACTION = Object.freeze({
   SERVICE_RATING:  'service_rating',
   PRODUCT_RATING:  'product_rating',
   PRODUCT_VERIFY:  'product_verify',
+  CHECKOUT:        'checkout',
 });
 
 
@@ -260,6 +261,7 @@ const AUDIT_ACTION = Object.freeze({
   CONVERSATION_REPLIED:       'conversation.replied',
   CONVERSATION_HANDOFF:       'conversation.handoff',
   CHANNEL_WHATSAPP_SAVED:     'channel.whatsapp_saved',
+  CHANNEL_EMAIL_SAVED:        'channel.email_saved',
   AI_TURN_COMPLETED:          'ai.turn_completed',
 
 
@@ -442,8 +444,9 @@ const AI_FIRST_TOOLS = Object.freeze([
 
 const AI_PAYMENT_TOOLS = Object.freeze([
   'calculate_deposit',
-  'create_payment_request',
+  'generate_checkout_link',
   'check_payment_status',
+  'get_payment_status',
 ]);
 
 const AI_COMMERCE_TOOLS = Object.freeze([
@@ -460,7 +463,7 @@ const AI_BLOCKED_TOOLS = Object.freeze([
   'create_booking',
   'create_order',
   'place_order',
-  'get_payment_status',
+  'create_payment_request',
 ]);
 
 

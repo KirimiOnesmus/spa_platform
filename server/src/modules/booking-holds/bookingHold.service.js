@@ -73,7 +73,7 @@ async function createHold(ctx) {
       scheduledDate,
       scheduledTime: normalizeTime(scheduledTime),
       durationMinutes: slot.durationMinutes,
-      holdMinutes: LIMITS.BOOKING_HOLD_MINUTES,
+      holdMinutes: ctxBody.holdMinutes || LIMITS.BOOKING_HOLD_MINUTES,
       createdBy: ctxUserId,
     }, conn);
 

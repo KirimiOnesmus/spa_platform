@@ -58,31 +58,34 @@ describe('Local AI understanding', () => {
   test('allows payment tools on the platform list but blocks the old payment aliases', () => {
     const cleaned = sanitizeUnderstanding({
       intent: 'payment_request',
-      requested_action: 'create_payment_request',
+      requested_action: 'generate_checkout_link',
       confidence: 0.99,
     }, AI_PLATFORM_TOOLS);
-    expect(cleaned.requested_action).toBe('create_payment_request');
-    expect(AI_PLATFORM_TOOLS).toContain('create_payment_request');
+    expect(cleaned.requested_action).toBe('generate_checkout_link');
+    expect(AI_PLATFORM_TOOLS).toContain('generate_checkout_link');
     expect(AI_PLATFORM_TOOLS).toContain('check_payment_status');
+    expect(AI_PLATFORM_TOOLS).toContain('get_payment_status');
     expect(AI_PLATFORM_TOOLS).toContain('search_products');
     expect(AI_PLATFORM_TOOLS).toContain('create_product_reservation');
     expect(AI_PLATFORM_TOOLS).toContain('get_order_status');
     expect(AI_PLATFORM_TOOLS).not.toContain('create_booking_payment');
     expect(AI_PLATFORM_TOOLS).not.toContain('create_order');
+    expect(AI_PLATFORM_TOOLS).not.toContain('create_payment_request');
     expect(isBlockedTool('create_booking_payment')).toBe(true);
     expect(isBlockedTool('create_order')).toBe(true);
-    expect(isBlockedTool('create_payment_request')).toBe(false);
+    expect(isBlockedTool('create_payment_request')).toBe(true);
+    expect(isBlockedTool('generate_checkout_link')).toBe(false);
     expect(isBlockedTool('search_products')).toBe(false);
   });
 
   test('drops payment tools that are not in the first-wave registry', () => {
     const cleaned = sanitizeUnderstanding({
       intent: 'payment_request',
-      requested_action: 'create_payment_request',
+      requested_action: 'generate_checkout_link',
       confidence: 0.99,
     }, AI_FIRST_TOOLS);
     expect(cleaned.requested_action).toBeNull();
-    expect(AI_FIRST_TOOLS).not.toContain('create_payment_request');
+    expect(AI_FIRST_TOOLS).not.toContain('generate_checkout_link');
     expect(AI_FIRST_TOOLS).not.toContain('create_booking_payment');
     expect(isBlockedTool('create_booking_payment')).toBe(true);
   });
@@ -116,7 +119,7 @@ describe('Tenant public greeting', () => {
       name: 'create_booking_hold',
       result: { data: { hold_id: 'h1' } },
     }], { intent: 'book_appointment' }, null, {});
-    expect(text).toMatch(/10 minutes/);
+    expect(text).toMatch(/\d+ minutes/);
     expect(text).toMatch(/not a booking until payment/i);
   });
 });

@@ -30,7 +30,7 @@ async function listPlatformTenants(req, res) {
 
 async function updateTenantAi(req, res) {
   const result = await aiService.updateTenantAi(ctx(req));
-  if (!result.success) return response.notFound(res, 'Tenant not found');
+  if (!result.success) return response.badRequest(res, result.message || 'Change the tenant plan to enable or disable the assistant');
   return response.success(res, result.data);
 }
 

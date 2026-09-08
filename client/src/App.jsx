@@ -61,6 +61,7 @@ import ProfilePage from './pages/staff/ProfilePage'
 import DispatchReviewPage from './pages/dispatch/DispatchReviewPage'
 import InboxPage from './pages/InboxPage'
 import RatePage from './pages/public/RatePage'
+import CheckoutPage from './pages/public/CheckoutPage'
 import ChatPage from './pages/public/ChatPage'
 import ScannerKioskPage from './pages/public/ScannerKioskPage'
 import NotFoundPage from './pages/NotFoundPage'
@@ -119,6 +120,7 @@ export default function App() {
         <Route path="/platform/ai" element={<AppShell roles={ADMIN_ONLY}><PlatformAiPage /></AppShell>} />
         <Route path="/platform/notices" element={<AppShell roles={ADMIN_ONLY}><InboxPage platform /></AppShell>} />
         <Route path="/rate/:token" element={<RatePage />} />
+        <Route path="/pay/:token" element={<CheckoutPage />} />
         <Route path="/chat/:slug" element={<ChatPage />} />
         <Route path="/device" element={<ScannerKioskPage />} />
 

@@ -3,14 +3,14 @@
 const db = require('../../config/database');
 const { AI_PLATFORM_TOOLS } = require('../../config/constants');
 const { isPlatformTool, isBlockedTool } = require('./aiRules');
+const { planIncludesAi } = require('./planAccess');
 
 async function isTenantAiEnabled(tenantId) {
-  const row = await db.queryOne(
-    'SELECT ai_enabled FROM ai_tenant_config WHERE tenant_id = ?',
-    [tenantId],
-  );
-  if (!row) return true;
-  return Boolean(row.ai_enabled);
+  try {
+    return await planIncludesAi(tenantId);
+  } catch {
+    return false;
+  }
 }
 
 async function isAllowed(tenantId, toolName) {
@@ -32,14 +32,17 @@ async function listAllowed(tenantId) {
 }
 
 async function getTenantConfig(tenantId) {
-  const row = await db.queryOne(
-    `SELECT ai_enabled, greeting, tone, public_description
-       FROM ai_tenant_config
-      WHERE tenant_id = ?`,
-    [tenantId],
-  );
+  const [row, aiEnabled] = await Promise.all([
+    db.queryOne(
+      `SELECT greeting, tone, public_description
+         FROM ai_tenant_config
+        WHERE tenant_id = ?`,
+      [tenantId],
+    ),
+    isTenantAiEnabled(tenantId),
+  ]);
   return {
-    aiEnabled: row ? Boolean(Number(row.ai_enabled)) : true,
+    aiEnabled,
     greeting: row?.greeting || null,
     tone: row?.tone || null,
     publicDescription: row?.public_description || null,
@@ -63,9 +66,14 @@ async function listTenantConfigs({ page = 1, limit = 50 } = {}) {
   const offset = (page - 1) * limit;
   const [rows, [{ total }]] = await Promise.all([
     db.query(
-      `SELECT t.tenant_id, t.name, t.status, COALESCE(c.ai_enabled, 1) AS ai_enabled
+      `SELECT t.tenant_id, t.name, t.status, t.subscription_plan,
+              COALESCE(p.includes_ai_assistant, p2.includes_ai_assistant, 0) AS includes_ai_assistant,
+              COALESCE(u.cost_used_usd, 0) AS cost_used_usd,
+              u.billing_period_start, u.quota_exceeded_at
          FROM tenants t
-         LEFT JOIN ai_tenant_config c ON c.tenant_id = t.tenant_id
+         LEFT JOIN subscription_plans p ON p.plan_id = t.plan_id
+         LEFT JOIN subscription_plans p2 ON p2.name = t.subscription_plan
+         LEFT JOIN tenant_ai_usage u ON u.tenant_id = t.tenant_id
         ORDER BY t.name ASC
         LIMIT ? OFFSET ?`,
       [limit, offset],
@@ -73,18 +81,6 @@ async function listTenantConfigs({ page = 1, limit = 50 } = {}) {
     db.query('SELECT COUNT(*) AS total FROM tenants'),
   ]);
   return { rows, total };
-}
-
-async function setTenantAiEnabled(tenantId, enabled) {
-  const tenant = await db.queryOne('SELECT tenant_id FROM tenants WHERE tenant_id = ?', [tenantId]);
-  if (!tenant) return false;
-  await db.query(
-    `INSERT INTO ai_tenant_config (tenant_id, ai_enabled)
-     VALUES (?, ?)
-     ON DUPLICATE KEY UPDATE ai_enabled = VALUES(ai_enabled)`,
-    [tenantId, enabled ? 1 : 0],
-  );
-  return true;
 }
 
 module.exports = {
@@ -96,5 +92,4 @@ module.exports = {
   getTenantConfig,
   updatePublicConfig,
   listTenantConfigs,
-  setTenantAiEnabled,
 };

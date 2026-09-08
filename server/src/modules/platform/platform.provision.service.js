@@ -67,11 +67,13 @@ async function provisionTenant(body, actingUserId) {
         }
       }
 
+      const { resolvePlanId } = require('../ai/planAccess');
+      const planId = await resolvePlanId(tenant.subscriptionPlan, conn);
       await db.query(
         `INSERT INTO tenants
           (tenant_id, name, slug, logo_path, primary_color, secondary_color,
-           status, subscription_plan, default_timezone)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           status, subscription_plan, default_timezone, plan_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           ids.tenantId,
           tenant.name,
@@ -82,6 +84,7 @@ async function provisionTenant(body, actingUserId) {
           tenant.status,
           tenant.subscriptionPlan,
           tenant.defaultTimezone,
+          planId,
         ],
         conn,
       );
@@ -98,6 +101,7 @@ async function provisionTenant(body, actingUserId) {
           status: tenant.status,
           subscription_plan: tenant.subscriptionPlan,
           default_timezone: tenant.defaultTimezone,
+          plan_id: planId,
         },
         primaryKey: ids.tenantId, tenantId: ids.tenantId,
       });
