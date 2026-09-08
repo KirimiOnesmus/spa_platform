@@ -231,9 +231,9 @@ export default function SettingsPage() {
           <div className="rounded-xl border border-slate-800 bg-slate-950/40 p-3 space-y-2 text-xs text-slate-400">
             <p>Tenant slug: <span className="text-slate-200">{channels.websiteChat.slug}</span></p>
             <p>Built-in test page: <span className="text-slate-200">{channels.websiteChat.publicUrl || channels.websiteChat.publicPath}</span></p>
-            <p>Catalogue: <span className="text-slate-200">GET /api/v1/public/catalogue/{channels.websiteChat.slug}</span></p>
+            <p>Catalogue: <span className="text-slate-200">GET {(import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/+$/, '')}/v1/public/catalogue/{channels.websiteChat.slug}</span></p>
             <p className="text-slate-500">Embed on the public site (API must be reachable from the browser):</p>
-            <pre className="whitespace-pre-wrap text-slate-300">{`<script src="${window.location.origin}/spa-chat-widget.js" data-slug="${channels.websiteChat.slug}" data-api="http://127.0.0.1:3000/api/v1" async></script>`}</pre>
+            <pre className="whitespace-pre-wrap text-slate-300">{`<script src="${window.location.origin}/spa-chat-widget.js" data-slug="${channels.websiteChat.slug}" data-api="${(import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/+$/, '')}/v1" async></script>`}</pre>
           </div>
         )}
         <div className="flex justify-end">

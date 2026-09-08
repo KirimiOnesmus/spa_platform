@@ -169,11 +169,24 @@ Chat threads appear under **Conversations** in the dashboard.
 
 ### 8. Production
 
+The Vite `/api` proxy to port 3000 **does not exist** after you deploy the salon website. If `VITE_API_URL` stays `/api/v1`, the browser calls `https://your-salon-site/.../api/v1/public/catalogue/...` on the **website** host and you get **404**.
+
 1. Host the React site on HTTPS.
-2. Host the API on a public HTTPS URL.
-3. Set `VITE_API_URL` to that API (`https://api.example.com/api/v1`) **or** reverse-proxy `/api` on the same site origin.
-4. Set `CORS_ALLOWED_ORIGINS` and Settings → website origin to `https://www.thesalon.com` (scheme + host, no path).
-5. Point the chat widget `data-api` and script `src` at those HTTPS URLs.
+2. Host the API on a public HTTPS URL (Render).
+3. In the **website** host’s build env (Netlify / Vercel), set the **full** API prefix and rebuild:
+
+   ```bash
+   VITE_API_URL=https://YOUR-API.onrender.com/api/v1
+   VITE_TENANT_SLUG=royalbeautyhub
+   VITE_USE_MOCK=false
+   ```
+
+   Vite bakes `VITE_*` at **build** time. Changing env without a new deploy does nothing.
+4. Confirm the tenant slug exists on the **hosted** database (`active` or `trial`). A missing slug is also HTTP 404 (`Salon not found`).
+5. Set API `CORS_ALLOWED_ORIGINS` to include the salon site origin, and Owner Settings → **Public website origin** to `https://www.thesalon.com` (scheme + host, no path).
+6. Point the chat widget `data-api` and script `src` at those HTTPS URLs.
+
+Quick check: open the site, DevTools → Network, and look at the catalogue request. It must go to `https://YOUR-API.onrender.com/api/v1/public/catalogue/{slug}`, not to the salon website origin.
 
 ---
 

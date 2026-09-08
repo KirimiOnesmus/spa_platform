@@ -12,6 +12,7 @@
     "migrate": "node scripts/migrate.js",
     "migrate:rollback": "node scripts/migrate.js --rollback",
     "seed": "node seeds/001_dev_seed.js",
+    "seed:admin": "node seeds/seed-admin.js",
     "store-proxy": "node store-proxy.js",
     "test": "jest --runInBand --forceExit",
     "test:unit": "jest tests/unit --runInBand --forceExit",
