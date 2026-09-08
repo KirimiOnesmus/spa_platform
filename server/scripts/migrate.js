@@ -13,12 +13,11 @@ function applyMysqlUrl(raw) {
   if (url.password) process.env.MYSQL_PASSWORD = process.env.MYSQL_PASSWORD || decodeURIComponent(url.password);
   const database = url.pathname.replace(/^\//, '');
   if (database) process.env.MYSQL_DATABASE = process.env.MYSQL_DATABASE || database;
-  if (url.protocol === 'mysqls:' || url.searchParams.get('ssl') === 'true') {
-    process.env.MYSQL_SSL = process.env.MYSQL_SSL || 'true';
-  }
 }
 
 applyMysqlUrl(process.env.MYSQL_URL);
+const { applyMysqlSslFromUrl, mysqlSslFromEnv } = require('../src/config/mysqlSsl');
+applyMysqlSslFromUrl(process.env.MYSQL_URL);
 
 const fs   = require('fs');
 const path = require('path');
@@ -33,7 +32,10 @@ async function getConnection() {
     database: process.env.MYSQL_DATABASE,
     user:     process.env.MYSQL_USER,
     password: process.env.MYSQL_PASSWORD || '',
-    ...(process.env.MYSQL_SSL === 'true' ? { ssl: { rejectUnauthorized: true } } : {}),
+    ...(function sslOpts() {
+      const ssl = mysqlSslFromEnv();
+      return ssl ? { ssl } : {};
+    }()),
     multipleStatements: true, 
   });
 }

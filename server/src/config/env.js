@@ -11,10 +11,9 @@ function applyMysqlUrl(raw) {
   if (url.password) process.env.MYSQL_PASSWORD = process.env.MYSQL_PASSWORD || decodeURIComponent(url.password);
   const database = url.pathname.replace(/^\//, '');
   if (database) process.env.MYSQL_DATABASE = process.env.MYSQL_DATABASE || database;
-  if (url.protocol === 'mysqls:' || url.searchParams.get('ssl') === 'true') {
-    process.env.MYSQL_SSL = process.env.MYSQL_SSL || 'true';
-  }
 }
+
+const { applyMysqlSslFromUrl } = require('./mysqlSsl');
 
 function applyRedisUrl(raw) {
   if (!raw) return;
@@ -26,6 +25,7 @@ function applyRedisUrl(raw) {
 }
 
 applyMysqlUrl(process.env.MYSQL_URL);
+applyMysqlSslFromUrl(process.env.MYSQL_URL);
 applyRedisUrl(process.env.REDIS_URL);
 
 const REQUIRED_VARS = [
@@ -91,6 +91,8 @@ const env = {
     user: process.env.MYSQL_USER,
     password: process.env.MYSQL_PASSWORD || '',
     ssl: process.env.MYSQL_SSL === 'true',
+    sslRejectUnauthorized: process.env.MYSQL_SSL_REJECT_UNAUTHORIZED,
+    sslCa: process.env.MYSQL_SSL_CA || '',
     poolMin: parseInt(process.env.MYSQL_POOL_MIN, 10) || 2,
     poolMax: parseInt(process.env.MYSQL_POOL_MAX, 10) || 20,
     connectionTimeout: parseInt(process.env.MYSQL_CONNECTION_TIMEOUT, 10) || 30000,

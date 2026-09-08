@@ -3,6 +3,7 @@
 const mysql = require('mysql2/promise');
 const env = require('./env');
 const logger = require('../utils/logger');
+const { mysqlSslFromEnv } = require('./mysqlSsl');
 
 let pool = null;
 
@@ -10,13 +11,14 @@ let pool = null;
 function getPool() {
   if (pool) return pool;
 
+  const ssl = mysqlSslFromEnv();
   pool = mysql.createPool({
     host: env.mysql.host,
     port: env.mysql.port,
     database: env.mysql.database,
     user: env.mysql.user,
     password: env.mysql.password,
-    ...(env.mysql.ssl && { ssl: { rejectUnauthorized: true } }),
+    ...(ssl ? { ssl } : {}),
 
     // Pool sizing
     waitForConnections: true,
