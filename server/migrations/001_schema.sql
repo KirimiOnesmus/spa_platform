@@ -142,7 +142,7 @@ CREATE TABLE IF NOT EXISTS users (
     created_by            VARCHAR(36)  NULL,
     CONSTRAINT pk_users         PRIMARY KEY (user_id),
     CONSTRAINT uq_users_email   UNIQUE KEY (email),
-    CONSTRAINT fk_users_tenant  FOREIGN KEY (tenant_id) REFERENCES tenants(tenant_id) ON DELETE RESTRICT ON UPDATE CASCADE,
+    CONSTRAINT fk_users_tenant  FOREIGN KEY (tenant_id) REFERENCES tenants(tenant_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
     CONSTRAINT chk_users_role   CHECK (role IN ('system_admin','owner','manager','dispatch_officer','staff')),
     CONSTRAINT chk_users_status CHECK (status IN ('active','inactive','suspended')),
     CONSTRAINT chk_users_tenant_role CHECK (
