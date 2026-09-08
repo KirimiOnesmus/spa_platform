@@ -21,7 +21,11 @@ function applyRedisUrl(raw) {
   process.env.REDIS_HOST = process.env.REDIS_HOST || url.hostname;
   process.env.REDIS_PORT = process.env.REDIS_PORT || url.port || '6379';
   if (url.password) process.env.REDIS_PASSWORD = process.env.REDIS_PASSWORD || decodeURIComponent(url.password);
-  if (url.protocol === 'rediss:') process.env.REDIS_TLS = process.env.REDIS_TLS || 'true';
+  // Scheme always wins. TLS against a plaintext Redis port fails with
+  // ERR_SSL_WRONG_VERSION_NUMBER (common when REDIS_TLS=true is left on
+  // with a Render Internal redis:// URL).
+  if (url.protocol === 'rediss:') process.env.REDIS_TLS = 'true';
+  else if (url.protocol === 'redis:') process.env.REDIS_TLS = 'false';
 }
 
 applyMysqlUrl(process.env.MYSQL_URL);
