@@ -1,42 +1,12 @@
 import { useCallback, useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { RiAddLine, RiBuildingLine, RiEditLine, RiMapPinLine } from 'react-icons/ri'
 import Button from '../../components/ui/Button'
 import StatusBadge from '../../components/ui/StatusBadge'
 import { EmptyState, ErrorState, LoadingState } from '../../components/ui/States'
-import { CoverImageField, FormField, Input, Select, Textarea } from '../../components/ui/FormField'
-import { OpeningHoursEditor } from '../../components/ui/OpeningHoursEditor'
-import Modal from '../../components/ui/Modal'
 import { ApiError, branchesApi } from '../../lib/api'
 import { unwrapList } from '../../lib/owner'
-import { defaultOpeningHours, parseOpeningHours } from '../../lib/openingHours'
-import { notifyError, notifySuccess } from '../../lib/toast'
-
-const EMPTY = {
-  name: '',
-  locationType: 'branch',
-  address: '',
-  town: '',
-  phone: '',
-  email: '',
-  description: '',
-  imageUrl: '',
-  timezone: 'Africa/Nairobi',
-  isPublic: true,
-  openingHours: defaultOpeningHours(),
-}
-
-function formFromBranch(branch) {
-  return {
-    ...EMPTY,
-    ...branch,
-    locationType: branch.location_type || branch.locationType || 'branch',
-    town: branch.town || '',
-    description: branch.description || '',
-    imageUrl: branch.image_url || branch.imageUrl || '',
-    isPublic: Boolean(branch.is_public ?? branch.isPublic),
-    openingHours: parseOpeningHours(branch.opening_hours || branch.openingHours),
-  }
-}
+import { notifyError } from '../../lib/toast'
 
 function locationLabel(type) {
   if (type === 'main') return 'Main branch'
@@ -45,11 +15,10 @@ function locationLabel(type) {
 }
 
 export default function BranchesPage() {
+  const navigate = useNavigate()
   const [branches, setBranches] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
-  const [form, setForm] = useState(null)
-  const [busy, setBusy] = useState(false)
 
   const load = useCallback(async () => {
     setError(null)
@@ -67,47 +36,6 @@ export default function BranchesPage() {
 
   useEffect(() => { load() }, [load])
 
-  async function save(event) {
-    event.preventDefault()
-    setBusy(true)
-    setError(null)
-    try {
-      const type = form.locationType
-      const body = {
-        name: form.name,
-        locationType: type,
-        address: form.address || undefined,
-        town: form.town || undefined,
-        phone: form.phone || undefined,
-        email: form.email || undefined,
-        description: form.description || undefined,
-        imageUrl: form.imageUrl || null,
-        openingHours: form.openingHours,
-        timezone: form.timezone,
-        isPublic: type === 'warehouse' ? false : Boolean(form.isPublic),
-      }
-      if (form.branch_id) await branchesApi.update(form.branch_id, body)
-      else await branchesApi.create(body)
-      notifySuccess(form.branch_id ? 'Branch updated' : 'Branch added')
-      setForm(null)
-      await load()
-    } catch (err) {
-      const message = err instanceof ApiError ? err.message : 'Could not save branch'
-      setError(message)
-      notifyError(message)
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  function setLocationType(locationType) {
-    setForm((prev) => ({
-      ...prev,
-      locationType,
-      isPublic: locationType === 'warehouse' ? false : prev.isPublic,
-    }))
-  }
-
   if (loading) return <LoadingState label="Loading branches…" />
 
   return (
@@ -119,20 +47,37 @@ export default function BranchesPage() {
             {branches.length} locations. Mark one as the main branch for the public website. Warehouses stay off the public site.
           </p>
         </div>
-        <Button icon={RiAddLine} onClick={() => setForm({ ...EMPTY, openingHours: defaultOpeningHours() })}>Add Branch</Button>
+        <Button icon={RiAddLine} onClick={() => navigate('/app/branches/new')}>Add Branch</Button>
       </div>
 
       {error && <ErrorState message={error} />}
 
       {branches.length === 0 ? (
-        <EmptyState icon={RiBuildingLine} title="No branches yet." body="Add a location. It will be ready for the public site once you publish it." />
+        <EmptyState
+          icon={RiBuildingLine}
+          title="No branches yet."
+          body="Add a location. It will be ready for the public site once you publish it."
+          action={<Button icon={RiAddLine} onClick={() => navigate('/app/branches/new')}>Add Branch</Button>}
+        />
       ) : (
         <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
           {branches.map((b) => {
             const verified = b.payment_verification_status === 'verified'
             const type = b.location_type
             return (
-              <div key={b.branch_id} className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden">
+              <div
+                key={b.branch_id}
+                role="link"
+                tabIndex={0}
+                className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden cursor-pointer hover:border-slate-700"
+                onClick={() => navigate(`/app/branches/${b.branch_id}`)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault()
+                    navigate(`/app/branches/${b.branch_id}`)
+                  }
+                }}
+              >
                 {b.image_url ? (
                   <img src={b.image_url} alt="" className="h-28 w-full object-cover" />
                 ) : null}
@@ -143,7 +88,15 @@ export default function BranchesPage() {
                     </div>
                     <div className="flex items-center gap-2">
                       <StatusBadge status={b.is_active ? 'Active' : 'Inactive'} />
-                      <button type="button" aria-label={`Edit ${b.name}`} className="p-1.5 rounded-lg text-slate-600 hover:text-indigo-400 hover:bg-indigo-500/10" onClick={() => setForm(formFromBranch(b))}>
+                      <button
+                        type="button"
+                        aria-label={`Edit ${b.name}`}
+                        className="p-1.5 rounded-lg text-slate-600 hover:text-indigo-400 hover:bg-indigo-500/10"
+                        onClick={(event) => {
+                          event.stopPropagation()
+                          navigate(`/app/branches/${b.branch_id}`)
+                        }}
+                      >
                         <RiEditLine />
                       </button>
                     </div>
@@ -184,56 +137,6 @@ export default function BranchesPage() {
             )
           })}
         </div>
-      )}
-
-      {form && (
-        <Modal wide title={form.branch_id ? `Edit ${form.name}` : 'Add branch'} eyebrow="Locations" onClose={() => setForm(null)}>
-          <form className="space-y-4" onSubmit={save}>
-            <CoverImageField
-              label="Branch banner"
-              hint="Shown on the public website branch cards and details page."
-              value={form.imageUrl}
-              onChange={(imageUrl) => setForm({ ...form, imageUrl })}
-              onError={notifyError}
-            />
-            <FormField label="Name" required>
-              <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
-            </FormField>
-            <FormField label="Type" hint="Only one main branch is featured as the salon headquarters. Warehouses never appear on the public site.">
-              <Select value={form.locationType} onChange={(e) => setLocationType(e.target.value)}>
-                <option value="main">Main branch</option>
-                <option value="branch">Branch</option>
-                <option value="warehouse">Warehouse</option>
-              </Select>
-            </FormField>
-            <FormField label="Town" hint="City or town used to group locations on the public website.">
-              <Input value={form.town || ''} onChange={(e) => setForm({ ...form, town: e.target.value })} placeholder="Nairobi" />
-            </FormField>
-            <FormField label="Address">
-              <Textarea value={form.address || ''} onChange={(e) => setForm({ ...form, address: e.target.value })} />
-            </FormField>
-            <FormField label="Description" hint="Shown on the public branch page.">
-              <Textarea value={form.description || ''} onChange={(e) => setForm({ ...form, description: e.target.value })} rows={4} />
-            </FormField>
-            <div className="grid grid-cols-2 gap-3">
-              <FormField label="Phone"><Input value={form.phone || ''} onChange={(e) => setForm({ ...form, phone: e.target.value })} /></FormField>
-              <FormField label="Email"><Input type="email" value={form.email || ''} onChange={(e) => setForm({ ...form, email: e.target.value })} /></FormField>
-            </div>
-            <FormField label="Opening hours" hint="These hours appear on the public website. Staff schedules still control bookable slots.">
-              <OpeningHoursEditor value={form.openingHours} onChange={(openingHours) => setForm({ ...form, openingHours })} />
-            </FormField>
-            {form.locationType !== 'warehouse' && (
-              <label className="flex items-center gap-2 text-sm text-slate-300">
-                <input type="checkbox" checked={Boolean(form.isPublic)} onChange={(e) => setForm({ ...form, isPublic: e.target.checked })} />
-                Show on the public website
-              </label>
-            )}
-            <div className="flex justify-end gap-2">
-              <Button type="button" variant="ghost" onClick={() => setForm(null)}>Cancel</Button>
-              <Button type="submit" loading={busy}>Save branch</Button>
-            </div>
-          </form>
-        </Modal>
       )}
     </div>
   )

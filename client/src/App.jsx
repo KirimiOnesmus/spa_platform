@@ -11,6 +11,7 @@ import ResetPasswordPage from './pages/auth/ResetPasswordPage'
 import DashboardPage from './pages/owner/DashboardPage'
 import AppointmentsPage from './pages/owner/AppointmentsPage'
 import BranchesPage from './pages/owner/BranchesPage'
+import BranchFormPage from './pages/owner/BranchFormPage'
 import StaffPage from './pages/owner/StaffPage'
 import StaffCoveragePage from './pages/owner/StaffCoveragePage'
 import StaffDetailsPage from './pages/owner/StaffDetailsPage'
@@ -130,7 +131,11 @@ export default function App() {
         <Route path="/app/appointments/:appointmentId" element={<AppShell roles={OWNER_MANAGER}><AppointmentDetailsPage /></AppShell>} />
         <Route path="/app/conversations" element={<AppShell roles={OWNER_MANAGER}><ConversationsPage /></AppShell>} />
         <Route path="/app/ai-activity" element={<AppShell roles={OWNER_MANAGER}><AiActivityPage /></AppShell>} />
-        <Route path="/app/branches" element={<AppShell roles={OWNER_ONLY}><BranchesPage /></AppShell>} />
+        <Route path="/app/branches" element={<AppShell roles={OWNER_ONLY} />}>
+          <Route index element={<BranchesPage />} />
+          <Route path="new" element={<BranchFormPage />} />
+          <Route path=":branchId" element={<BranchFormPage />} />
+        </Route>
         <Route path="/app/staff" element={<AppShell roles={OWNER_MANAGER}><StaffPage /></AppShell>} />
         <Route path="/app/staff/:userId/coverage" element={<AppShell roles={OWNER_MANAGER}><StaffCoveragePage /></AppShell>} />
         <Route path="/app/staff/:userId" element={<AppShell roles={OWNER_MANAGER}><StaffDetailsPage /></AppShell>} />
