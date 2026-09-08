@@ -119,7 +119,7 @@ export default function SettingsPage() {
   if (error && !form) return <ErrorState message={error} />
 
   return (
-    <div className="max-w-2xl space-y-5">
+    <div className="max-w-full space-y-5">
       <div>
         <h1 className="text-xl font-bold text-white">Salon branding</h1>
         <p className="text-sm text-slate-500 mt-0.5">
