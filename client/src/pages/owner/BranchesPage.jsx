@@ -4,10 +4,11 @@ import Button from '../../components/ui/Button'
 import StatusBadge from '../../components/ui/StatusBadge'
 import { EmptyState, ErrorState, LoadingState } from '../../components/ui/States'
 import { CoverImageField, FormField, Input, Select, Textarea } from '../../components/ui/FormField'
+import { OpeningHoursEditor } from '../../components/ui/OpeningHoursEditor'
 import Modal from '../../components/ui/Modal'
 import { ApiError, branchesApi } from '../../lib/api'
 import { unwrapList } from '../../lib/owner'
-import { defaultOpeningHours, OpeningHoursEditor, parseOpeningHours } from '../../lib/openingHours'
+import { defaultOpeningHours, parseOpeningHours } from '../../lib/openingHours'
 import { notifyError, notifySuccess } from '../../lib/toast'
 
 const EMPTY = {
