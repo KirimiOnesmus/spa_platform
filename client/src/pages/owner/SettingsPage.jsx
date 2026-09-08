@@ -4,6 +4,7 @@ import { FormField, Input, Select, Textarea } from '../../components/ui/FormFiel
 import { ErrorState, LoadingState } from '../../components/ui/States'
 import { ApiError, aiApi, conversationsApi, tenantsApi } from '../../lib/api'
 import { initials } from '../../lib/owner'
+import { notifyError, notifySuccess } from '../../lib/toast'
 
 const FALLBACK_PRIMARY = '#4c1d95'
 const FALLBACK_SECONDARY = '#c9a227'
@@ -71,9 +72,11 @@ export default function SettingsPage() {
         defaultTimezone: form.defaultTimezone,
       })
       setSaved('Brand colours saved. Staff ID cards will use these.')
+      notifySuccess('Brand colours saved')
       await load()
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not save settings')
+      notifyError(err instanceof ApiError ? err.message : 'Could not save settings')
     } finally {
       setBusy(false)
     }
@@ -91,9 +94,11 @@ export default function SettingsPage() {
         publicDescription: assistant.publicDescription,
       })
       setSaved('Public assistant wording saved. It cannot change security or payment rules.')
+      notifySuccess('Assistant wording saved')
       await load()
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not save assistant settings')
+      notifyError(err instanceof ApiError ? err.message : 'Could not save assistant settings')
     } finally {
       setBusy(false)
     }
@@ -107,9 +112,11 @@ export default function SettingsPage() {
     try {
       await conversationsApi.saveWebsite({ enabled: websiteEnabled, origin: websiteOrigin || null })
       setSaved(websiteEnabled ? 'Website chat is on. Use the slug and embed on the public site.' : 'Website chat is off.')
+      notifySuccess(websiteEnabled ? 'Website chat is on' : 'Website chat is off')
       await load()
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not save website chat')
+      notifyError(err instanceof ApiError ? err.message : 'Could not save website chat')
     } finally {
       setChannelBusy(false)
     }
@@ -219,12 +226,12 @@ export default function SettingsPage() {
         </label>
         <FormField
           label="Public website origin"
-          hint="The origin of your salon site, for example http://localhost:5174 or https://www.example.com. Required for browser chat from that site."
+          hint="This salon only. Scheme + host, no path — for example https://royal-beauty-hub.netlify.app. Saved as this tenant’s CORS origin so other salons’ sites stay separate."
         >
           <Input
             value={websiteOrigin}
             onChange={(e) => setWebsiteOrigin(e.target.value)}
-            placeholder="http://localhost:5174"
+            placeholder="https://your-salon-site.netlify.app"
           />
         </FormField>
         {channels?.websiteChat?.slug && (

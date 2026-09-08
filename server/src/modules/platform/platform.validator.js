@@ -39,8 +39,9 @@ const updateTenant = Joi.object({
   branches: Joi.array().items(Joi.object({
     branchId: Joi.string().uuid().required(),
     name: Joi.string().trim().min(2).max(150),
-    locationType: Joi.string().valid('branch', 'warehouse'),
+    locationType: Joi.string().valid('main', 'branch', 'warehouse'),
     address: Joi.string().trim().max(255).allow('', null),
+    town: Joi.string().trim().max(100).allow('', null),
     phone: Joi.string().trim().max(20).allow('', null),
     email: Joi.string().email().lowercase().trim().max(150).allow('', null),
     timezone: Joi.string().max(50),
@@ -136,8 +137,9 @@ const provisionTenant = Joi.object({
   branch: Joi.object({
     enabled:                    Joi.boolean().default(false),
     name:                       Joi.when('enabled', { is: true, then: Joi.string().trim().min(2).max(150).required(), otherwise: Joi.forbidden() }),
-    locationType:               Joi.when('enabled', { is: true, then: Joi.string().valid('branch', 'warehouse').default('branch'), otherwise: Joi.forbidden() }),
+    locationType:               Joi.when('enabled', { is: true, then: Joi.string().valid('main', 'branch', 'warehouse').default('branch'), otherwise: Joi.forbidden() }),
     address:                    Joi.when('enabled', { is: true, then: Joi.string().trim().max(255).allow('', null), otherwise: Joi.forbidden() }),
+    town:                       Joi.when('enabled', { is: true, then: Joi.string().trim().max(100).allow('', null), otherwise: Joi.forbidden() }),
     phone:                      Joi.when('enabled', { is: true, then: Joi.string().trim().max(20).allow('', null), otherwise: Joi.forbidden() }),
     email:                      Joi.when('enabled', { is: true, then: Joi.string().email().lowercase().trim().max(150).allow('', null), otherwise: Joi.forbidden() }),
     timezone:                   Joi.when('enabled', { is: true, then: Joi.string().max(50).default('Africa/Nairobi'), otherwise: Joi.forbidden() }),

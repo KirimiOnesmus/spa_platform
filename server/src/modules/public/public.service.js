@@ -13,6 +13,7 @@ const { listOpenSlots, listStaffForSlot, normalizeTime } = require('../../utils/
 const { APPOINTMENT_SOURCE } = require('../../config/constants');
 const { toPublicRef, parsePublicRef } = require('../../utils/bookingRef');
 const { normalizePhone } = require('../../utils/phone');
+const { parseOpeningHours, formatOpeningHoursLabel } = require('../../utils/openingHours');
 
 function hasBranchAccess(branchId, userBranches) {
   return userBranches === null || userBranches.includes(branchId);
@@ -410,10 +411,12 @@ async function getCatalogueBySlug(ctx) {
 
   const [branches, services, packages, products, testimonials] = await Promise.all([
     db.query(
-      `SELECT branch_id, name, address, phone, email, timezone
+      `SELECT branch_id, name, location_type, address, town, phone, email,
+              description, image_url, opening_hours, timezone
          FROM branches
-        WHERE tenant_id = ? AND is_active = 1 AND is_public = 1 AND location_type = 'branch'
-        ORDER BY name ASC`,
+        WHERE tenant_id = ? AND is_active = 1 AND is_public = 1
+          AND location_type IN ('main', 'branch')
+        ORDER BY (location_type = 'main') DESC, name ASC`,
       [tenant.tenant_id],
     ),
     db.query(
@@ -493,7 +496,21 @@ async function getCatalogueBySlug(ctx) {
         secondaryColor: tenant.secondary_color,
         timezone: tenant.default_timezone,
       },
-      branches,
+      branches: branches.map((branch) => ({
+        branch_id: branch.branch_id,
+        name: branch.name,
+        location_type: branch.location_type,
+        is_main: branch.location_type === 'main',
+        address: branch.address,
+        town: branch.town,
+        phone: branch.phone,
+        email: branch.email,
+        description: branch.description,
+        image_url: branch.image_url,
+        timezone: branch.timezone,
+        opening_hours: parseOpeningHours(branch.opening_hours),
+        hours_label: formatOpeningHoursLabel(branch.opening_hours),
+      })),
       services,
       packages: packagesWithItems,
       products,

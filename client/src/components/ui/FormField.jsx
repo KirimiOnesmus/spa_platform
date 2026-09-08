@@ -41,7 +41,13 @@ export function Textarea({ ...props }) {
   return <textarea {...props} rows={props.rows ?? 3} className={`${inputCls} resize-none ${props.className ?? ''}`} />
 }
 
-export function CoverImageField({ value, onChange, onError, hint = 'Shown on the public catalogue. Remove a placeholder, then choose a replacement.' }) {
+export function CoverImageField({
+  value,
+  onChange,
+  onError,
+  label = 'Website image',
+  hint = 'Shown on the public catalogue. Remove a placeholder, then choose a replacement.',
+}) {
   const inputRef = useRef(null)
   const [inputKey, setInputKey] = useState(0)
 
@@ -63,7 +69,7 @@ export function CoverImageField({ value, onChange, onError, hint = 'Shown on the
   }
 
   return (
-    <FormField label="Website image" hint={hint}>
+    <FormField label={label} hint={hint}>
       <input key={inputKey} ref={inputRef} type="file" accept="image/*" onChange={onFile} />
       {value ? (
         <div className="mt-2 flex flex-wrap items-end gap-3">

@@ -35,9 +35,12 @@ function publicBranch(row) {
     branch_id: row.branch_id,
     name: row.name,
     address: row.address,
+    town: row.town || null,
     phone: row.phone,
     email: row.email,
+    description: row.description || null,
     timezone: row.timezone,
+    location_type: row.location_type || null,
   };
 }
 

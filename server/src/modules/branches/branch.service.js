@@ -48,9 +48,14 @@ async function createBranch(ctxTenantId, body) {
 
 const UPDATABLE_FIELD_MAP = {
   name:                    'name',
+  locationType:            'location_type',
   address:                 'address',
+  town:                    'town',
   phone:                   'phone',
   email:                   'email',
+  description:             'description',
+  imageUrl:                'image_url',
+  openingHours:            'opening_hours',
   timezone:                'timezone',
   minAdvanceNoticeHours:   'min_advance_notice_hours',
   maxAdvanceBookingDays:   'max_advance_booking_days',

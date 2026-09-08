@@ -1,6 +1,33 @@
 'use strict';
 
 const Joi = require('joi');
+const { BRANCH_TYPE } = require('../../config/constants');
+
+const LOCATION_TYPES = Object.values(BRANCH_TYPE);
+
+const imageUrl = Joi.string().max(400000).allow('', null)
+  .custom((value, helpers) => {
+    if (!value) return value;
+    if (value.startsWith('data:image/') || /^https?:\/\//i.test(value)) return value;
+    return helpers.error('any.invalid');
+  })
+  .messages({ 'any.invalid': 'Banner must be an uploaded image or URL' });
+
+const dayHours = Joi.object({
+  open: Joi.string().pattern(/^([01]\d|2[0-3]):[0-5]\d$/).default('08:00'),
+  close: Joi.string().pattern(/^([01]\d|2[0-3]):[0-5]\d$/).default('20:00'),
+  closed: Joi.boolean().default(false),
+});
+
+const openingHours = Joi.object({
+  mon: dayHours,
+  tue: dayHours,
+  wed: dayHours,
+  thu: dayHours,
+  fri: dayHours,
+  sat: dayHours,
+  sun: dayHours,
+}).optional();
 
 const branchIdParam = Joi.object({
   branchId: Joi.string().uuid().required(),
@@ -14,10 +41,14 @@ const listBranchesQuery = Joi.object({
 
 const createBranch = Joi.object({
   name:                    Joi.string().trim().min(2).max(150).required(),
-  locationType:            Joi.string().valid('branch', 'warehouse').default('branch'),
-  address:                 Joi.string().trim().max(255).optional(),
-  phone:                   Joi.string().trim().max(20).optional(),
-  email:                   Joi.string().email().lowercase().trim().max(150).optional(),
+  locationType:            Joi.string().valid(...LOCATION_TYPES).default(BRANCH_TYPE.BRANCH),
+  address:                 Joi.string().trim().max(255).optional().allow('', null),
+  town:                    Joi.string().trim().max(100).optional().allow('', null),
+  phone:                   Joi.string().trim().max(20).optional().allow('', null),
+  email:                   Joi.string().email().lowercase().trim().max(150).optional().allow('', null),
+  description:             Joi.string().trim().max(2000).optional().allow('', null),
+  imageUrl:                imageUrl,
+  openingHours:            openingHours,
   timezone:                Joi.string().max(50).default('Africa/Nairobi'),
   minAdvanceNoticeHours:   Joi.number().integer().min(0).max(72).default(2),
   maxAdvanceBookingDays:   Joi.number().integer().min(1).max(365).default(90),
@@ -27,9 +58,14 @@ const createBranch = Joi.object({
 
 const updateBranch = Joi.object({
   name:                    Joi.string().trim().min(2).max(150),
-  address:                 Joi.string().trim().max(255),
-  phone:                   Joi.string().trim().max(20),
-  email:                   Joi.string().email().lowercase().trim().max(150),
+  locationType:            Joi.string().valid(...LOCATION_TYPES),
+  address:                 Joi.string().trim().max(255).allow('', null),
+  town:                    Joi.string().trim().max(100).allow('', null),
+  phone:                   Joi.string().trim().max(20).allow('', null),
+  email:                   Joi.string().email().lowercase().trim().max(150).allow('', null),
+  description:             Joi.string().trim().max(2000).allow('', null),
+  imageUrl:                imageUrl,
+  openingHours:            openingHours,
   timezone:                Joi.string().max(50),
   minAdvanceNoticeHours:   Joi.number().integer().min(0).max(72),
   maxAdvanceBookingDays:   Joi.number().integer().min(1).max(365),

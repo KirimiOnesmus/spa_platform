@@ -35,6 +35,7 @@ const TENANT_STATUS = Object.freeze({
 
 
 const BRANCH_TYPE = Object.freeze({
+  MAIN:      'main',
   BRANCH:    'branch',
   WAREHOUSE: 'warehouse',
 });

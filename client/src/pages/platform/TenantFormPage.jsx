@@ -60,6 +60,7 @@ function toForm(data) {
       name: branch.name ?? "",
       locationType: branch.location_type ?? "branch",
       address: branch.address ?? "",
+      town: branch.town ?? "",
       phone: branch.phone ?? "",
       email: branch.email ?? "",
       timezone: branch.timezone ?? "Africa/Nairobi",
@@ -655,6 +656,9 @@ export default function TenantFormPage() {
                             )
                           }
                         >
+                          <option value="main">
+                            Main branch
+                          </option>
                           <option value="branch">
                             Branch
                           </option>
@@ -663,6 +667,21 @@ export default function TenantFormPage() {
                             Warehouse
                           </option>
                         </Select>
+                      </FormField>
+
+                      <FormField label="Town">
+                        <Input
+                          value={
+                            branch.town
+                          }
+                          onChange={(e) =>
+                            updateBranch(
+                              index,
+                              "town",
+                              e.target.value,
+                            )
+                          }
+                        />
                       </FormField>
 
                       <FormField label="Address">

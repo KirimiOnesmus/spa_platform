@@ -57,6 +57,7 @@ const initial = {
     name: "",
     locationType: "branch",
     address: "",
+    town: "",
     phone: "",
     email: "",
     timezone: "Africa/Nairobi",
@@ -631,6 +632,9 @@ export default function TenantProvisionPage() {
                     )
                   }
                 >
+                  <option value="main">
+                    Main branch
+                  </option>
                   <option value="branch">
                     Branch
                   </option>
@@ -638,6 +642,19 @@ export default function TenantProvisionPage() {
                     Warehouse
                   </option>
                 </Select>
+              </FormField>
+
+              <FormField label="Town">
+                <Input
+                  value={form.branch.town}
+                  onChange={(e) =>
+                    setBranch(
+                      "town",
+                      e.target.value,
+                    )
+                  }
+                  placeholder="Nairobi"
+                />
               </FormField>
 
               <FormField label="Address">

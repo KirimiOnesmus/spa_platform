@@ -109,16 +109,17 @@ async function provisionTenant(body, actingUserId) {
       if (branch?.enabled) {
         await db.query(
           `INSERT INTO branches
-            (branch_id, tenant_id, name, location_type, address, phone, email,
+            (branch_id, tenant_id, name, location_type, address, town, phone, email,
              timezone, min_advance_notice_hours, max_advance_booking_days,
              cancellation_window_hours, is_active)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           [
             ids.branchId,
             ids.tenantId,
             branch.name,
             branch.locationType,
             branch.address ?? null,
+            branch.town ?? null,
             branch.phone ?? null,
             branch.email ?? null,
             branch.timezone,
@@ -138,6 +139,7 @@ async function provisionTenant(body, actingUserId) {
             name: branch.name,
             location_type: branch.locationType,
             address: branch.address ?? null,
+            town: branch.town ?? null,
             phone: branch.phone ?? null,
             email: branch.email ?? null,
             timezone: branch.timezone,

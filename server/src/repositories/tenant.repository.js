@@ -179,7 +179,7 @@ async function findDetailsById(tenantId) {
 
   const [branches, users, paymentAccounts, metrics] = await Promise.all([
     db.query(
-      `SELECT branch_id, name, location_type, address, phone, email, timezone,
+      `SELECT branch_id, name, location_type, address, town, phone, email, timezone,
               min_advance_notice_hours, max_advance_booking_days,
               cancellation_window_hours, is_active, created_at
          FROM branches
@@ -292,10 +292,18 @@ async function updateManagementPackage(tenantId, { tenantFields = {}, owner, bra
         if (!existingBranch) {
           const err = new Error('BRANCH_NOT_FOUND'); err.code = 'BRANCH_NOT_FOUND'; throw err;
         }
+        if (branch.locationType === 'main') {
+          await db.query(
+            `UPDATE branches SET location_type = 'branch' WHERE tenant_id = ? AND location_type = 'main' AND branch_id <> ?`,
+            [tenantId, branch.branchId],
+            conn,
+          );
+        }
         const map = {
           name: branch.name,
           location_type: branch.locationType,
           address: branch.address,
+          town: branch.town,
           phone: branch.phone,
           email: branch.email,
           timezone: branch.timezone,

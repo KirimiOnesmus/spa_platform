@@ -35,8 +35,12 @@ CREATE TABLE IF NOT EXISTS branches (
     name                      VARCHAR(150) NOT NULL,
     location_type             VARCHAR(20)  NOT NULL DEFAULT 'branch',
     address                   VARCHAR(255) NULL,
+    town                      VARCHAR(100) NULL,
     phone                     VARCHAR(20)  NULL,
     email                     VARCHAR(150) NULL,
+    description               TEXT         NULL,
+    image_url                 TEXT         NULL,
+    opening_hours             JSON         NULL,
     timezone                  VARCHAR(50)  NOT NULL DEFAULT 'Africa/Nairobi',
     min_advance_notice_hours  INT          NOT NULL DEFAULT 2,
     max_advance_booking_days  INT          NOT NULL DEFAULT 90,
@@ -47,7 +51,7 @@ CREATE TABLE IF NOT EXISTS branches (
     updated_at                TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     CONSTRAINT pk_branches        PRIMARY KEY (branch_id),
     CONSTRAINT fk_branches_tenant FOREIGN KEY (tenant_id) REFERENCES tenants(tenant_id) ON DELETE RESTRICT ON UPDATE CASCADE,
-    CONSTRAINT chk_branch_type    CHECK (location_type IN ('branch','warehouse')),
+    CONSTRAINT chk_branch_type    CHECK (location_type IN ('main','branch','warehouse')),
     INDEX idx_branches_tenant (tenant_id),
     INDEX idx_branches_tenant_active (tenant_id, is_active)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
