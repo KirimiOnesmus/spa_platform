@@ -64,6 +64,12 @@ function overlapsTimeOff(rows, slotStart, slotEnd) {
   });
 }
 
+function addDaysIso(isoDate, days) {
+  const [year, month, day] = String(isoDate).slice(0, 10).split('-').map(Number);
+  const next = new Date(Date.UTC(year, month - 1, day + Number(days || 0)));
+  return `${next.getUTCFullYear()}-${String(next.getUTCMonth() + 1).padStart(2, '0')}-${String(next.getUTCDate()).padStart(2, '0')}`;
+}
+
 function slotDateTime(date, time) {
   const day = date instanceof Date ? date.toISOString().slice(0, 10) : String(date).slice(0, 10);
   return new Date(`${day}T${normalizeTime(time)}`);
@@ -80,4 +86,5 @@ module.exports = {
   isCoveredBySchedule,
   overlapsTimeOff,
   slotDateTime,
+  addDaysIso,
 };

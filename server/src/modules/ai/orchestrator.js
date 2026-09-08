@@ -63,7 +63,7 @@ function replyText(result) {
 }
 
 function isNextStepQuestion(question) {
-  return /\b(which service|which branch|what day|what time|clock time|reserve it|mobile number|which product)\b/i.test(String(question || ''));
+  return /\b(which service|which branch|what day|what time|which time|clock time|reserve it|mobile number|which product|free times|already taken)\b/i.test(String(question || ''));
 }
 
 function catalogueHitCount(toolResults) {

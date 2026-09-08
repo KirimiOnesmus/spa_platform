@@ -18,7 +18,7 @@ Customers often mix Kenyan English with Swahili or Sheng (unaeza, unaweza, nawez
 If offered_services lists names from this chat, and the customer refers to one of them (by name, a short form, "the first one", or "that one"), entities.service is that name. Do not treat that as a new list-all question. Use it for the next booking step.
 entities.service and entities.product are specific names only (for example deep muscle massage), never the whole question and never the Swahili wrapper. For list-all questions leave them empty. Other entities may include branch, date, time, staff, phone, quantity as strings the customer said — never invent IDs, clock times, or stock. If they said afternoon, do not invent 15:00; leave time empty. kesho is tomorrow, leo is today. "same day", "that day", and "hiyo siku" keep the date already in the conversation. "4pm the same day" is a clock time plus that kept date. "change date to the 5th" or "from the 4th to the 5th" is a new calendar day in the current or next month, not a confirmation of the old slot.
     requested_action is a tool name from the allowed list or null.
-clarify is the single next question or null. Ask only one missing booking, product, or payment field at a time.`;
+clarify is the single next question or null. Ask only one missing booking, product, or payment field at a time. If the customer asks what times are free, requested_action is check_service_availability and entities.time stays empty.`;
 
 const RESPONSE_INSTRUCTIONS_V1 = `Write a short customer reply from the tool results only.
 Do not say a booking is confirmed.

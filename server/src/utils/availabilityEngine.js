@@ -14,7 +14,54 @@ const {
   isCoveredBySchedule,
   overlapsTimeOff,
   slotDateTime,
+  addDaysIso,
 } = require('./availabilityMath');
+const { parseOpeningHours } = require('./openingHours');
+
+const OPENING_DAY_KEYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+
+async function countQualifiedStaff({ tenantId, branchId, serviceId, conn } = {}) {
+  const row = await db.queryOne(
+    `SELECT COUNT(*) AS total
+       FROM staff_services ss
+       JOIN users u ON u.user_id = ss.user_id AND u.tenant_id = ss.tenant_id AND u.status = 'active'
+       JOIN user_branch_assignments uba
+         ON uba.user_id = ss.user_id AND uba.branch_id = ss.branch_id AND uba.tenant_id = ss.tenant_id
+      WHERE ss.tenant_id = ? AND ss.branch_id = ? AND ss.service_id = ? AND ss.status = 'active'`,
+    [tenantId, branchId, serviceId],
+    conn,
+  );
+  return Number(row?.total || 0);
+}
+
+async function listBranchStaff({ tenantId, branchId, serviceId = null, conn } = {}) {
+  const assigned = serviceId ? await countQualifiedStaff({ tenantId, branchId, serviceId, conn }) : 0;
+  if (serviceId && assigned > 0) {
+    return db.query(
+      `SELECT u.user_id, u.name, u.job_title, u.photo_url, u.role
+         FROM users u
+         JOIN user_branch_assignments uba
+           ON uba.user_id = u.user_id AND uba.branch_id = ? AND uba.tenant_id = ?
+         JOIN staff_services ss
+           ON ss.user_id = u.user_id AND ss.branch_id = ? AND ss.tenant_id = ?
+          AND ss.service_id = ? AND ss.status = 'active'
+        WHERE u.tenant_id = ? AND u.status = 'active' AND u.role IN ('staff','manager')
+        ORDER BY u.name ASC`,
+      [branchId, tenantId, branchId, tenantId, serviceId, tenantId],
+      conn,
+    );
+  }
+  return db.query(
+    `SELECT u.user_id, u.name, u.job_title, u.photo_url, u.role
+       FROM users u
+       JOIN user_branch_assignments uba
+         ON uba.user_id = u.user_id AND uba.branch_id = ? AND uba.tenant_id = ?
+      WHERE u.tenant_id = ? AND u.status = 'active' AND u.role IN ('staff','manager')
+      ORDER BY u.name ASC`,
+    [branchId, tenantId, tenantId],
+    conn,
+  );
+}
 
 async function evaluateSlot({
   tenantId,
@@ -36,7 +83,7 @@ async function evaluateSlot({
   const requestedDuration = Number(durationMinutes || 0);
 
   const branch = await db.queryOne(
-    `SELECT branch_id, tenant_id, is_active, min_advance_notice_hours, max_advance_booking_days
+    `SELECT branch_id, tenant_id, is_active, min_advance_notice_hours, max_advance_booking_days, opening_hours
        FROM branches WHERE branch_id = ? AND tenant_id = ?`,
     [branchId, tenantId],
     conn,
@@ -116,9 +163,12 @@ async function evaluateSlot({
     conn,
   );
   if (!assignment || assignment.status !== 'active') {
-    return { ok: false, reason: 'STAFF_NOT_QUALIFIED' };
+    const assignedCount = await countQualifiedStaff({ tenantId, branchId, serviceId, conn });
+    if (assignedCount > 0) {
+      return { ok: false, reason: 'STAFF_NOT_QUALIFIED' };
+    }
   }
-  if (assignment.duration_override_minutes) {
+  if (assignment?.duration_override_minutes) {
     duration = Number(assignment.duration_override_minutes);
   }
 
@@ -181,16 +231,7 @@ async function listStaffForSlot({
   tenantId, branchId, serviceId, date, time, durationMinutes, bookingSource,
   excludeAppointmentId = null, excludeHoldId = null, conn,
 } = {}) {
-  const members = await db.query(
-    `SELECT u.user_id, u.name, u.job_title, u.photo_url, u.role
-       FROM users u
-       JOIN user_branch_assignments uba
-         ON uba.user_id = u.user_id AND uba.branch_id = ? AND uba.tenant_id = ?
-      WHERE u.tenant_id = ? AND u.status = 'active' AND u.role IN ('staff','manager')
-      ORDER BY u.name ASC`,
-    [branchId, tenantId, tenantId],
-    conn,
-  );
+  const members = await listBranchStaff({ tenantId, branchId, serviceId, conn });
 
   const staff = [];
   for (const member of members) {
@@ -220,6 +261,64 @@ async function listStaffForSlot({
   return staff;
 }
 
+async function openingWindow({ tenantId, branchId, date, conn } = {}) {
+  const weekday = weekdayFromDate(date);
+  const branch = await db.queryOne(
+    `SELECT opening_hours FROM branches WHERE branch_id = ? AND tenant_id = ?`,
+    [branchId, tenantId],
+    conn,
+  );
+  if (!branch?.opening_hours) {
+    return { closed: false, startMin: null, endMin: null };
+  }
+  const hours = parseOpeningHours(branch.opening_hours);
+  const day = hours[OPENING_DAY_KEYS[weekday]];
+  if (!day || day.closed) {
+    return { closed: true, startMin: null, endMin: null };
+  }
+  return {
+    closed: false,
+    startMin: timeToMinutes(`${day.open}:00`),
+    endMin: timeToMinutes(`${day.close}:00`),
+  };
+}
+
+async function scheduleWindow({ tenantId, branchId, serviceId, date, conn } = {}) {
+  const weekday = weekdayFromDate(date);
+  const assigned = await countQualifiedStaff({ tenantId, branchId, serviceId, conn });
+  const schedules = assigned > 0
+    ? await db.query(
+      `SELECT ss.start_time, ss.end_time
+         FROM staff_schedules ss
+         JOIN staff_services svc
+           ON svc.user_id = ss.user_id AND svc.branch_id = ss.branch_id AND svc.tenant_id = ss.tenant_id
+          AND svc.service_id = ? AND svc.status = 'active'
+        WHERE ss.tenant_id = ? AND ss.branch_id = ? AND ss.weekday = ? AND ss.status = 'active'`,
+      [serviceId, tenantId, branchId, weekday],
+      conn,
+    )
+    : await db.query(
+      `SELECT start_time, end_time
+         FROM staff_schedules
+        WHERE tenant_id = ? AND branch_id = ? AND weekday = ? AND status = 'active'`,
+      [tenantId, branchId, weekday],
+      conn,
+    );
+
+  let windowStart = 9 * 60;
+  let windowEnd = 19 * 60;
+  if (schedules.length) {
+    windowStart = Math.min(...schedules.map((row) => timeToMinutes(row.start_time)));
+    windowEnd = Math.max(...schedules.map((row) => timeToMinutes(row.end_time)));
+  }
+
+  const hours = await openingWindow({ tenantId, branchId, date, conn });
+  if (hours.closed) return { closed: true, windowStart, windowEnd };
+  if (hours.startMin != null) windowStart = Math.max(windowStart, hours.startMin);
+  if (hours.endMin != null) windowEnd = Math.min(windowEnd, hours.endMin);
+  return { closed: windowEnd <= windowStart, windowStart, windowEnd };
+}
+
 async function listOpenSlots({
   tenantId,
   branchId,
@@ -240,28 +339,18 @@ async function listOpenSlots({
     conn,
   });
   if (!preview.ok && preview.reason !== 'OUTSIDE_BOOKING_WINDOW') {
-    return { ok: false, reason: preview.reason, slots: [], durationMinutes: null };
+    return { ok: false, reason: preview.reason, slots: [], durationMinutes: null, qualifiedCount: 0 };
   }
 
   const duration = Number(preview.durationMinutes || 60);
-  const weekday = weekdayFromDate(date);
-  const schedules = await db.query(
-    `SELECT start_time, end_time
-       FROM staff_schedules
-      WHERE tenant_id = ? AND branch_id = ? AND weekday = ? AND status = 'active'`,
-    [tenantId, branchId, weekday],
-    conn,
-  );
-
-  let windowStart = 9 * 60;
-  let windowEnd = 19 * 60;
-  if (schedules.length) {
-    windowStart = Math.min(...schedules.map((row) => timeToMinutes(row.start_time)));
-    windowEnd = Math.max(...schedules.map((row) => timeToMinutes(row.end_time)));
+  const qualifiedCount = await countQualifiedStaff({ tenantId, branchId, serviceId, conn });
+  const window = await scheduleWindow({ tenantId, branchId, serviceId, date, conn });
+  if (window.closed) {
+    return { ok: true, durationMinutes: duration, slots: [], reason: 'BRANCH_CLOSED', qualifiedCount };
   }
 
   const slots = [];
-  for (let minute = windowStart; minute + duration <= windowEnd; minute += stepMinutes) {
+  for (let minute = window.windowStart; minute + duration <= window.windowEnd; minute += stepMinutes) {
     const time = minutesToTime(minute);
     const staffRows = await listStaffForSlot({
       tenantId,
@@ -278,10 +367,52 @@ async function listOpenSlots({
       name: row.name,
     }));
     if (!free.length) continue;
-    slots.push({ time, staff: free });
+    slots.push({ time, staff: free, freeCount: free.length });
   }
 
-  return { ok: true, durationMinutes: duration, slots };
+  return { ok: true, durationMinutes: duration, slots, qualifiedCount };
+}
+
+async function listOpenSlotsForRange({
+  tenantId,
+  branchId,
+  serviceId,
+  fromDate,
+  days = 7,
+  stepMinutes = 30,
+  bookingSource = APPOINTMENT_SOURCE.ONLINE,
+  conn,
+} = {}) {
+  const start = String(fromDate).slice(0, 10);
+  const out = [];
+  const span = Math.min(14, Math.max(1, Number(days) || 7));
+  for (let i = 0; i < span; i += 1) {
+    const date = addDaysIso(start, i);
+    const open = await listOpenSlots({
+      tenantId,
+      branchId,
+      serviceId,
+      date,
+      stepMinutes,
+      bookingSource,
+      conn,
+    });
+    out.push({
+      date,
+      durationMinutes: open.durationMinutes,
+      qualifiedCount: open.qualifiedCount || 0,
+      reason: open.reason || null,
+      slots: open.slots || [],
+    });
+  }
+  return { ok: true, days: out };
+}
+
+function clockTimes(slots, limit = 8) {
+  return (slots || [])
+    .map((slot) => String(slot.time || '').slice(0, 5))
+    .filter(Boolean)
+    .slice(0, limit);
 }
 
 module.exports = {
@@ -294,7 +425,11 @@ module.exports = {
   isCoveredBySchedule,
   overlapsTimeOff,
   slotDateTime,
+  addDaysIso,
   evaluateSlot,
   listStaffForSlot,
   listOpenSlots,
+  listOpenSlotsForRange,
+  countQualifiedStaff,
+  clockTimes,
 };

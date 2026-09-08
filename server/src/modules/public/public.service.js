@@ -9,7 +9,7 @@ const tenantRepo      = require('../../repositories/tenant.repository');
 const db              = require('../../config/database');
 const { generateId }  = require('../../utils/crypto');
 const { enqueueWrite } = require('../../utils/dualWrite');
-const { listOpenSlots, listStaffForSlot, normalizeTime } = require('../../utils/availabilityEngine');
+const { listOpenSlots, listOpenSlotsForRange, listStaffForSlot, normalizeTime } = require('../../utils/availabilityEngine');
 const { APPOINTMENT_SOURCE } = require('../../config/constants');
 const { toPublicRef, parsePublicRef } = require('../../utils/bookingRef');
 const { normalizePhone } = require('../../utils/phone');
@@ -74,7 +74,27 @@ async function resolvePublicTenant(slug) {
 async function listPublicAvailability(ctx) {
   const resolved = await resolvePublicTenant(ctx.ctxParams.slug);
   if (!resolved.success) return resolved;
-  const { branchId, serviceId, date } = ctx.ctxQuery;
+  const { branchId, serviceId, date, days } = ctx.ctxQuery;
+  const span = Math.min(7, Math.max(1, Number(days) || 1));
+  if (span > 1) {
+    const range = await listOpenSlotsForRange({
+      tenantId: resolved.tenant.tenant_id,
+      branchId,
+      serviceId,
+      fromDate: date,
+      days: span,
+      bookingSource: APPOINTMENT_SOURCE.ONLINE,
+    });
+    return {
+      success: true,
+      data: {
+        date,
+        branchId,
+        serviceId,
+        days: range.days,
+      },
+    };
+  }
   const result = await listOpenSlots({
     tenantId: resolved.tenant.tenant_id,
     branchId,
@@ -90,6 +110,7 @@ async function listPublicAvailability(ctx) {
         branchId,
         serviceId,
         durationMinutes: result.durationMinutes,
+        qualifiedCount: result.qualifiedCount || 0,
         reason: result.reason,
         slots: [],
       },
@@ -102,6 +123,7 @@ async function listPublicAvailability(ctx) {
       branchId,
       serviceId,
       durationMinutes: result.durationMinutes,
+      qualifiedCount: result.qualifiedCount || 0,
       slots: result.slots,
     },
   };

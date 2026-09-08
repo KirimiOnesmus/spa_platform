@@ -166,6 +166,17 @@ function dateFromDayOfMonth(day, now = new Date(), month = null) {
   return isoFromParts(nextYear, nextMonth, day);
 }
 
+function asksForOpenTimes(text) {
+  const t = String(text || '').toLowerCase();
+  if (/\b(what|which|when|any)\b.{0,48}\b(time|times|slot|slots|hour|hours)\b/.test(t)
+    && /\b(free|open|available|left)\b/.test(t)) {
+    return true;
+  }
+  if (/\b(available|free)\s+times?\b/.test(t)) return true;
+  if (/\b(when (are you|are they|is it) (free|open|available))\b/.test(t)) return true;
+  return /\b(saa ngapi|muda gani|vipi saa|saa gani)\b/.test(t);
+}
+
 function wantsChangeSlot(text) {
   const t = String(text || '');
   if (/\b(change|switch|move|update|reschedule|badilisha)\b.{0,28}\b(date|day|time|slot|booking|appointment|hold|siku|saa)\b/i.test(t)) {
@@ -442,6 +453,7 @@ module.exports = {
   customerConfirmsHold,
   wantsReplaceHold,
   wantsChangeSlot,
+  asksForOpenTimes,
   wantsBooking,
   extractServiceHint,
   looksLikeServicePick,

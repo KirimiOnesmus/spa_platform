@@ -1,7 +1,7 @@
 'use strict';
 
 const { AI_WORKFLOW_STATE } = require('../../src/config/constants');
-const { extractTime, extractDate, coerceClockTime, sanitizeUnderstanding, customerConfirmsHold, wantsReplaceHold } = require('../../src/modules/ai/fallbackUnderstand');
+const { extractTime, extractDate, coerceClockTime, sanitizeUnderstanding, customerConfirmsHold, wantsReplaceHold, asksForOpenTimes } = require('../../src/modules/ai/fallbackUnderstand');
 const { mergeContext, advanceBooking, emptyContext } = require('../../src/modules/ai/bookingFlow');
 
 function mockRun(handlers) {
@@ -20,6 +20,9 @@ describe('Booking AI clock times', () => {
     expect(extractTime('Around 3pm')).toBe('15:00:00');
     expect(extractTime('15:00')).toBe('15:00:00');
     expect(extractTime('I want 2 services')).toBeNull();
+    expect(extractTime('What time is free on that day?')).toBeNull();
+    expect(asksForOpenTimes('What time is free on that day?')).toBe(true);
+    expect(asksForOpenTimes('Friday 3pm')).toBe(false);
     expect(coerceClockTime('afternoon')).toBeNull();
   });
 
@@ -79,8 +82,8 @@ describe('Booking AI clock times', () => {
       staffId: 'u1',
       staffName: 'Jane',
     };
-    const merged = mergeContext(previous, { intent: 'booking_change', entities: {} }, 'change the date from 4th to 5th');
-    expect(merged.date).toBe('2026-09-05');
+    const merged = mergeContext(previous, { intent: 'booking_change', entities: {} }, 'change the date from 4th to 15th');
+    expect(merged.date).toBe('2026-09-15');
     expect(merged.time).toBe('10:00:00');
     expect(merged.awaitingHoldConfirm).toBe(false);
     expect(merged.staffId).toBeNull();
@@ -219,9 +222,18 @@ describe('Booking AI conversation steps', () => {
   });
 
   test('asks for a clock time after the branch is chosen', async () => {
-    const { run } = mockRun({
+    const { run, calls } = mockRun({
       get_branch_information: () => ({
         data: [{ branch_id: 'b1', name: 'Westlands' }, { branch_id: 'b2', name: 'CBD' }],
+        status: 'ok',
+      }),
+      check_service_availability: () => ({
+        data: {
+          available: true,
+          suggestions: ['09:00', '10:00', '14:00'],
+          duration_minutes: 60,
+          total_qualified: 2,
+        },
         status: 'ok',
       }),
     });
@@ -242,7 +254,10 @@ describe('Booking AI conversation steps', () => {
     });
     expect(stepped.workflowState).toBe(AI_WORKFLOW_STATE.BRANCH_SELECTED);
     expect(stepped.context.branchId).toBe('b1');
-    expect(stepped.clarify).toMatch(/clock time/i);
+    expect(stepped.clarify).toMatch(/09:00/);
+    expect(stepped.clarify).toMatch(/which time works/i);
+    expect(calls.some((c) => c.name === 'check_service_availability')).toBe(true);
+    expect(calls.find((c) => c.name === 'check_service_availability').args.time).toBeUndefined();
   });
 
   test('checks availability then asks to reserve, and only holds after yes', async () => {
@@ -349,7 +364,78 @@ describe('Booking AI conversation steps', () => {
     expect(stepped.context.date).toBe('2026-09-04');
     expect(stepped.clarify).toMatch(/16:00 on 2026-09-04 is already taken/i);
     expect(stepped.clarify).toMatch(/16:30/);
+    expect(stepped.clarify).toMatch(/which of those works/i);
     expect(stepped.clarify).not.toMatch(/^That time is not free/i);
+  });
+
+  test('lists free times when the customer asks what is free that day', async () => {
+    const { run, calls } = mockRun({
+      check_service_availability: () => ({
+        data: {
+          available: true,
+          suggestions: ['09:00', '11:30', '14:00'],
+          duration_minutes: 90,
+          total_qualified: 3,
+        },
+        status: 'ok',
+      }),
+    });
+    const previous = {
+      ...emptyContext(),
+      serviceId: 's2',
+      serviceName: 'Locs',
+      branchId: 'b1',
+      branchName: 'KTDA House',
+      date: '2026-09-11',
+    };
+    const stepped = await advanceBooking({
+      ctx,
+      context: mergeContext(previous, { intent: 'availability_check', entities: {} }, 'What time is free on that day?'),
+      understanding: { intent: 'availability_check', entities: {} },
+      userMessage: 'What time is free on that day?',
+      run,
+    });
+    expect(stepped.context.date).toBe('2026-09-11');
+    expect(stepped.context.time).toBeNull();
+    expect(stepped.clarify).toMatch(/09:00/);
+    expect(stepped.clarify).toMatch(/14:00/);
+    expect(stepped.clarify).not.toMatch(/give a clock time/i);
+    expect(calls.find((c) => c.name === 'check_service_availability').args.time).toBeUndefined();
+  });
+
+  test('offers later days when the requested day is full', async () => {
+    const { run } = mockRun({
+      check_service_availability: () => ({
+        data: {
+          available: false,
+          staff: [],
+          reasons: ['STAFF_BUSY'],
+          suggestions: [],
+          suggestions_by_day: [{ date: '2026-09-12', times: ['10:00', '11:00'] }],
+          total_qualified: 2,
+        },
+        status: 'ok',
+      }),
+    });
+    const previous = {
+      ...emptyContext(),
+      serviceId: 's2',
+      serviceName: 'Locs',
+      branchId: 'b1',
+      branchName: 'KTDA House',
+      date: '2026-09-11',
+    };
+    const stepped = await advanceBooking({
+      ctx,
+      context: mergeContext(previous, { intent: 'service_booking', entities: {} }, '3pm'),
+      understanding: { intent: 'service_booking', entities: {} },
+      userMessage: '3pm',
+      run,
+    });
+    expect(stepped.clarify).toMatch(/15:00 on 2026-09-11 is already taken/i);
+    expect(stepped.clarify).toMatch(/Later this week/);
+    expect(stepped.clarify).toMatch(/2026-09-12 at 10:00/);
+    expect(stepped.clarify).not.toMatch(/choose another clock time/i);
   });
 
   test('creates the hold when a Kenyan mobile is sent after yes', async () => {
@@ -452,13 +538,13 @@ describe('Booking AI conversation steps', () => {
     };
     const stepped = await advanceBooking({
       ctx,
-      context: mergeContext(awaiting, { intent: 'booking_change', entities: {} }, 'change the date from 4th to 5th'),
+      context: mergeContext(awaiting, { intent: 'booking_change', entities: {} }, 'change the date from 4th to 15th'),
       understanding: { intent: 'booking_change', entities: {} },
-      userMessage: 'change the date from 4th to 5th',
+      userMessage: 'change the date from 4th to 15th',
       run,
     });
-    expect(stepped.context.date).toBe('2026-09-05');
-    expect(stepped.clarify).toMatch(/2026-09-05/);
+    expect(stepped.context.date).toBe('2026-09-15');
+    expect(stepped.clarify).toMatch(/2026-09-15/);
     expect(stepped.clarify).toMatch(/reserve/i);
     expect(stepped.clarify).not.toMatch(/I can still hold/i);
     expect(calls.some((c) => c.name === 'check_service_availability')).toBe(true);

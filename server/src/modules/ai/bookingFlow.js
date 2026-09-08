@@ -2,7 +2,7 @@
 
 const aiConfig = require('../../config/ai');
 const { AI_WORKFLOW_STATE } = require('../../config/constants');
-const { extractDate, extractTime, coerceClockTime, customerConfirmsHold, wantsBooking, wantsReplaceHold, wantsChangeSlot, looksLikeCatalogueList } = require('./fallbackUnderstand');
+const { extractDate, extractTime, coerceClockTime, customerConfirmsHold, wantsBooking, wantsReplaceHold, wantsChangeSlot, asksForOpenTimes, looksLikeCatalogueList } = require('./fallbackUnderstand');
 const { pickNamedRow } = require('./tools/catalogueSearch');
 const { resolveHighlightedService } = require('./offeredServices');
 const { normalizePhone } = require('../../utils/phone');
@@ -83,6 +83,11 @@ function mergeContext(previous, understanding, userMessage) {
     next.awaitingHoldConfirm = false;
     next.staffId = null;
     next.staffName = null;
+  } else if (asksForOpenTimes(userMessage)) {
+    next.time = null;
+    next.awaitingHoldConfirm = false;
+    next.staffId = null;
+    next.staffName = null;
   }
   if (next.date !== previousDate) {
     next.awaitingHoldConfirm = false;
@@ -105,22 +110,72 @@ function clockLabel(value) {
   return String(value || '').slice(0, 5);
 }
 
-function availabilityCopy({ date, time, reasons = [], suggestions = [] }) {
+function availabilityCopy({
+  date,
+  time,
+  serviceName,
+  reasons = [],
+  suggestions = [],
+  suggestionsByDay = [],
+  totalQualified = null,
+}) {
   const clock = clockLabel(time) || 'that time';
   const day = date || 'that day';
-  const hint = suggestions.length
-    ? ` Times that are free: ${suggestions.join(', ')}.`
-    : ' Please choose another clock time.';
+  const service = serviceName || 'that service';
+  let hint = '';
+  if (suggestions.length) {
+    hint = ` Free times on that day: ${suggestions.join(', ')}. Which of those works?`;
+  } else if (suggestionsByDay.length) {
+    const later = suggestionsByDay
+      .map((entry) => `${entry.date} at ${entry.times.join(', ')}`)
+      .join('; ');
+    hint = ` Nothing is free on that day. Later this week: ${later}.`;
+  } else if (Number(totalQualified) === 0) {
+    hint = ' No stylist at this branch is assigned to this service yet. A team member can help, or pick another service.';
+  } else {
+    hint = ' I could not find another free slot this week. Try another day, or a team member can help.';
+  }
   if (reasons.includes('HOLD_CONFLICT') || reasons.includes('STAFF_BUSY')) {
-    return `${clock} on ${day} is already taken.${hint}`;
+    return `${clock} on ${day} is already taken for ${service}.${hint}`;
   }
   if (reasons.includes('OUTSIDE_BOOKING_WINDOW')) {
     return `${clock} on ${day} is too soon or has already passed.${hint}`;
   }
   if (reasons.includes('STAFF_NOT_SCHEDULED') || reasons.includes('STAFF_NOT_QUALIFIED')) {
-    return `No staff is free at ${clock} on ${day}.${hint}`;
+    return `No staff is free for ${service} at ${clock} on ${day}.${hint}`;
   }
-  return `${clock} on ${day} is not free.${hint}`;
+  if (reasons.includes('BRANCH_CLOSED')) {
+    return `The branch is closed on ${day}.${hint}`;
+  }
+  return `${clock} on ${day} is not free for ${service}.${hint}`;
+}
+
+function openTimesCopy({
+  date,
+  serviceName,
+  durationMinutes,
+  totalQualified,
+  suggestions = [],
+  suggestionsByDay = [],
+}) {
+  const service = serviceName || 'that service';
+  const duration = durationMinutes ? ` (${durationMinutes} min)` : '';
+  const team = Number(totalQualified) > 0
+    ? ` ${totalQualified} stylist${Number(totalQualified) === 1 ? '' : 's'} can do this.`
+    : '';
+  if (suggestions.length) {
+    return `On ${date}${duration} these times are free for ${service}:${team} ${suggestions.join(', ')}. Which time works?`;
+  }
+  if (suggestionsByDay.length) {
+    const later = suggestionsByDay
+      .map((entry) => `${entry.date} at ${entry.times.join(', ')}`)
+      .join('; ');
+    return `No free times for ${service} on ${date}.${team} Later this week: ${later}.`;
+  }
+  if (Number(totalQualified) === 0) {
+    return `No stylist at this branch is assigned to ${service} yet. A team member can help, or pick another service.`;
+  }
+  return `I could not find a free slot for ${service} on ${date} or later this week. Try another day, or a team member can help.`;
 }
 
 function serviceQuery(context, userMessage, understanding, history) {
@@ -228,10 +283,24 @@ async function advanceBooking({ ctx, context, understanding, userMessage, run, h
   }
 
   if (!next.time) {
+    const availability = await run('check_service_availability', {
+      serviceId: next.serviceId,
+      branchId: next.branchId,
+      date: next.date,
+      excludeHoldId: replaceHoldId || null,
+    });
+    const data = availability?.data || {};
     next.missing = 'time';
     return {
       context: next,
-      clarify: 'What time would you prefer? Please give a clock time such as 3:00 PM.',
+      clarify: openTimesCopy({
+        date: next.date,
+        serviceName: next.serviceName,
+        durationMinutes: data.duration_minutes,
+        totalQualified: data.total_qualified,
+        suggestions: data.suggestions || [],
+        suggestionsByDay: data.suggestions_by_day || [],
+      }),
       workflowState: AI_WORKFLOW_STATE.BRANCH_SELECTED,
     };
   }
@@ -257,8 +326,11 @@ async function advanceBooking({ ctx, context, understanding, userMessage, run, h
         clarify: availabilityCopy({
           date: next.date,
           time: busyTime,
+          serviceName: next.serviceName,
           reasons: data?.reasons || [],
           suggestions: data?.suggestions || [],
+          suggestionsByDay: data?.suggestions_by_day || [],
+          totalQualified: data?.total_qualified,
         }),
         workflowState: AI_WORKFLOW_STATE.BRANCH_SELECTED,
       };
@@ -270,7 +342,7 @@ async function advanceBooking({ ctx, context, understanding, userMessage, run, h
       next.missing = 'confirm';
       return {
         context: next,
-        clarify: `I found ${next.serviceName} at ${next.branchName} on ${next.date} at ${next.time.slice(0, 5)}. I can hold it for ${aiConfig.draftExpiryMinutes} minutes. That is not a confirmed booking. Would you like me to reserve it?`,
+        clarify: `I found ${next.serviceName} at ${next.branchName} on ${next.date} at ${next.time.slice(0, 5)} with ${next.staffName || 'a stylist'}. I can hold it for ${aiConfig.draftExpiryMinutes} minutes. That is not a confirmed booking. Would you like me to reserve it?`,
         workflowState: AI_WORKFLOW_STATE.TIME_SELECTED,
       };
     }

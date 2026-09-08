@@ -6,6 +6,7 @@ const {
   timeToMinutes,
   minutesToTime,
   addMinutes,
+  addDaysIso,
   isCoveredBySchedule,
   overlapsTimeOff,
   slotMinutes,
@@ -16,6 +17,11 @@ describe('availability engine helpers', () => {
     expect(rangesOverlap(900, 960, 930, 990)).toBe(true);
     expect(rangesOverlap(900, 960, 960, 1020)).toBe(false);
     expect(rangesOverlap(900, 960, 840, 900)).toBe(false);
+  });
+
+  test('walks calendar dates without timezone drift', () => {
+    expect(addDaysIso('2026-09-11', 1)).toBe('2026-09-12');
+    expect(addDaysIso('2026-09-30', 1)).toBe('2026-10-01');
   });
 
   test('maps calendar dates to weekday with Sunday = 0', () => {

@@ -29,7 +29,7 @@ const TOOLS = [
   { name: 'get_service_details', description: 'Public details for one service in this salon.' },
   { name: 'get_branch_information', description: 'Public branches and contact details for this salon.' },
   { name: 'check_staff_availability', description: 'Live staff availability for a slot. Does not book.' },
-  { name: 'check_service_availability', description: 'Whether any qualified staff is free for a slot. Does not book.' },
+  { name: 'check_service_availability', description: 'Whether qualified staff are free at a clock time, or list free times for a day and nearby days. Does not book.' },
   { name: 'create_booking_hold', description: 'Create a short-lived hold. This is not a confirmed booking.' },
   { name: 'get_booking_hold', description: 'Read a hold that belongs to this salon.' },
   { name: 'release_booking_hold', description: 'Release an unpaid hold in this salon.' },
