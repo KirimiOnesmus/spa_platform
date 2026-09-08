@@ -134,7 +134,15 @@ const env = {
   cors: {
     allowedOrigins: (process.env.CORS_ALLOWED_ORIGINS || '')
       .split(',')
-      .map((o) => o.trim())
+      .map((o) => {
+        const raw = o.trim().replace(/\/+$/, '');
+        if (!raw) return null;
+        try {
+          return new URL(raw).origin;
+        } catch {
+          return raw;
+        }
+      })
       .filter(Boolean),
   },
 
