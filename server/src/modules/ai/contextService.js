@@ -18,6 +18,9 @@ function parseBookingSnapshot(raw) {
       product_available: parsed.availableQty ?? null,
       reservation_id: parsed.reservationId ? 'set' : null,
       missing: parsed.missing || null,
+      offered: Array.isArray(parsed.offeredServices)
+        ? parsed.offeredServices.map((row) => row.name).filter(Boolean)
+        : [],
     };
   } catch {
     return null;
@@ -70,6 +73,7 @@ function toUnderstandUser({ userMessage, context }) {
     },
     allowed_tools: context.allowedTools,
     recent_turns: context.recentTurns,
+    offered_services: context.booking?.offered || [],
     customer_message: userMessage,
   });
 }

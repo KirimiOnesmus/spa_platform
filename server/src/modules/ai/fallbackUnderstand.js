@@ -47,7 +47,39 @@ function wantsBooking(text) {
   if (/\b(list|show|menu|offer|gani|nini|mkona|mnatoa)\b/.test(t) && !/\b(book|booking|bookisha|booki)\b/.test(t)) {
     return false;
   }
+  if (/\b(want|wanna|wanted|i'?d like|id like|i would like|let'?s|lets|let us|let do|i'?ll take|ill take|i'?ll do|go with|get me)\b/.test(t)) {
+    return true;
+  }
   return /\b(unaeza|unaweza|naeza|naweza|ninaweza|nataka|ninataka|nahitaji|naitaji|nipate|niko na|nitataka)\b/.test(t);
+}
+
+function looksLikeCatalogueList(text) {
+  return /\b(what|which|who|where|how|list|show|menu|offer|price|prices|services|do you (have|offer))\b/i.test(String(text || ''));
+}
+
+function looksLikeServicePick(text) {
+  const raw = String(text || '').trim();
+  if (!raw || looksLikeCatalogueList(raw)) return false;
+  const words = raw.split(/\s+/).filter(Boolean);
+  if (words.length > 8) return false;
+  if (/\b(hi|hello|hey|thanks|thank|yes|yeah|yep|ok|okay|no|nope)\b/i.test(raw) && words.length <= 2) {
+    return false;
+  }
+  return significantTokens(raw).length > 0;
+}
+
+function extractServiceHint(text) {
+  let raw = String(text || '').trim();
+  if (!raw) return null;
+  raw = raw
+    .replace(/^(please[,\s]+)+/i, '')
+    .replace(/^(i\s+)?(just\s+)?(want|wanna|wanted|need|like|would like|'d like)\s+(to\s+)?(do|get|book|have)?\s*/i, '')
+    .replace(/^(let'?s|lets|let us|let)\s+(do|get|book|have|go with)?\s*/i, '')
+    .replace(/^(i'?ll|ill)\s+(take|do|get|go with)\s*/i, '')
+    .replace(/^(go with|book me|get me)\s+/i, '')
+    .replace(/[.?!]+$/g, '')
+    .trim();
+  return asNamedItem(raw);
 }
 
 const WEEKDAY_INDEX = {
@@ -292,16 +324,25 @@ function fallbackUnderstand(userMessage) {
     return {
       intent: 'service_booking',
       confidence: 0.7,
-      entities,
+      entities: { ...entities, service: extractServiceHint(userMessage) },
       requested_action: 'search_services',
       clarify: null,
     };
   }
-  if (/\b(service|services|price|prices|how much|haircut|massage|braid|nail|hair|list|mnatoa|menu)\b/.test(t)) {
+  if (/\b(service|services|price|prices|how much|haircut|massage|braid|nail|hair|list|mnatoa|menu)\b/.test(t) && looksLikeCatalogueList(userMessage)) {
     return {
-      intent: 'service_information',
+      intent: extractServiceHint(userMessage) ? 'service_booking' : 'service_information',
       confidence: 0.75,
-      entities,
+      entities: { ...entities, service: extractServiceHint(userMessage) },
+      requested_action: 'search_services',
+      clarify: null,
+    };
+  }
+  if (looksLikeServicePick(userMessage)) {
+    return {
+      intent: 'service_booking',
+      confidence: 0.65,
+      entities: { ...entities, service: extractServiceHint(userMessage) || asNamedItem(userMessage) },
       requested_action: 'search_services',
       clarify: null,
     };
@@ -402,4 +443,7 @@ module.exports = {
   wantsReplaceHold,
   wantsChangeSlot,
   wantsBooking,
+  extractServiceHint,
+  looksLikeServicePick,
+  looksLikeCatalogueList,
 };

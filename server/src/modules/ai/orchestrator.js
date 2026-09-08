@@ -21,6 +21,8 @@ const {
   mergeContext,
   advanceBooking,
 } = require('./bookingFlow');
+const { resolveHighlightedService, withOfferedServices } = require('./offeredServices');
+const { looksLikeCatalogueList } = require('./fallbackUnderstand');
 const { isProductTrack, advanceProduct } = require('./productFlow');
 
 const provider = createAIProvider();
@@ -85,6 +87,7 @@ function formatFallbackReply(tenantName, toolResults, understanding, clarify, pu
     return `${publicConfig.greeting}${extra}`.trim();
   }
   if (question && isNextStepQuestion(question)) return question;
+  if (understanding?.intent === 'service_booking' && question) return question;
   if (question && !catalogueHitCount(toolResults)) return question;
 
   const lines = [];
@@ -150,8 +153,24 @@ function formatFallbackReply(tenantName, toolResults, understanding, clarify, pu
   return lines.join(' ');
 }
 
-async function understandTurn({ context, userMessage, model }) {
-  const fallback = sanitizeUnderstanding(fallbackUnderstand(userMessage), context.allowedTools);
+async function understandTurn({ context, userMessage, model, conversation, history }) {
+  let fallback = sanitizeUnderstanding(fallbackUnderstand(userMessage), context.allowedTools);
+  const previous = parseContext(conversation?.workflow_context);
+  const highlighted = resolveHighlightedService({
+    userMessage,
+    understanding: fallback,
+    context: previous,
+    history,
+  });
+  if (highlighted?.name && !fallback.entities.service && !looksLikeCatalogueList(userMessage)) {
+    fallback = {
+      ...fallback,
+      intent: 'service_booking',
+      entities: { ...fallback.entities, service: highlighted.name },
+      requested_action: fallback.requested_action || 'search_services',
+      clarify: null,
+    };
+  }
   const booking = context.booking || {};
   const inFlight = Boolean(
     booking.service
@@ -192,7 +211,7 @@ async function understandTurn({ context, userMessage, model }) {
   }
 }
 
-async function decideAndRunTools({ ctx, conversation, understanding, userMessage, allowedTools }) {
+async function decideAndRunTools({ ctx, conversation, understanding, userMessage, allowedTools, history = [] }) {
   const allowed = new Set(allowedTools);
   const toolResults = [];
 
@@ -234,19 +253,20 @@ async function decideAndRunTools({ ctx, conversation, understanding, userMessage
     };
   }
 
-  if (isBookingTrack(understanding, merged, userMessage)) {
+  if (isBookingTrack(understanding, merged, userMessage, history)) {
     const stepped = await advanceBooking({
       ctx,
       context: merged,
       understanding,
       userMessage,
       run,
+      history,
     });
     return {
       toolResults,
       clarify: stepped.clarify,
       workflowState: stepped.workflowState,
-      bookingContext: stepped.context,
+      bookingContext: withOfferedServices(stepped.context, toolResults),
       facts: stepped.facts || { appointmentExists: false, paymentConfirmed: false },
     };
   }
@@ -273,7 +293,7 @@ async function decideAndRunTools({ ctx, conversation, understanding, userMessage
     toolResults,
     clarify: understanding.clarify,
     workflowState: understanding.intent === 'greeting' ? (conversation.workflow_state || AI_WORKFLOW_STATE.NEW) : AI_WORKFLOW_STATE.DISCOVERY,
-    bookingContext: merged,
+    bookingContext: withOfferedServices(merged, toolResults),
     facts: { appointmentExists: false, paymentConfirmed: false },
   };
 }
@@ -283,7 +303,7 @@ async function generateTurnReply({
 }) {
   const publicConfig = { greeting: context.greeting, tone: context.tone };
   const fallback = formatFallbackReply(context.tenantName, toolResults, understanding, clarify, publicConfig);
-  if (!aiConfig.enabled || !useModel) {
+  if (isNextStepQuestion(clarify) || (!aiConfig.enabled || !useModel)) {
     return { text: fallback, usage: { inputTokens: 0, outputTokens: 0 }, engine: engine || 'fallback' };
   }
 
@@ -350,6 +370,8 @@ async function runTurn({ tenant, conversation, history = [], userMessage }) {
     context,
     userMessage,
     model,
+    conversation,
+    history,
   });
   const decided = await decideAndRunTools({
     ctx,
@@ -357,6 +379,7 @@ async function runTurn({ tenant, conversation, history = [], userMessage }) {
     understanding,
     userMessage,
     allowedTools: context.allowedTools,
+    history,
   });
   const { toolResults, clarify, bookingContext, facts } = decided;
   const workflowState = decided.workflowState || conversation.workflow_state || AI_WORKFLOW_STATE.NEW;

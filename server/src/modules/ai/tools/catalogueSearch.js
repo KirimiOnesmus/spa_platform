@@ -58,6 +58,20 @@ function pickNamedRow(rows, text, fieldNames = ['name']) {
     return contained[0].row;
   }
 
+  const queryTokens = significantTokens(text);
+  if (queryTokens.length) {
+    const prefixHits = [];
+    for (const row of list) {
+      const labelTokens = significantTokens(fieldNames.map((field) => row[field]).join(' '));
+      if (!labelTokens.length) continue;
+      const hit = queryTokens.every((query) => (
+        labelTokens.some((label) => label === query || (query.length >= 3 && label.startsWith(query)))
+      ));
+      if (hit) prefixHits.push(row);
+    }
+    if (prefixHits.length === 1) return prefixHits[0];
+  }
+
   let best = null;
   let bestHits = 0;
   for (const row of list) {

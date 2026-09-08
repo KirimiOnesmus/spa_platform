@@ -2,8 +2,9 @@
 
 const aiConfig = require('../../config/ai');
 const { AI_WORKFLOW_STATE } = require('../../config/constants');
-const { extractDate, extractTime, coerceClockTime, customerConfirmsHold, wantsBooking, wantsReplaceHold, wantsChangeSlot } = require('./fallbackUnderstand');
+const { extractDate, extractTime, coerceClockTime, customerConfirmsHold, wantsBooking, wantsReplaceHold, wantsChangeSlot, looksLikeCatalogueList } = require('./fallbackUnderstand');
 const { pickNamedRow } = require('./tools/catalogueSearch');
+const { resolveHighlightedService } = require('./offeredServices');
 const { normalizePhone } = require('../../utils/phone');
 const { advancePayment } = require('./paymentFlow');
 
@@ -20,7 +21,7 @@ function emptyContext() {
     holdId: null,
     phone: null,
     awaitingHoldConfirm: false,
-    missing: null,
+    offeredServices: [],
   };
 }
 
@@ -38,10 +39,15 @@ function isBookingIntent(intent) {
   return intent === 'service_booking' || intent === 'availability_check' || intent === 'booking_change';
 }
 
-function isBookingTrack(understanding, context, userMessage) {
+function isBookingTrack(understanding, context, userMessage, history) {
   if (understanding?.intent === 'human_handoff') return false;
   if (understanding?.intent === 'product_information' || understanding?.intent === 'order_information') return false;
+  if (looksLikeCatalogueList(userMessage) && !understanding?.entities?.service && !context?.serviceId) {
+    return Boolean(context.holdId || context.awaitingHoldConfirm);
+  }
   if (wantsBooking(userMessage) && understanding?.intent !== 'business_information') return true;
+  if (understanding?.entities?.service) return true;
+  if (resolveHighlightedService({ userMessage, understanding, context, history })) return true;
   if (understanding?.intent === 'service_information' || understanding?.intent === 'business_information' || understanding?.intent === 'greeting') {
     return Boolean(context.holdId || context.awaitingHoldConfirm);
   }
@@ -117,13 +123,15 @@ function availabilityCopy({ date, time, reasons = [], suggestions = [] }) {
   return `${clock} on ${day} is not free.${hint}`;
 }
 
-function serviceQuery(context, userMessage, understanding) {
+function serviceQuery(context, userMessage, understanding, history) {
+  const highlighted = resolveHighlightedService({ userMessage, understanding, context, history });
+  if (highlighted?.name) return highlighted.name;
   if (context.serviceQuery && context.serviceQuery !== userMessage) return context.serviceQuery;
   if (understanding?.entities?.service) return understanding.entities.service;
   return '';
 }
 
-async function advanceBooking({ ctx, context, understanding, userMessage, run }) {
+async function advanceBooking({ ctx, context, understanding, userMessage, run, history = [] }) {
   const next = { ...context };
   next.missing = null;
   let replaceHoldId = null;
@@ -147,32 +155,43 @@ async function advanceBooking({ ctx, context, understanding, userMessage, run })
   }
 
   if (!next.serviceId) {
-    const hint = serviceQuery(next, userMessage, understanding);
-    const result = await run('search_services', { query: hint });
-    let services = Array.isArray(result?.data) ? result.data : [];
-    let matched = pickByName(services, hint)
-      || pickByName(services, next.serviceQuery)
-      || pickByName(services, understanding?.entities?.service)
-      || pickByName(services, userMessage);
-    if (!matched && hint) {
-      const all = await run('search_services', { query: '' });
-      services = Array.isArray(all?.data) ? all.data : services;
-      matched = pickByName(services, userMessage) || pickByName(services, hint);
-    }
-    if (!matched && services.length === 1) matched = services[0];
-    if (matched) {
-      next.serviceId = matched.service_id;
-      next.serviceName = matched.name;
+    const highlighted = resolveHighlightedService({ userMessage, understanding, context: next, history });
+    if (highlighted?.service_id) {
+      next.serviceId = highlighted.service_id;
+      next.serviceName = highlighted.name;
     } else {
-      next.missing = 'service';
-      const names = services.slice(0, 8).map((s) => s.name).filter(Boolean);
-      return {
-        context: next,
-        clarify: names.length
-          ? `Which service would you like? ${names.join(', ')}.`
-          : 'Which service would you like to book?',
-        workflowState: AI_WORKFLOW_STATE.DISCOVERY,
-      };
+      const hint = highlighted?.name || serviceQuery(next, userMessage, understanding, history);
+      const result = await run('search_services', { query: hint });
+      let services = Array.isArray(result?.data) ? result.data : [];
+      let matched = pickByName(services, hint)
+        || pickByName(services, next.serviceQuery)
+        || pickByName(services, understanding?.entities?.service)
+        || pickByName(services, userMessage)
+        || pickByName(highlighted ? [highlighted] : [], hint);
+      if (!matched && services.length === 1) matched = services[0];
+      if (!matched && hint) {
+        const all = await run('search_services', { query: '' });
+        services = Array.isArray(all?.data) ? all.data : services;
+        matched = pickByName(services, userMessage) || pickByName(services, hint);
+      }
+      if (!matched && services.length === 1) matched = services[0];
+      if (matched?.service_id) {
+        next.serviceId = matched.service_id;
+        next.serviceName = matched.name;
+      } else {
+        next.missing = 'service';
+        const names = (next.offeredServices?.length ? next.offeredServices : services)
+          .slice(0, 8)
+          .map((s) => s.name)
+          .filter(Boolean);
+        return {
+          context: next,
+          clarify: names.length
+            ? `Which service would you like? ${names.join(', ')}.`
+            : 'Which service would you like to book?',
+          workflowState: AI_WORKFLOW_STATE.DISCOVERY,
+        };
+      }
     }
   }
 

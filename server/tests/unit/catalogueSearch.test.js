@@ -36,6 +36,16 @@ describe('catalogue search tokens', () => {
     const { pickNamedRow } = require('../../src/modules/ai/tools/catalogueSearch');
     expect(pickNamedRow(rows, 'can you help', ['name'])).toBeNull();
   });
+
+  test('matches a unique prefix such as loc to Locs', () => {
+    const { pickNamedRow } = require('../../src/modules/ai/tools/catalogueSearch');
+    const salon = [
+      { name: 'Braiding and Cornrows' },
+      { name: 'Locs' },
+    ];
+    expect(pickNamedRow(salon, 'Loc', ['name']).name).toBe('Locs');
+    expect(pickNamedRow(salon, 'Locs', ['name']).name).toBe('Locs');
+  });
 });
 
 describe('fallback understand', () => {
@@ -49,6 +59,19 @@ describe('fallback understand', () => {
   test('treats unaeza book as a booking, not a new list', () => {
     const result = fallbackUnderstand('unaeza book deep muscle massage?');
     expect(result.intent).toBe('service_booking');
+  });
+
+  test('treats a service name after the menu as a booking, not another list', () => {
+    expect(fallbackUnderstand('what service do you offer').intent).toBe('service_information');
+    expect(fallbackUnderstand('what service do you offer').entities.service).toBeNull();
+
+    const pick = fallbackUnderstand('Locs');
+    expect(pick.intent).toBe('service_booking');
+    expect(pick.entities.service.toLowerCase()).toBe('locs');
+
+    const spoken = fallbackUnderstand('let do locs');
+    expect(spoken.intent).toBe('service_booking');
+    expect(spoken.entities.service.toLowerCase()).toContain('loc');
   });
 
   test('does not reset a phone number to the discovery prompt', () => {

@@ -153,6 +153,71 @@ describe('Booking AI conversation steps', () => {
     expect(stepped.clarify).not.toMatch(/which service/i);
   });
 
+  test('a one-word service pick continues to the branch question', async () => {
+    const { run, calls } = mockRun({
+      search_services: (args) => {
+        const all = [
+          { service_id: 's1', name: 'Braiding and Cornrows' },
+          { service_id: 's2', name: 'Locs' },
+        ];
+        if (!args?.query) return { data: all, status: 'ok' };
+        const q = String(args.query).toLowerCase();
+        return { data: all.filter((row) => row.name.toLowerCase().includes(q.slice(0, 3))), status: 'ok' };
+      },
+      get_branch_information: () => ({
+        data: [{ branch_id: 'b1', name: 'KTDA House' }],
+        status: 'ok',
+      }),
+    });
+    const understanding = { intent: 'service_booking', entities: { service: 'Locs' } };
+    const merged = mergeContext(emptyContext(), understanding, 'Locs');
+    const stepped = await advanceBooking({
+      ctx,
+      context: merged,
+      understanding,
+      userMessage: 'Locs',
+      run,
+    });
+    expect(stepped.context.serviceId).toBe('s2');
+    expect(stepped.context.serviceName).toBe('Locs');
+    expect(stepped.clarify).toMatch(/which branch|what day/i);
+    expect(stepped.clarify).not.toMatch(/we offer/i);
+    expect(calls.filter((c) => c.name === 'search_services').length).toBe(1);
+  });
+
+  test('reuses the service highlighted in the last menu instead of listing again', async () => {
+    const { run, calls } = mockRun({
+      get_branch_information: () => ({
+        data: [{ branch_id: 'b1', name: 'KTDA House' }, { branch_id: 'b2', name: 'Westlands' }],
+        status: 'ok',
+      }),
+    });
+    const previous = {
+      ...emptyContext(),
+      offeredServices: [
+        { service_id: 's1', name: 'Braiding and Cornrows' },
+        { service_id: 's2', name: 'Locs' },
+      ],
+    };
+    const understanding = { intent: 'unknown', entities: {} };
+    const merged = mergeContext(previous, understanding, 'the second one');
+    const stepped = await advanceBooking({
+      ctx,
+      context: merged,
+      understanding,
+      userMessage: 'the second one',
+      run,
+      history: [
+        { sender_type: 'system', body: 'We offer: Braiding and Cornrows (KES 2,500); Locs (KES 4,000).' },
+        { sender_type: 'customer', body: 'the second one' },
+      ],
+    });
+    expect(stepped.context.serviceId).toBe('s2');
+    expect(stepped.context.serviceName).toBe('Locs');
+    expect(stepped.clarify).toMatch(/which branch/i);
+    expect(calls.map((c) => c.name)).toEqual(['get_branch_information']);
+  });
+
   test('asks for a clock time after the branch is chosen', async () => {
     const { run } = mockRun({
       get_branch_information: () => ({
