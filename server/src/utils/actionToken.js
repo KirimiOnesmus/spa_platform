@@ -2,6 +2,7 @@
 
 const db               = require('../config/database');
 const { generateToken, hashToken, generateId } = require('./crypto');
+const { sanitizeActionToken } = require('./actionTokenFormat');
 const logger           = require('./logger');
 
 
@@ -42,7 +43,7 @@ async function generateActionToken({
 
 async function peekActionToken(rawToken, expectedAction) {
   try {
-    const tokenHash = hashToken(rawToken);
+    const tokenHash = hashToken(sanitizeActionToken(rawToken));
     const token = await db.queryOne(
       `SELECT token_id, tenant_id, tenant_customer_id, action_type,
               reference_type, reference_id, expires_at, used_at
@@ -71,7 +72,7 @@ async function consumeActionToken(tokenId) {
 
 async function validateActionToken(rawToken, expectedAction) {
   try {
-    const tokenHash = hashToken(rawToken);
+    const tokenHash = hashToken(sanitizeActionToken(rawToken));
 
     const token = await db.queryOne(
       `SELECT token_id, tenant_id, tenant_customer_id, action_type,
@@ -114,6 +115,7 @@ async function revokeTokensForReference(referenceType, referenceId) {
 }
 
 module.exports = {
+  sanitizeActionToken,
   generateActionToken,
   validateActionToken,
   peekActionToken,

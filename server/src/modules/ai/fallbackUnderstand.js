@@ -53,6 +53,21 @@ function wantsBooking(text) {
   return /\b(unaeza|unaweza|naeza|naweza|ninaweza|nataka|ninataka|nahitaji|naitaji|nipate|niko na|nitataka)\b/.test(t);
 }
 
+function isPureGreeting(text) {
+  const t = String(text || '').trim();
+  if (!t) return false;
+  if (wantsBooking(t) || asksForOpenTimes(t) || extractTime(t) || extractDate(t)) return false;
+  return /^(hi+|hello|hey|yo|salaam|sasa|mambo|habari( yako)?|niaje|hujambo|good (morning|afternoon|evening))[\s!.]*$/i.test(t);
+}
+
+function wantsResetConversation(text) {
+  const t = String(text || '').toLowerCase();
+  if (/\b(start over|start again|start afresh|reset( the)? (chat|booking)?|new chat|clear (the )?(chat|booking)|forget (it|that)|never mind|nevermind|cancel (this|the booking|that)|stop (this|the booking)|something else|another service|different service|pick another service)\b/.test(t)) {
+    return true;
+  }
+  return isPureGreeting(text);
+}
+
 function looksLikeCatalogueList(text) {
   return /\b(what|which|who|where|how|list|show|menu|offer|price|prices|services|do you (have|offer))\b/i.test(String(text || ''));
 }
@@ -458,4 +473,6 @@ module.exports = {
   extractServiceHint,
   looksLikeServicePick,
   looksLikeCatalogueList,
+  isPureGreeting,
+  wantsResetConversation,
 };

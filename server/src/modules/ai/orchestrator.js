@@ -14,15 +14,17 @@ const { executeTool } = require('./toolRegistry');
 const {
   fallbackUnderstand,
   sanitizeUnderstanding,
+  looksLikeCatalogueList,
+  wantsResetConversation,
 } = require('./fallbackUnderstand');
 const {
+  emptyContext,
   parseContext,
   isBookingTrack,
   mergeContext,
   advanceBooking,
 } = require('./bookingFlow');
 const { resolveHighlightedService, withOfferedServices } = require('./offeredServices');
-const { looksLikeCatalogueList } = require('./fallbackUnderstand');
 const { isProductTrack, advanceProduct } = require('./productFlow');
 
 const provider = createAIProvider();
@@ -135,7 +137,7 @@ function formatFallbackReply(tenantName, toolResults, understanding, clarify, pu
       lines.push(`I held that slot for ${draftMinutes()} minutes. It is not a booking until payment is verified.`);
     }
     if (item.name === 'generate_checkout_link' && data?.checkout_url) {
-      lines.push(`Pay here: ${data.checkout_url}. I only confirm after the system verifies payment.`);
+      lines.push(`Pay here:\n${data.checkout_url}\n\nI only confirm after the system verifies payment.`);
     }
     if (item.name === 'get_order_status') {
       const orders = data?.orders || (data?.order_id ? [data] : []);
@@ -162,7 +164,12 @@ async function understandTurn({ context, userMessage, model, conversation, histo
     context: previous,
     history,
   });
-  if (highlighted?.name && !fallback.entities.service && !looksLikeCatalogueList(userMessage)) {
+  if (
+    highlighted?.name
+    && !fallback.entities.service
+    && !looksLikeCatalogueList(userMessage)
+    && !wantsResetConversation(userMessage)
+  ) {
     fallback = {
       ...fallback,
       intent: 'service_booking',
@@ -272,11 +279,13 @@ async function decideAndRunTools({ ctx, conversation, understanding, userMessage
   }
 
   if (understanding.intent === 'greeting' && !/\b(service|services|price|list|offer|book)\b/i.test(userMessage || '')) {
+    const fresh = emptyContext();
+    fresh.offeredServices = merged.offeredServices || previous.offeredServices || [];
     return {
       toolResults,
       clarify: understanding.clarify,
-      workflowState: conversation.workflow_state || AI_WORKFLOW_STATE.NEW,
-      bookingContext: merged,
+      workflowState: AI_WORKFLOW_STATE.NEW,
+      bookingContext: fresh,
       facts: { appointmentExists: false, paymentConfirmed: false },
     };
   }

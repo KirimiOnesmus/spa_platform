@@ -4,6 +4,7 @@ import Button from '../../components/ui/Button'
 import { FormField, Input, Textarea } from '../../components/ui/FormField'
 import { ErrorState, LoadingState } from '../../components/ui/States'
 import { ApiError, publicApi } from '../../lib/api'
+import { splitLinkified, checkoutHrefFromText } from '../../lib/linkify'
 
 function storageKey(slug) {
   return `spa.chat.${slug}`
@@ -111,9 +112,25 @@ export default function ChatPage() {
     <div className="min-h-screen bg-slate-950 text-slate-100 flex justify-center px-4 py-8">
       <div className="w-full max-w-lg space-y-4">
         <div className="rounded-2xl overflow-hidden border border-slate-800">
-          <div className="px-5 py-4" style={{ background: primary, color: secondary }}>
-            <p className="text-xs tracking-[0.2em] font-semibold">{salon?.name || 'SALON'}</p>
-            <p className="text-sm mt-1 opacity-90">Chat with the salon</p>
+          <div className="px-5 py-4 flex items-start justify-between gap-3" style={{ background: primary, color: secondary }}>
+            <div>
+              <p className="text-xs tracking-[0.2em] font-semibold">{salon?.name || 'SALON'}</p>
+              <p className="text-sm mt-1 opacity-90">Chat with the salon</p>
+            </div>
+            {started && (
+              <button
+                type="button"
+                className="text-xs font-semibold opacity-90 hover:opacity-100 underline underline-offset-2"
+                onClick={() => {
+                  setSessionToken(null)
+                  setMessages([])
+                  setStarted(false)
+                  try { window.localStorage.removeItem(storageKey(slug)) } catch { /* ignore */ }
+                }}
+              >
+                New chat
+              </button>
+            )}
           </div>
           <div className="bg-slate-900 p-5 space-y-4">
             {error && <ErrorState message={error} />}
@@ -136,13 +153,39 @@ export default function ChatPage() {
                 <div className="space-y-3 max-h-[420px] overflow-y-auto">
                   {messages.map((msg) => (
                     <div key={msg.message_id} className={msg.sender_type === 'customer' ? 'text-right' : ''}>
-                      <div className={`inline-block max-w-[85%] rounded-2xl px-3.5 py-2.5 text-sm ${
+                      <div className={`inline-block max-w-[85%] rounded-2xl px-3.5 py-2.5 text-sm whitespace-pre-wrap ${
                         msg.sender_type === 'customer'
                           ? 'bg-indigo-600 text-white'
                           : 'bg-slate-800 text-slate-100'
                       }`}>
-                        {msg.body}
+                        {splitLinkified(msg.body).map((part, index) => (
+                          part.type === 'link' ? (
+                            <a
+                              key={`${msg.message_id}-${index}`}
+                              href={part.href}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="underline underline-offset-2 break-all"
+                            >
+                              {part.value}
+                            </a>
+                          ) : (
+                            <span key={`${msg.message_id}-${index}`}>{part.value}</span>
+                          )
+                        ))}
                       </div>
+                      {msg.sender_type !== 'customer' && checkoutHrefFromText(msg.body) && (
+                        <div className="mt-2">
+                          <a
+                            href={checkoutHrefFromText(msg.body)}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex rounded-full bg-indigo-600 px-3 py-1 text-xs font-semibold text-white"
+                          >
+                            Pay now
+                          </a>
+                        </div>
+                      )}
                     </div>
                   ))}
                   <div ref={bottomRef} />

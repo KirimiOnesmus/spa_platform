@@ -561,6 +561,8 @@ async function getCheckoutByToken(ctx) {
     ctxUserBranches: null,
     ctxParams: { holdId: tokenRecord.reference_id },
   });
+  const tenantRepo = require('../../repositories/tenant.repository');
+  const tenant = await tenantRepo.findById(tokenRecord.tenant_id);
   const hold = status.data?.hold || {};
   const payment = status.data?.payment;
   return {
@@ -568,6 +570,10 @@ async function getCheckoutByToken(ctx) {
     data: {
       kind: 'booking_hold',
       holdId: tokenRecord.reference_id,
+      salonName: tenant?.name || null,
+      primaryColor: tenant?.primary_color || null,
+      secondaryColor: tenant?.secondary_color || null,
+      logoPath: tenant?.logo_path || null,
       serviceName: hold.service_name || null,
       branchName: hold.branch_name || null,
       staffName: hold.staff_name || null,

@@ -6,6 +6,8 @@
  * access token to localStorage.
  */
 
+import { sanitizePublicToken } from './publicToken'
+
 // VITE_API_BASE_URL is the API root without the version segment. Relative by
 // default so dev requests flow through the Vite proxy.
 const API_ROOT = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/+$/, '')
@@ -468,9 +470,9 @@ export const publicApi = {
     return api.post(`/public/chat/${slug}/messages`, body, { headers: { 'X-Chat-Token': sessionToken } })
   },
   catalogue(slug) { return api.get(`/public/catalogue/${slug}`) },
-  getCheckout(token) { return api.get(`/public/checkout/${token}`) },
-  startCheckout(token, body) { return api.post(`/public/checkout/${token}/pay`, body) },
-  checkoutStatus(token) { return api.get(`/public/checkout/${token}/status`) },
+  getCheckout(token) { return api.get(`/public/checkout/${encodeURIComponent(sanitizePublicToken(token))}`) },
+  startCheckout(token, body) { return api.post(`/public/checkout/${encodeURIComponent(sanitizePublicToken(token))}/pay`, body) },
+  checkoutStatus(token) { return api.get(`/public/checkout/${encodeURIComponent(sanitizePublicToken(token))}/status`) },
 }
 
 export const conversationsApi = {

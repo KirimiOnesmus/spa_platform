@@ -1,6 +1,7 @@
 'use strict';
 
 const { pickNamedRow } = require('./tools/catalogueSearch');
+const { looksLikeCatalogueList, looksLikeServicePick, wantsResetConversation } = require('./fallbackUnderstand');
 
 function snapshotServices(rows) {
   return (Array.isArray(rows) ? rows : [])
@@ -93,10 +94,11 @@ function resolveOfferedList(context, history) {
 function resolveHighlightedService({ userMessage, understanding, context, history = [] }) {
   const offered = resolveOfferedList(context, history);
   const hint = understanding?.entities?.service || userMessage;
-  return pickFromOffered(hint, offered)
-    || pickFromOffered(userMessage, offered)
-    || mentionedInHistory(history, offered)
-    || null;
+  const direct = pickFromOffered(hint, offered) || pickFromOffered(userMessage, offered);
+  if (direct) return direct;
+  if (wantsResetConversation(userMessage) || looksLikeCatalogueList(userMessage)) return null;
+  if (looksLikeServicePick(userMessage)) return null;
+  return mentionedInHistory(history, offered) || null;
 }
 
 function withOfferedServices(context, toolResults) {

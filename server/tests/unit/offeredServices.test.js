@@ -41,6 +41,26 @@ describe('offered services from the conversation', () => {
     expect(picked.name).toBe('Locs');
   });
 
+  test('does not keep Locs when the customer greets or names another service', () => {
+    const history = [
+      { sender_type: 'system', body: 'We offer: Braiding and Cornrows (KES 2,500); Locs (KES 4,000).' },
+      { sender_type: 'customer', body: 'Locs' },
+      { sender_type: 'system', body: 'No stylist at this branch is assigned to Locs yet.' },
+    ];
+    expect(resolveHighlightedService({
+      userMessage: 'Hello',
+      understanding: { entities: {} },
+      context: { offeredServices: offered },
+      history,
+    })).toBeNull();
+    expect(resolveHighlightedService({
+      userMessage: 'Hair service',
+      understanding: { entities: { service: 'Hair service' } },
+      context: { offeredServices: offered },
+      history,
+    })).toBeNull();
+  });
+
   test('stores live search hits on the booking context', () => {
     const next = withOfferedServices({ serviceId: null }, [{
       name: 'search_services',

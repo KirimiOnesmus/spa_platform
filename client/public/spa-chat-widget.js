@@ -34,6 +34,29 @@
     return node;
   }
 
+  function linkify(text) {
+    var raw = String(text || '');
+    var re = /https?:\/\/[^\s<>"']+/gi;
+    var nodes = [];
+    var last = 0;
+    var match;
+    while ((match = re.exec(raw))) {
+      if (match.index > last) nodes.push(raw.slice(last, match.index));
+      var href = match[0].replace(/[.,;:!?)]+$/g, '');
+      var trailing = match[0].slice(href.length);
+      nodes.push(el('a', {
+        href: href,
+        target: '_blank',
+        rel: 'noreferrer',
+        style: 'color:#c4b5fd;text-decoration:underline;word-break:break-all;',
+      }, [href]));
+      if (trailing) nodes.push(trailing);
+      last = match.index + match[0].length;
+    }
+    if (last < raw.length) nodes.push(raw.slice(last));
+    return nodes.length ? nodes : [raw];
+  }
+
   function request(path, options) {
     var opts = options || {};
     var headers = Object.assign({ 'Content-Type': 'application/json' }, opts.headers || {});
@@ -65,8 +88,18 @@
     var panel = el('div', {
       style: 'margin-top:10px;width:320px;max-width:calc(100vw - 32px);background:#0f172a;color:#e2e8f0;border:1px solid #1e293b;border-radius:16px;overflow:hidden;',
     });
-    var header = el('div', { style: 'padding:12px 14px;background:#4c1d95;color:#c9a227;font-size:13px;font-weight:600;' }, [
-      (salon && salon.name) || 'Salon chat',
+    var header = el('div', { style: 'padding:12px 14px;background:#4c1d95;color:#c9a227;font-size:13px;font-weight:600;display:flex;align-items:center;justify-content:space-between;gap:8px;' }, [
+      el('span', {}, [(salon && salon.name) || 'Salon chat']),
+      sessionToken ? el('button', {
+        type: 'button',
+        style: 'background:transparent;color:#c9a227;border:1px solid #c9a227;border-radius:999px;padding:4px 8px;font-size:11px;cursor:pointer;',
+        onclick: function () {
+          sessionToken = null;
+          messages = [];
+          try { window.localStorage.removeItem(storageKey); } catch (e) { /* ignore */ }
+          render();
+        },
+      }, ['New chat']) : null,
     ]);
     panel.appendChild(header);
 
@@ -106,7 +139,7 @@
         body.appendChild(el('div', { style: 'margin:6px 0;text-align:' + (mine ? 'right' : 'left') + ';' }, [
           el('div', {
             style: 'display:inline-block;max-width:85%;padding:8px 10px;border-radius:12px;background:' + (mine ? '#4f46e5' : '#1e293b') + ';',
-          }, [msg.body || '']),
+          }, linkify(msg.body || '')),
         ]));
       });
       var draft = el('textarea', { rows: '3', placeholder: 'Write a message…', style: 'width:100%;margin-top:8px;padding:8px;border-radius:8px;border:1px solid #334155;background:#020617;color:#e2e8f0;' });

@@ -585,4 +585,115 @@ describe('Booking AI conversation steps', () => {
     expect(stepped.clarify).toMatch(/reserve/i);
     expect(stepped.clarify).not.toMatch(/10-minute hold is in place/i);
   });
+
+  test('Hello after a stuck Locs booking starts over instead of repeating no-staff copy', async () => {
+    const { run, calls } = mockRun({
+      check_service_availability: () => ({
+        data: { available: false, staff: [], suggestions: [], suggestions_by_day: [], total_qualified: 0 },
+        status: 'ok',
+      }),
+      release_booking_hold: () => ({ data: { status: 'released' }, status: 'ok' }),
+    });
+    const stuck = {
+      ...emptyContext(),
+      serviceId: 's2',
+      serviceName: 'Locs',
+      branchId: 'b1',
+      branchName: 'KTDA House',
+      date: '2026-09-11',
+      slotPromptShown: true,
+      bookingBlocked: 'no_staff',
+      offeredServices: [{ service_id: 's2', name: 'Locs' }],
+    };
+    const merged = mergeContext(stuck, { intent: 'greeting', entities: {} }, 'Hello');
+    expect(merged.serviceId).toBeNull();
+    expect(merged.resetRequested).toBe(true);
+    const stepped = await advanceBooking({
+      ctx,
+      context: merged,
+      understanding: { intent: 'greeting', entities: {} },
+      userMessage: 'Hello',
+      run,
+    });
+    expect(stepped.context.serviceId).toBeNull();
+    expect(stepped.context.serviceName).toBeNull();
+    expect(stepped.clarify).toMatch(/start over/i);
+    expect(stepped.clarify).not.toMatch(/Locs/i);
+    expect(calls.some((c) => c.name === 'check_service_availability')).toBe(false);
+  });
+
+  test('Hair service after Locs searches the new service instead of repeating Locs', async () => {
+    const { run, calls } = mockRun({
+      search_services: (args) => {
+        const q = String(args?.query || '').toLowerCase();
+        if (q.includes('hair')) {
+          return { data: [{ service_id: 's3', name: 'Hair service' }], status: 'ok' };
+        }
+        return { data: [{ service_id: 's2', name: 'Locs' }], status: 'ok' };
+      },
+      check_service_availability: (args) => ({
+        data: {
+          available: true,
+          suggestions: args.serviceId === 's3' ? ['10:00', '14:00'] : [],
+          suggestions_by_day: [],
+          total_qualified: args.serviceId === 's3' ? 2 : 0,
+          duration_minutes: 60,
+        },
+        status: 'ok',
+      }),
+    });
+    const stuck = {
+      ...emptyContext(),
+      serviceId: 's2',
+      serviceName: 'Locs',
+      branchId: 'b1',
+      branchName: 'KTDA House',
+      date: '2026-09-11',
+      slotPromptShown: true,
+      bookingBlocked: 'no_staff',
+      offeredServices: [
+        { service_id: 's2', name: 'Locs' },
+        { service_id: 's3', name: 'Hair service' },
+      ],
+    };
+    const understanding = { intent: 'service_booking', entities: { service: 'Hair service' } };
+    const stepped = await advanceBooking({
+      ctx,
+      context: mergeContext(stuck, understanding, 'Hair service'),
+      understanding,
+      userMessage: 'Hair service',
+      run,
+    });
+    expect(stepped.context.serviceName).toBe('Hair service');
+    expect(stepped.context.serviceId).toBe('s3');
+    expect(stepped.clarify).toMatch(/Hair service/);
+    expect(stepped.clarify).not.toMatch(/No stylist at this branch is assigned to Locs/i);
+    const availability = calls.find((c) => c.name === 'check_service_availability');
+    expect(availability.args.serviceId).toBe('s3');
+  });
+
+  test('start over releases a hold and clears booking context', async () => {
+    const { run, calls } = mockRun({
+      release_booking_hold: () => ({ data: { holdId: 'h1', status: 'released' }, status: 'ok' }),
+    });
+    const holding = {
+      ...emptyContext(),
+      serviceId: 's2',
+      serviceName: 'Locs',
+      branchId: 'b1',
+      date: '2026-09-11',
+      holdId: 'h1',
+    };
+    const stepped = await advanceBooking({
+      ctx,
+      context: mergeContext(holding, { intent: 'unknown', entities: {} }, 'start over'),
+      understanding: { intent: 'unknown', entities: {} },
+      userMessage: 'start over',
+      run,
+    });
+    expect(calls.some((c) => c.name === 'release_booking_hold')).toBe(true);
+    expect(stepped.context.holdId).toBeNull();
+    expect(stepped.context.serviceId).toBeNull();
+    expect(stepped.clarify).toMatch(/start over/i);
+  });
 });

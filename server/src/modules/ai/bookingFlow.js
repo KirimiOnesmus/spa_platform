@@ -2,9 +2,9 @@
 
 const aiConfig = require('../../config/ai');
 const { AI_WORKFLOW_STATE } = require('../../config/constants');
-const { extractDate, extractTime, coerceClockTime, customerConfirmsHold, wantsBooking, wantsReplaceHold, wantsChangeSlot, asksForOpenTimes, looksLikeCatalogueList } = require('./fallbackUnderstand');
+const { resolveHighlightedService, pickFromOffered } = require('./offeredServices');
 const { pickNamedRow } = require('./tools/catalogueSearch');
-const { resolveHighlightedService } = require('./offeredServices');
+const { extractDate, extractTime, coerceClockTime, customerConfirmsHold, wantsBooking, wantsReplaceHold, wantsChangeSlot, asksForOpenTimes, looksLikeCatalogueList, looksLikeServicePick, wantsResetConversation } = require('./fallbackUnderstand');
 const { normalizePhone } = require('../../utils/phone');
 const { advancePayment } = require('./paymentFlow');
 
@@ -22,6 +22,9 @@ function emptyContext() {
     phone: null,
     awaitingHoldConfirm: false,
     offeredServices: [],
+    bookingBlocked: null,
+    slotPromptShown: false,
+    resetRequested: false,
   };
 }
 
@@ -39,9 +42,22 @@ function isBookingIntent(intent) {
   return intent === 'service_booking' || intent === 'availability_check' || intent === 'booking_change';
 }
 
+function hasBookingProgress(context) {
+  return Boolean(
+    context?.serviceId
+    || context?.branchId
+    || context?.date
+    || context?.time
+    || context?.holdId
+    || context?.awaitingHoldConfirm
+    || context?.resetRequested
+  );
+}
+
 function isBookingTrack(understanding, context, userMessage, history) {
   if (understanding?.intent === 'human_handoff') return false;
   if (understanding?.intent === 'product_information' || understanding?.intent === 'order_information') return false;
+  if (wantsResetConversation(userMessage) && hasBookingProgress(context)) return true;
   if (looksLikeCatalogueList(userMessage) && !understanding?.entities?.service && !context?.serviceId) {
     return Boolean(context.holdId || context.awaitingHoldConfirm);
   }
@@ -51,7 +67,11 @@ function isBookingTrack(understanding, context, userMessage, history) {
   if (understanding?.intent === 'service_information' || understanding?.intent === 'business_information' || understanding?.intent === 'greeting') {
     return Boolean(context.holdId || context.awaitingHoldConfirm);
   }
-  if (context.serviceId || context.awaitingHoldConfirm || context.holdId) return true;
+  if (context.holdId || context.awaitingHoldConfirm) return true;
+  if (context.serviceId && (asksForOpenTimes(userMessage) || extractTime(userMessage) || extractDate(userMessage, new Date(), context.date) || wantsChangeSlot(userMessage) || looksLikeServicePick(userMessage))) {
+    return true;
+  }
+  if (context.serviceId && understanding?.intent === 'service_booking') return true;
   return isBookingIntent(understanding?.intent);
 }
 
@@ -66,11 +86,19 @@ function resolvePhone(context, ctx) {
 }
 
 function mergeContext(previous, understanding, userMessage) {
-  const next = { ...emptyContext(), ...previous };
+  if (wantsResetConversation(userMessage) && hasBookingProgress(previous) && !extractTime(userMessage) && !extractDate(userMessage, new Date(), previous?.date)) {
+    return {
+      ...emptyContext(),
+      offeredServices: previous.offeredServices || [],
+      holdId: previous.holdId || null,
+      resetRequested: true,
+    };
+  }
+  const next = { ...emptyContext(), ...previous, resetRequested: false };
   const entities = understanding?.entities || {};
   if (entities.service) next.serviceQuery = entities.service;
   if (entities.branch) next.branchQuery = entities.branch;
-  else if (next.serviceId && !next.branchId && !extractDate(userMessage, new Date(), next.date) && !extractTime(userMessage) && !customerConfirmsHold(userMessage) && !wantsChangeSlot(userMessage)) {
+  else if (next.serviceId && !next.branchId && !extractDate(userMessage, new Date(), next.date) && !extractTime(userMessage) && !customerConfirmsHold(userMessage) && !wantsChangeSlot(userMessage) && !wantsResetConversation(userMessage) && looksLikeServicePick(userMessage)) {
     next.branchQuery = String(userMessage || '').trim() || next.branchQuery;
   }
   const previousDate = next.date;
@@ -178,6 +206,33 @@ function openTimesCopy({
   return `I could not find a free slot for ${service} on ${date} or later this week. Try another day, or a team member can help.`;
 }
 
+function wantsDifferentService(userMessage, context, understanding) {
+  if (!context?.serviceId) return false;
+  if (normalizePhone(userMessage)) return false;
+  if (understanding?.entities?.branch) return false;
+  if (!context.branchId) return false;
+  if (extractTime(userMessage) || asksForOpenTimes(userMessage) || customerConfirmsHold(userMessage) || wantsChangeSlot(userMessage) || wantsResetConversation(userMessage)) {
+    return false;
+  }
+  if (extractDate(userMessage, new Date()) && !understanding?.entities?.service) return false;
+
+  const current = String(context.serviceName || '').toLowerCase();
+  const offered = Array.isArray(context.offeredServices) ? context.offeredServices : [];
+  const picked = pickFromOffered(userMessage, offered) || pickFromOffered(understanding?.entities?.service, offered);
+  if (picked?.name) {
+    const name = picked.name.toLowerCase();
+    if (picked.service_id && picked.service_id === context.serviceId) return false;
+    if (name === current || (current && (current.includes(name) || name.includes(current)))) return false;
+    return true;
+  }
+
+  const named = String(understanding?.entities?.service || '').trim();
+  if (!named) return false;
+  const raw = named.toLowerCase();
+  if (raw === current || current.includes(raw) || raw.includes(current)) return false;
+  return looksLikeServicePick(userMessage);
+}
+
 function serviceQuery(context, userMessage, understanding, history) {
   const highlighted = resolveHighlightedService({ userMessage, understanding, context, history });
   if (highlighted?.name) return highlighted.name;
@@ -190,6 +245,31 @@ async function advanceBooking({ ctx, context, understanding, userMessage, run, h
   const next = { ...context };
   next.missing = null;
   let replaceHoldId = null;
+
+  if (next.resetRequested || (wantsResetConversation(userMessage) && hasBookingProgress(next))) {
+    if (next.holdId) {
+      await run('release_booking_hold', { holdId: next.holdId });
+    }
+    const fresh = emptyContext();
+    fresh.offeredServices = next.offeredServices || [];
+    return {
+      context: fresh,
+      clarify: 'Sure — we can start over. What would you like to book or ask about?',
+      workflowState: AI_WORKFLOW_STATE.NEW,
+    };
+  }
+
+  if (wantsDifferentService(userMessage, next, understanding)) {
+    next.serviceId = null;
+    next.serviceName = null;
+    next.serviceQuery = understanding?.entities?.service || userMessage;
+    next.time = null;
+    next.staffId = null;
+    next.staffName = null;
+    next.awaitingHoldConfirm = false;
+    next.bookingBlocked = null;
+    next.slotPromptShown = false;
+  }
 
   const phoneOnly = Boolean(normalizePhone(userMessage));
   const newClock = Boolean(
@@ -283,6 +363,27 @@ async function advanceBooking({ ctx, context, understanding, userMessage, run, h
   }
 
   if (!next.time) {
+    const dateThisTurn = Boolean(
+      extractDate(userMessage, new Date())
+      || understanding?.entities?.date
+    );
+    const shouldListSlots = asksForOpenTimes(userMessage) || dateThisTurn || !next.slotPromptShown;
+    if (next.bookingBlocked === 'no_staff' && !asksForOpenTimes(userMessage) && !dateThisTurn) {
+      next.missing = 'service';
+      return {
+        context: next,
+        clarify: `I still cannot book ${next.serviceName} at ${next.branchName || 'this branch'} because no stylist is assigned. Pick another service, or say start over.`,
+        workflowState: AI_WORKFLOW_STATE.SERVICE_SELECTED,
+      };
+    }
+    if (!shouldListSlots) {
+      next.missing = 'time';
+      return {
+        context: next,
+        clarify: `What time would you like ${next.serviceName} on ${next.date}? Or say start over to begin again.`,
+        workflowState: AI_WORKFLOW_STATE.BRANCH_SELECTED,
+      };
+    }
     const availability = await run('check_service_availability', {
       serviceId: next.serviceId,
       branchId: next.branchId,
@@ -291,6 +392,12 @@ async function advanceBooking({ ctx, context, understanding, userMessage, run, h
     });
     const data = availability?.data || {};
     next.missing = 'time';
+    next.slotPromptShown = true;
+    if (Number(data.total_qualified) === 0 && !(data.suggestions || []).length && !(data.suggestions_by_day || []).length) {
+      next.bookingBlocked = 'no_staff';
+    } else {
+      next.bookingBlocked = null;
+    }
     return {
       context: next,
       clarify: openTimesCopy({
@@ -406,6 +513,7 @@ module.exports = {
   emptyContext,
   parseContext,
   isBookingTrack,
+  hasBookingProgress,
   mergeContext,
   coerceClockTime,
   advanceBooking,

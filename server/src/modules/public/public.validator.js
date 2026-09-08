@@ -2,19 +2,32 @@
 
 const Joi = require('joi');
 const { phoneSchema } = require('../../utils/phone');
+const { sanitizeActionToken } = require('../../utils/actionTokenFormat');
 
-const getBookingByTokenParams = Joi.object({ token: Joi.string().hex().length(64).required() });
+const actionTokenSchema = Joi.string().trim().required().custom((value, helpers) => {
+  const cleaned = sanitizeActionToken(value);
+  if (!/^[a-f0-9]{64}$/.test(cleaned)) {
+    return helpers.error('any.custom');
+  }
+  return cleaned;
+}).messages({
+  'any.custom': 'This payment link is invalid or has expired',
+  'string.empty': 'This payment link is invalid or has expired',
+  'any.required': 'This payment link is invalid or has expired',
+});
 
-const checkoutTokenParams = Joi.object({ token: Joi.string().hex().length(64).required() });
+const getBookingByTokenParams = Joi.object({ token: actionTokenSchema });
+
+const checkoutTokenParams = Joi.object({ token: actionTokenSchema });
 
 const checkoutPayBody = Joi.object({
   phone: phoneSchema(Joi).required(),
   customerName: Joi.string().trim().max(150).allow('', null).optional(),
 });
 
-const getOrderByTokenParams = Joi.object({ token: Joi.string().hex().length(64).required() });
+const getOrderByTokenParams = Joi.object({ token: actionTokenSchema });
 
-const submitRatingParams = Joi.object({ token: Joi.string().hex().length(64).required() });
+const submitRatingParams = Joi.object({ token: actionTokenSchema });
 
 const submitRatingBody = Joi.object({
     score:   Joi.number().integer().min(1).max(5).required(),

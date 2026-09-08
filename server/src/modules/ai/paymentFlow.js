@@ -117,7 +117,7 @@ async function advancePayment({ ctx, context, userMessage, run }) {
       return {
         context: next,
         facts,
-        clarify: `Pay ${kes} on this checkout link: ${pay.data.checkout_url}. I will only confirm after payment is verified. The hold is not a booking yet.`,
+        clarify: `Pay ${kes} using this checkout link\n${pay.data.checkout_url}\n\nTap the link to open the payment page. I will only confirm after payment is verified. The hold is not a booking yet.`,
         workflowState: AI_WORKFLOW_STATE.PAYMENT_PENDING,
       };
     }
