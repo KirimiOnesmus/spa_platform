@@ -86,13 +86,13 @@ export default function PaymentsPage() {
 
   const refs = form?.referenceType === 'order' ? orders : appointments
   const cols = [
-    { key: 'id', label: 'Payment', render: (r) => <span className="font-mono text-xs">{String(r.payment_id).slice(0, 8)}</span> },
-    { key: 'method', label: 'Method', render: (r) => r.payment_method },
-    { key: 'amount', label: 'Amount', render: (r) => <span className="text-emerald-400">{money(r.amount)}</span> },
-    { key: 'ref', label: 'For', render: (r) => `${r.reference_type}` },
-    { key: 'branch', label: 'Branch', render: (r) => r.branch_name || '—' },
-    { key: 'date', label: 'Date', render: (r) => formatDate(r.created_at) },
-    { key: 'status', label: 'Status', render: (r) => <StatusBadge status={r.status} /> },
+    { key: 'method', label: 'Method', priority: 'primary', mobileSlot: 'title', render: (r) => r.payment_method },
+    { key: 'amount', label: 'Amount', priority: 'primary', mobileSlot: 'value', align: 'right', render: (r) => <span className="text-emerald-400">{money(r.amount)}</span> },
+    { key: 'status', label: 'Status', priority: 'primary', mobileSlot: 'status', render: (r) => <StatusBadge status={r.status} /> },
+    { key: 'date', label: 'Date', priority: 'secondary', mobileSlot: 'meta', render: (r) => formatDate(r.created_at) },
+    { key: 'id', label: 'Payment', priority: 'supporting', mobileSlot: 'expand', render: (r) => <span className="font-mono text-xs">{String(r.payment_id).slice(0, 8)}</span> },
+    { key: 'ref', label: 'For', priority: 'supporting', mobileSlot: 'expand', render: (r) => `${r.reference_type}` },
+    { key: 'branch', label: 'Branch', priority: 'supporting', mobileSlot: 'expand', render: (r) => r.branch_name || '—' },
   ]
 
   if (loading) return <LoadingState label="Loading payments…" />

@@ -46,12 +46,12 @@ export default function ReviewsPage() {
 
   const filtered = rows.filter((r) => [r.customer_name, r.comment, r.subject_name].some((v) => String(v || '').toLowerCase().includes(search.toLowerCase())))
   const cols = [
-    { key: 'customer', label: 'Customer', render: (r) => r.customer_name },
-    { key: 'subject', label: 'About', render: (r) => r.subject_name || r.rating_type },
-    { key: 'score', label: 'Score', render: (r) => `${r.score}/5` },
-    { key: 'comment', label: 'Feedback', render: (r) => <span className="line-clamp-2">{r.comment || '—'}</span> },
-    { key: 'status', label: 'Testimonial', render: (r) => <StatusBadge status={r.published_as_testimonial ? 'published' : 'draft'} /> },
-    { key: 'date', label: 'Date', render: (r) => formatDate(r.created_at) },
+    { key: 'customer', label: 'Customer', priority: 'primary', mobileSlot: 'title', render: (r) => r.customer_name },
+    { key: 'score', label: 'Score', priority: 'primary', mobileSlot: 'value', align: 'right', render: (r) => `${r.score}/5` },
+    { key: 'status', label: 'Testimonial', priority: 'primary', mobileSlot: 'status', render: (r) => <StatusBadge status={r.published_as_testimonial ? 'published' : 'draft'} /> },
+    { key: 'date', label: 'Date', priority: 'secondary', mobileSlot: 'meta', render: (r) => formatDate(r.created_at) },
+    { key: 'subject', label: 'About', priority: 'secondary', mobileSlot: 'expand', render: (r) => r.subject_name || r.rating_type },
+    { key: 'comment', label: 'Feedback', priority: 'supporting', mobileSlot: 'expand', render: (r) => <span className="line-clamp-2">{r.comment || '—'}</span> },
   ]
 
   if (loading) return <LoadingState label="Loading reviews…" />

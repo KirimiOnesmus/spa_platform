@@ -106,15 +106,15 @@ export default function AppointmentsPage() {
   }, [rows, search])
 
   const cols = [
-    { key: 'id', label: 'Ref', render: (r) => <span className="font-mono text-xs text-indigo-300">{publicBookingRef(r.appointment_id)}</span> },
-    { key: 'when', label: 'When', render: (r) => <span className="flex items-center gap-1.5"><RiTimeLine className="text-slate-600" />{formatDate(r.scheduled_date)} {formatTime(r.scheduled_time)}</span> },
-    { key: 'source', label: 'Source', render: (r) => r.booking_source ? String(r.booking_source).replace('_', ' ') : '—' },
-    { key: 'customer', label: 'Customer', render: (r) => <span className="font-medium text-slate-200">{r.customer_name}</span> },
-    { key: 'service', label: 'Service', render: (r) => r.service_name },
-    { key: 'staff', label: 'Staff', render: (r) => r.staff_name || <span className="text-amber-400">Unassigned</span> },
-    { key: 'branch', label: 'Branch', render: (r) => r.branch_name },
-    { key: 'price', label: 'Price', render: (r) => <span className="text-emerald-400">{money(r.price)}</span> },
-    { key: 'status', label: 'Status', render: (r) => <StatusBadge status={r.status} /> },
+    { key: 'id', label: 'Ref', priority: 'supporting', mobileSlot: 'expand', render: (r) => <span className="font-mono text-xs text-indigo-300">{publicBookingRef(r.appointment_id)}</span> },
+    { key: 'customer', label: 'Customer', priority: 'primary', mobileSlot: 'title', render: (r) => <span className="font-medium text-slate-200">{r.customer_name}</span> },
+    { key: 'price', label: 'Price', priority: 'primary', mobileSlot: 'value', align: 'right', render: (r) => <span className="text-emerald-400">{money(r.price)}</span> },
+    { key: 'status', label: 'Status', priority: 'primary', mobileSlot: 'status', render: (r) => <StatusBadge status={r.status} /> },
+    { key: 'when', label: 'When', priority: 'secondary', mobileSlot: 'meta', render: (r) => <span className="flex items-center gap-1.5"><RiTimeLine className="text-slate-600" />{formatDate(r.scheduled_date)} {formatTime(r.scheduled_time)}</span> },
+    { key: 'service', label: 'Service', priority: 'secondary', mobileSlot: 'expand', render: (r) => r.service_name },
+    { key: 'staff', label: 'Staff', priority: 'supporting', mobileSlot: 'expand', render: (r) => r.staff_name || <span className="text-amber-400">Unassigned</span> },
+    { key: 'branch', label: 'Branch', priority: 'supporting', mobileSlot: 'expand', render: (r) => r.branch_name },
+    { key: 'source', label: 'Source', priority: 'supporting', mobileSlot: 'expand', render: (r) => r.booking_source ? String(r.booking_source).replace('_', ' ') : '—' },
   ]
 
   function downloadReport() {

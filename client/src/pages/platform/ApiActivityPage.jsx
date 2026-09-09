@@ -9,6 +9,7 @@ import {
 } from "react-icons/ri";
 import { Input, Select } from "../../components/ui/FormField";
 import Button from "../../components/ui/Button";
+import { Table, TablePagination, TableSkeleton } from "../../components/ui/DataTable";
 import { platformApi } from "../../lib/api";
 import { tenantIdOf } from "../../lib/records";
 import {
@@ -252,80 +253,45 @@ export default function ApiActivityPage() {
           </p>
         </div>
         {loading ? (
-          <div className="p-8 text-sm text-slate-500">Loading activity…</div>
+          <TableSkeleton />
         ) : events.length === 0 ? (
           <EmptyState
             title="No API requests recorded yet"
             description="Requests appear after a tenant frontend or integration calls /api/v1/integrations with X-Client-Key and X-Client-Secret (or HTTP Basic)."
           />
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-slate-800 text-left text-xs uppercase tracking-widest text-slate-600">
-                  <th className="px-5 py-3">Time</th>
-                  <th className="px-5 py-3">Request</th>
-                  <th className="px-5 py-3">Client / Tenant</th>
-                  <th className="px-5 py-3">Status</th>
-                  <th className="px-5 py-3">Latency</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-800">
-                {events.map((event) => (
-                  <tr
-                    key={event.logId}
-                    className="hover:bg-slate-800/40 cursor-pointer"
-                    onClick={() => setSelected(event)}
-                  >
-                    <td className="px-5 py-3.5 text-slate-400 whitespace-nowrap">{formatDate(event.createdAt)}</td>
-                    <td className="px-5 py-3.5">
-                      <p className="text-slate-200 font-medium">
-                        {event.method} {event.path}
-                      </p>
-                      {event.errorMessage && (
-                        <p className="text-xs text-red-300 mt-1 truncate max-w-md">{event.errorMessage}</p>
-                      )}
-                    </td>
-                    <td className="px-5 py-3.5">
-                      <p className="text-slate-200">{event.clientName || event.clientKey || "Unknown client"}</p>
-                      <p className="text-xs text-slate-500 mt-1">{event.tenantName || "—"}</p>
-                    </td>
-                    <td className="px-5 py-3.5">
-                      <span className={`inline-flex px-2 py-0.5 rounded-md border text-xs font-semibold ${outcomeClass(event.outcome)}`}>
-                        {event.statusCode} · {event.outcome}
-                      </span>
-                    </td>
-                    <td className="px-5 py-3.5 text-slate-400">{event.durationMs} ms</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <Table
+            cols={[
+              { key: 'request', label: 'Request', priority: 'primary', mobileSlot: 'title', render: (event) => (
+                <div>
+                  <p className="text-slate-200 font-medium">{event.method} {event.path}</p>
+                  {event.errorMessage && <p className="text-xs text-red-300 mt-1 truncate max-w-md">{event.errorMessage}</p>}
+                </div>
+              ) },
+              { key: 'status', label: 'Status', priority: 'primary', mobileSlot: 'status', render: (event) => (
+                <span className={`inline-flex px-2 py-0.5 rounded-md border text-xs font-semibold ${outcomeClass(event.outcome)}`}>
+                  {event.statusCode} · {event.outcome}
+                </span>
+              ) },
+              { key: 'createdAt', label: 'Time', priority: 'secondary', mobileSlot: 'meta', render: (event) => formatDate(event.createdAt) },
+              { key: 'client', label: 'Client / Tenant', priority: 'secondary', mobileSlot: 'expand', render: (event) => (
+                <div>
+                  <p className="text-slate-200">{event.clientName || event.clientKey || "Unknown client"}</p>
+                  <p className="text-xs text-slate-500 mt-1">{event.tenantName || "—"}</p>
+                </div>
+              ) },
+              { key: 'durationMs', label: 'Latency', priority: 'supporting', mobileSlot: 'expand', align: 'right', render: (event) => `${event.durationMs} ms` },
+            ]}
+            rows={events.map((event) => ({ ...event, id: event.logId }))}
+            onRowClick={(event) => setSelected(event)}
+          />
         )}
       </div>
-      {meta.pages > 1 && (
-        <div className="flex items-center justify-between text-sm text-slate-500">
-          <span>Page {meta.page} of {meta.pages}</span>
-          <div className="flex gap-2">
-            <Button
-              variant="secondary"
-              size="sm"
-              disabled={meta.page <= 1}
-              onClick={() => setMeta((m) => ({ ...m, page: m.page - 1 }))}
-            >
-              Previous
-            </Button>
-            <Button
-              variant="secondary"
-              size="sm"
-              disabled={meta.page >= meta.pages}
-              onClick={() => setMeta((m) => ({ ...m, page: m.page + 1 }))}
-            >
-              Next
-            </Button>
-          </div>
-        </div>
-      )}
+      <TablePagination
+        page={meta.page}
+        pages={meta.pages}
+        onPageChange={(page) => setMeta((m) => ({ ...m, page }))}
+      />
       <EventModal event={selected} onClose={() => setSelected(null)} />
       <p className="text-xs text-slate-600">
         Diagnose a client from its record:{" "}

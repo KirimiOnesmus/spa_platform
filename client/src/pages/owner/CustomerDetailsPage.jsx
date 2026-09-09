@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { RiArrowLeftLine, RiGiftLine } from 'react-icons/ri'
 import Button from '../../components/ui/Button'
 import StatusBadge from '../../components/ui/StatusBadge'
+import { Table, TableShell } from '../../components/ui/DataTable'
 import { ErrorState, LoadingState } from '../../components/ui/States'
 import { FormField, Input, Select, Textarea } from '../../components/ui/FormField'
 import Modal from '../../components/ui/Modal'
@@ -83,24 +84,20 @@ export default function CustomerDetailsPage() {
         </div>
       )}
       <Button icon={RiGiftLine} onClick={() => setReward({ discountType: 'percentage', discountValue: 10, validDays: 30, message: '', channels: ['sms'] })}>Reward customer</Button>
-      <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden">
-        <div className="px-5 py-4 border-b border-slate-800"><h2 className="font-semibold text-white">Visit history</h2></div>
-        <div className="divide-y divide-slate-800">
-          {history.length === 0 && <p className="px-5 py-6 text-sm text-slate-500">No visits yet.</p>}
-          {history.map((h) => (
-            <div key={h.appointment_id} className="px-5 py-3 flex justify-between text-sm">
-              <div>
-                <p className="text-slate-200">{h.service_name}</p>
-                <p className="text-xs text-slate-500">{formatDate(h.scheduled_date)} · {h.branch_name}</p>
-              </div>
-              <div className="text-right">
-                <StatusBadge status={h.status} />
-                <p className="text-xs text-emerald-400 mt-1">{money(h.price)}</p>
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
+      <TableShell title="Visit history">
+        <Table
+          cols={[
+            { key: 'service', label: 'Service', priority: 'primary', mobileSlot: 'title', render: (h) => h.service_name },
+            { key: 'price', label: 'Price', priority: 'primary', mobileSlot: 'value', align: 'right', render: (h) => <span className="text-emerald-400">{money(h.price)}</span> },
+            { key: 'status', label: 'Status', priority: 'primary', mobileSlot: 'status', render: (h) => <StatusBadge status={h.status} /> },
+            { key: 'when', label: 'Date', priority: 'secondary', mobileSlot: 'meta', render: (h) => formatDate(h.scheduled_date) },
+            { key: 'branch', label: 'Branch', priority: 'supporting', mobileSlot: 'expand', render: (h) => h.branch_name || '—' },
+          ]}
+          rows={history.map((h) => ({ ...h, id: h.appointment_id }))}
+          emptyLabel="No visits yet."
+          onRowClick={(h) => navigate(`/app/appointments/${h.appointment_id}`)}
+        />
+      </TableShell>
       {reward && (
         <Modal title={`Reward ${customer.name}`} eyebrow="Loyalty" onClose={() => setReward(null)}>
           <form className="space-y-4" onSubmit={sendReward}>

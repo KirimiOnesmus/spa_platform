@@ -38,12 +38,12 @@ export default function OrdersPage() {
 
   const filtered = rows.filter((r) => !search || r.customer_name?.toLowerCase().includes(search.toLowerCase()) || String(r.order_id).includes(search))
   const cols = [
-    { key: 'id', label: 'Order', render: (r) => <span className="font-mono text-xs text-slate-400">{String(r.order_id).slice(0, 8)}</span> },
-    { key: 'customer', label: 'Customer', render: (r) => <span className="font-medium text-slate-200">{r.customer_name}</span> },
-    { key: 'branch', label: 'Branch', render: (r) => r.branch_name },
-    { key: 'amount', label: 'Amount', render: (r) => <span className="text-emerald-400 font-medium">{money(r.total_amount)}</span> },
-    { key: 'date', label: 'Date', render: (r) => <span className="text-slate-500 text-xs">{formatDate(r.created_at)}</span> },
-    { key: 'status', label: 'Status', render: (r) => <StatusBadge status={r.status} /> },
+    { key: 'customer', label: 'Customer', priority: 'primary', mobileSlot: 'title', render: (r) => <span className="font-medium text-slate-200">{r.customer_name}</span> },
+    { key: 'amount', label: 'Amount', priority: 'primary', mobileSlot: 'value', align: 'right', render: (r) => <span className="text-emerald-400 font-medium">{money(r.total_amount)}</span> },
+    { key: 'status', label: 'Status', priority: 'primary', mobileSlot: 'status', render: (r) => <StatusBadge status={r.status} /> },
+    { key: 'date', label: 'Date', priority: 'secondary', mobileSlot: 'meta', render: (r) => <span className="text-slate-500 text-xs">{formatDate(r.created_at)}</span> },
+    { key: 'id', label: 'Order', priority: 'supporting', mobileSlot: 'expand', render: (r) => <span className="font-mono text-xs text-slate-400">{String(r.order_id).slice(0, 8)}</span> },
+    { key: 'branch', label: 'Branch', priority: 'supporting', mobileSlot: 'expand', render: (r) => r.branch_name },
   ]
 
   if (loading) return <LoadingState label="Loading orders…" />

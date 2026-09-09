@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { RiArrowLeftLine } from 'react-icons/ri'
 import Button from '../../components/ui/Button'
 import StatusBadge from '../../components/ui/StatusBadge'
+import { Table, TableShell } from '../../components/ui/DataTable'
 import { ErrorState, LoadingState } from '../../components/ui/States'
 import { ApiError, ordersApi, usersApi } from '../../lib/api'
 import { formatDate, money, unwrapList, useAutoRefresh } from '../../lib/owner'
@@ -91,15 +92,18 @@ export default function OrderDetailsPage() {
         {order.courier_name && <div><p className="text-xs text-slate-500">Courier</p><p>{order.courier_name}</p></div>}
         {order.assigned_dispatch_id && <div><p className="text-xs text-slate-500">Dispatch</p><p>Assigned</p></div>}
       </div>
-      <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden">
-        <div className="px-5 py-4 border-b border-slate-800"><h2 className="font-semibold text-white">Items</h2></div>
-        {(order.items || []).map((item) => (
-          <div key={item.item_id} className="px-5 py-3 flex justify-between text-sm border-b border-slate-800 last:border-0">
-            <span>{item.product_name} × {item.quantity}</span>
-            <span className="text-emerald-400">{money(item.total_price)}</span>
-          </div>
-        ))}
-      </div>
+      <TableShell title="Items">
+        <Table
+          cols={[
+            { key: 'product', label: 'Product', priority: 'primary', mobileSlot: 'title', render: (item) => item.product_name },
+            { key: 'total', label: 'Total', priority: 'primary', mobileSlot: 'value', align: 'right', render: (item) => <span className="text-emerald-400">{money(item.total_price)}</span> },
+            { key: 'qty', label: 'Qty', priority: 'secondary', mobileSlot: 'meta', align: 'right', render: (item) => `× ${item.quantity}` },
+            { key: 'unit', label: 'Unit price', priority: 'supporting', mobileSlot: 'expand', align: 'right', render: (item) => money(item.unit_price ?? item.price) },
+          ]}
+          rows={(order.items || []).map((item) => ({ ...item, id: item.item_id }))}
+          emptyLabel="No items on this order."
+        />
+      </TableShell>
       <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden">
         <div className="px-5 py-4 border-b border-slate-800"><h2 className="font-semibold text-white">Movement</h2></div>
         {(order.history || []).length === 0 && <p className="px-5 py-4 text-sm text-slate-500">No status history yet.</p>}

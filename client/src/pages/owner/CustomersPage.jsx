@@ -47,10 +47,7 @@ export default function CustomersPage() {
   }
 
   const cols = [
-    {
-      key: 'name',
-      label: 'Customer',
-      render: (r) => (
+    { key: 'name', label: 'Customer', priority: 'primary', mobileSlot: 'title', render: (r) => (
         <div className="flex items-center gap-3">
           <div className="w-7 h-7 rounded-full bg-indigo-600/20 border border-indigo-500/20 flex items-center justify-center text-indigo-300 text-xs font-bold">{initials(r.name)}</div>
           <div>
@@ -60,9 +57,9 @@ export default function CustomersPage() {
         </div>
       ),
     },
-    { key: 'phone', label: 'Phone' },
-    { key: 'since', label: 'Customer since', render: (r) => formatDate(r.first_visit_at) },
-    { key: 'status', label: 'Status', render: (r) => <StatusBadge status={r.status} /> },
+    { key: 'status', label: 'Status', priority: 'primary', mobileSlot: 'status', render: (r) => <StatusBadge status={r.status} /> },
+    { key: 'since', label: 'Customer since', priority: 'secondary', mobileSlot: 'meta', render: (r) => formatDate(r.first_visit_at) },
+    { key: 'phone', label: 'Phone', priority: 'secondary', mobileSlot: 'expand' },
   ]
 
   if (loading) return <LoadingState label="Loading customers…" />

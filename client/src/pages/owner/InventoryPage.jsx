@@ -59,21 +59,18 @@ export default function InventoryPage() {
   const filtered = rows.filter((r) => r.name.toLowerCase().includes(search.toLowerCase()))
   const lowCount = rows.filter((r) => Number(r.quantity) <= Number(r.low_stock_threshold)).length
   const cols = [
-    { key: 'product', label: 'Product', render: (r) => <span className="font-medium text-slate-200">{r.name}</span> },
-    { key: 'sku', label: 'SKU', render: (r) => r.sku || '—' },
-    {
-      key: 'available',
-      label: 'Stock',
-      render: (r) => (
-        <div className="flex items-center gap-2">
+    { key: 'product', label: 'Product', priority: 'primary', mobileSlot: 'title', render: (r) => <span className="font-medium text-slate-200">{r.name}</span> },
+    { key: 'available', label: 'Stock', priority: 'primary', mobileSlot: 'value', align: 'right', render: (r) => (
+        <div className="flex items-center gap-2 justify-end">
           <span className={`font-mono font-semibold ${Number(r.quantity) <= Number(r.low_stock_threshold) ? 'text-amber-400' : 'text-slate-300'}`}>{r.quantity ?? 0}</span>
           {Number(r.quantity) <= Number(r.low_stock_threshold) && <RiAlertLine className="text-amber-400 text-xs" />}
         </div>
       ),
     },
-    { key: 'threshold', label: 'Min stock', render: (r) => <span className="text-slate-500 font-mono">{r.low_stock_threshold}</span> },
-    { key: 'low', label: 'Status', render: (r) => <StatusBadge status={Number(r.quantity) <= Number(r.low_stock_threshold) ? 'Low' : 'Active'} /> },
-    { key: 'actions', label: '', render: (r) => <Button size="sm" onClick={(e) => { e.stopPropagation(); setAdjust({ product_id: r.product_id, name: r.name, movementType: 'adjustment', quantity: 1, branchId: branches[0]?.branch_id || '', notes: '' }) }}>Adjust</Button> },
+    { key: 'low', label: 'Status', priority: 'primary', mobileSlot: 'status', render: (r) => <StatusBadge status={Number(r.quantity) <= Number(r.low_stock_threshold) ? 'Low' : 'Active'} /> },
+    { key: 'sku', label: 'SKU', priority: 'supporting', mobileSlot: 'expand', render: (r) => r.sku || '—' },
+    { key: 'threshold', label: 'Min stock', priority: 'secondary', mobileSlot: 'meta', render: (r) => <span className="text-slate-500 font-mono">{r.low_stock_threshold}</span> },
+    { key: 'actions', label: '', priority: 'primary', mobileSlot: 'actions', render: (r) => <Button size="sm" onClick={(e) => { e.stopPropagation(); setAdjust({ product_id: r.product_id, name: r.name, movementType: 'adjustment', quantity: 1, branchId: branches[0]?.branch_id || '', notes: '' }) }}>Adjust</Button> },
   ]
 
   if (loading) return <LoadingState label="Loading inventory…" />

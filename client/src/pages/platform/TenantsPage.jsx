@@ -10,7 +10,7 @@ import {
   RiCloseCircleLine,
   RiRefreshLine,
 } from "react-icons/ri";
-import { TableShell, Table } from "../../components/ui/DataTable";
+import { TableShell, Table, TablePagination } from "../../components/ui/DataTable";
 import Button from "../../components/ui/Button";
 import StatusBadge from "../../components/ui/StatusBadge";
 import {
@@ -131,20 +131,16 @@ export default function TenantsPage() {
     {
       key: "name",
       label: "Tenant",
+      priority: "primary",
+      mobileSlot: "title",
       render: (r) => (
-        <button
-          type="button"
-          onClick={() =>
-            navigate(`/platform/tenants/${r.tenant_id}`)
-          }
-          className="flex items-center gap-3 text-left group"
-        >
+        <div className="flex items-center gap-3 text-left">
           <div className="w-8 h-8 bg-indigo-500/10 border border-indigo-500/20 rounded-lg flex items-center justify-center shrink-0">
             <RiBuildingLine className="text-indigo-400 text-sm" />
           </div>
 
           <div>
-            <p className="font-medium text-slate-200 group-hover:text-indigo-300">
+            <p className="font-medium text-slate-200">
               {r.name}
             </p>
 
@@ -152,13 +148,15 @@ export default function TenantsPage() {
               /{r.slug}
             </p>
           </div>
-        </button>
+        </div>
       ),
     },
 
     {
       key: "owner_name",
       label: "Owner",
+      priority: "supporting",
+      mobileSlot: "expand",
       render: (r) => (
         <div>
           <p className="text-slate-300">
@@ -175,6 +173,8 @@ export default function TenantsPage() {
     {
       key: "subscription_plan",
       label: "Plan",
+      priority: "secondary",
+      mobileSlot: "meta",
       render: (r) => (
         <span className="text-xs px-2 py-0.5 bg-slate-800 border border-slate-700 rounded-md text-slate-400 capitalize">
           {r.subscription_plan ?? "—"}
@@ -185,28 +185,38 @@ export default function TenantsPage() {
     {
       key: "branch_count",
       label: "Branches",
+      priority: "supporting",
+      mobileSlot: "expand",
     },
 
     {
       key: "user_count",
       label: "Users",
+      priority: "supporting",
+      mobileSlot: "expand",
     },
 
     {
       key: "created_at",
       label: "Created",
+      priority: "supporting",
+      mobileSlot: "expand",
       render: (r) => fmtDate(r.created_at),
     },
 
     {
       key: "status",
       label: "Status",
+      priority: "primary",
+      mobileSlot: "status",
       render: (r) => <StatusBadge status={r.status} />,
     },
 
     {
       key: "actions",
       label: "",
+      priority: "primary",
+      mobileSlot: "actions",
       render: (r) => (
         <div className="flex items-center gap-1">
 
@@ -350,47 +360,23 @@ export default function TenantsPage() {
           <Table
             cols={cols}
             rows={rows}
+            onRowClick={(r) => navigate(`/platform/tenants/${r.tenant_id}`)}
           />
         )}
       </TableShell>
 
       {/* Pagination */}
       {meta.pages > 1 && (
-        <div className="flex items-center justify-between text-sm text-slate-500">
-          <span>
-            Page {meta.page} of {meta.pages}
-          </span>
-
-          <div className="flex gap-2">
-            <Button
-              variant="secondary"
-              size="sm"
-              disabled={meta.page <= 1}
-              onClick={() =>
-                setMeta((m) => ({
-                  ...m,
-                  page: m.page - 1,
-                }))
-              }
-            >
-              Previous
-            </Button>
-
-            <Button
-              variant="secondary"
-              size="sm"
-              disabled={meta.page >= meta.pages}
-              onClick={() =>
-                setMeta((m) => ({
-                  ...m,
-                  page: m.page + 1,
-                }))
-              }
-            >
-              Next
-            </Button>
-          </div>
-        </div>
+        <TablePagination
+          page={meta.page}
+          pages={meta.pages}
+          onPageChange={(page) =>
+            setMeta((m) => ({
+              ...m,
+              page,
+            }))
+          }
+        />
       )}
     </div>
   );

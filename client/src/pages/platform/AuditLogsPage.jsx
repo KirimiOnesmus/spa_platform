@@ -1,7 +1,5 @@
 import { useEffect, useState, useCallback, useMemo } from "react";
 import { useSearchParams } from "react-router-dom";
-import Skeleton from "../../components/ui/Skeleton";
-
 import {
   RiAlertLine,
   RiArrowDownSLine,
@@ -13,10 +11,10 @@ import {
   RiShieldCheckLine,
   RiTimeLine,
 } from "react-icons/ri";
-
 import { platformApi } from "../../lib/api";
 import Button from "../../components/ui/Button";
 import StatusBadge from "../../components/ui/StatusBadge";
+import { Table, TableSkeleton } from "../../components/ui/DataTable";
 
 import {
   EmptyState,
@@ -666,12 +664,7 @@ export default function AuditLogsPage() {
 
 
         {loading ? (
-          <div className="p-5 space-y-3">
-            <Skeleton className="h-12 w-full" />
-            <Skeleton className="h-12 w-full" />
-            <Skeleton className="h-12 w-full" />
-            <Skeleton className="h-12 w-full" />
-          </div>
+          <TableSkeleton rows={8} />
         ) : logs.length === 0 ? (
           <EmptyState
             icon={RiFileList3Line}
@@ -684,129 +677,58 @@ export default function AuditLogsPage() {
           />
         ) : (
           <>
-
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[980px] text-left">
-                <thead className="bg-slate-950/50 border-b border-slate-800">
-                  <tr className="text-[10px] uppercase tracking-wider text-slate-600">
-                    <th className="px-5 py-3 font-semibold">
-                      Time
-                    </th>
-
-                    <th className="px-5 py-3 font-semibold">
-                      Actor
-                    </th>
-
-                    <th className="px-5 py-3 font-semibold">
-                      Action
-                    </th>
-
-                    <th className="px-5 py-3 font-semibold">
-                      Scope
-                    </th>
-
-                    <th className="px-5 py-3 font-semibold">
-                      Target
-                    </th>
-
-                    <th className="px-5 py-3 font-semibold">
-                      Status
-                    </th>
-
-                    <th className="px-5 py-3" />
-                  </tr>
-                </thead>
-
-                <tbody className="divide-y divide-slate-800/80">
-                  {logs.map((log) => (
-                    <tr
-                      key={log.audit_id}
-                      className="hover:bg-slate-800/20 transition-colors"
-                    >
-                      <td className="px-5 py-4 whitespace-nowrap">
-                        <p className="text-sm text-slate-300">
-                          {formatDate(log.created_at)}
-                        </p>
-
-                        <p className="text-[10px] text-slate-600 font-mono mt-1">
-                          {log.audit_id
-                            ? log.audit_id.slice(0, 8)
-                            : "—"}
-                        </p>
-                      </td>
-                      <td className="px-5 py-4">
-                        <div className="flex items-center gap-3">
-                          <div className="w-8 h-8 rounded-lg bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center text-[10px] font-bold text-indigo-300">
-                            {initials(actorDisplay(log))}
-                          </div>
-
-                          <div className="min-w-0">
-                            <p className="text-sm text-slate-200 truncate max-w-[170px]">
-                              {actorDisplay(log)}
-                            </p>
-
-                            <p className="text-[11px] text-slate-600">
-                              {roleLabel(log.actor_role)}
-                            </p>
-                          </div>
-                        </div>
-                      </td>
-
-                      <td className="px-5 py-4">
-                        <p className="text-sm font-medium text-slate-200">
-                          {formatAction(log.action)}
-                        </p>
-
-                        <p className="text-[11px] text-slate-600 font-mono mt-1">
-                          {log.action ?? "—"}
-                        </p>
-                      </td>
-                      <td className="px-5 py-4">
-                        <p className="text-sm text-slate-300">
-                          {log.tenant_name ?? "Platform-wide"}
-                        </p>
-
-                        {log.branch_name && (
-                          <p className="text-[11px] text-slate-600 mt-1">
-                            {log.branch_name}
-                          </p>
-                        )}
-                      </td>
-
-                      <td className="px-5 py-4">
-                        <p className="text-sm text-slate-300">
-                          {log.target_type ?? "—"}
-                        </p>
-
-                        {log.target_id && (
-                          <p className="text-[10px] font-mono text-slate-600 mt-1">
-                            {log.target_id.slice(0, 12)}…
-                          </p>
-                        )}
-                      </td>
-
-                      <td className="px-5 py-4">
-                        <StatusBadge
-                          status={log.status}
-                        />
-                      </td>
-
-
-                      <td className="px-5 py-4 text-right">
-                        <button
-                          type="button"
-                          onClick={() => setSelected(log)}
-                          className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-400 hover:text-indigo-300"
-                        >
-                          Details
-                          <RiArrowDownSLine />
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <Table
+              cols={[
+                { key: 'actor', label: 'Actor', priority: 'primary', mobileSlot: 'title', render: (log) => (
+                  <div className="flex items-center gap-3">
+                    <div className="w-8 h-8 rounded-lg bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center text-[10px] font-bold text-indigo-300">
+                      {initials(actorDisplay(log))}
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-sm text-slate-200 truncate max-w-[170px]">{actorDisplay(log)}</p>
+                      <p className="text-[11px] text-slate-600">{roleLabel(log.actor_role)}</p>
+                    </div>
+                  </div>
+                ) },
+                { key: 'status', label: 'Status', priority: 'primary', mobileSlot: 'status', render: (log) => <StatusBadge status={log.status} /> },
+                { key: 'created_at', label: 'Time', priority: 'secondary', mobileSlot: 'meta', render: (log) => (
+                  <div>
+                    <p className="text-sm text-slate-300">{formatDate(log.created_at)}</p>
+                    <p className="text-[10px] text-slate-600 font-mono mt-1">{log.audit_id ? log.audit_id.slice(0, 8) : "—"}</p>
+                  </div>
+                ) },
+                { key: 'action', label: 'Action', priority: 'secondary', mobileSlot: 'expand', render: (log) => (
+                  <div>
+                    <p className="text-sm font-medium text-slate-200">{formatAction(log.action)}</p>
+                    <p className="text-[11px] text-slate-600 font-mono mt-1">{log.action ?? "—"}</p>
+                  </div>
+                ) },
+                { key: 'scope', label: 'Scope', priority: 'supporting', mobileSlot: 'expand', render: (log) => (
+                  <div>
+                    <p className="text-sm text-slate-300">{log.tenant_name ?? "Platform-wide"}</p>
+                    {log.branch_name && <p className="text-[11px] text-slate-600 mt-1">{log.branch_name}</p>}
+                  </div>
+                ) },
+                { key: 'target', label: 'Target', priority: 'supporting', mobileSlot: 'expand', render: (log) => (
+                  <div>
+                    <p className="text-sm text-slate-300">{log.target_type ?? "—"}</p>
+                    {log.target_id && <p className="text-[10px] font-mono text-slate-600 mt-1">{log.target_id.slice(0, 12)}…</p>}
+                  </div>
+                ) },
+                { key: 'actions', label: '', priority: 'primary', mobileSlot: 'actions', render: (log) => (
+                  <button
+                    type="button"
+                    onClick={() => setSelected(log)}
+                    className="inline-flex items-center gap-1 min-h-11 text-xs font-semibold text-indigo-400 hover:text-indigo-300"
+                  >
+                    Details
+                    <RiArrowDownSLine />
+                  </button>
+                ) },
+              ]}
+              rows={logs.map((log) => ({ ...log, id: log.audit_id }))}
+              onRowClick={(log) => setSelected(log)}
+            />
 
             <div className="px-5 py-4 border-t border-slate-800 flex flex-col sm:flex-row gap-3 sm:items-center sm:justify-between">
               <p className="text-xs text-slate-600">

@@ -12,7 +12,7 @@ import {
   RiUserFollowLine,
 } from "react-icons/ri";
 
-import { TableShell, Table } from "../../components/ui/DataTable";
+import { TableShell, Table, TablePagination } from "../../components/ui/DataTable";
 import Button from "../../components/ui/Button";
 import StatusBadge from "../../components/ui/StatusBadge";
 import {
@@ -815,6 +815,8 @@ export default function UsersPage() {
       {
         key: "name",
         label: "User",
+        priority: "primary",
+        mobileSlot: "title",
 
         render: (row) => (
           <div className="flex items-center gap-3">
@@ -838,6 +840,8 @@ export default function UsersPage() {
       {
         key: "role",
         label: "Role",
+        priority: "secondary",
+        mobileSlot: "expand",
 
         render: (row) => (
           <RoleBadge role={row.role} />
@@ -847,6 +851,8 @@ export default function UsersPage() {
       {
         key: "tenant",
         label: "Tenant / Branches",
+        priority: "supporting",
+        mobileSlot: "expand",
 
         render: (row) => (
           <div className="min-w-0">
@@ -868,6 +874,8 @@ export default function UsersPage() {
       {
         key: "status",
         label: "Status",
+        priority: "primary",
+        mobileSlot: "status",
 
         render: (row) => (
           <StatusBadge
@@ -879,6 +887,8 @@ export default function UsersPage() {
       {
         key: "created_at",
         label: "Created",
+        priority: "secondary",
+        mobileSlot: "meta",
 
         render: (row) =>
           fmtDate(row.created_at),
@@ -887,6 +897,8 @@ export default function UsersPage() {
       {
         key: "actions",
         label: "",
+        priority: "primary",
+        mobileSlot: "actions",
 
         render: (row) => {
           const id =
@@ -1179,46 +1191,16 @@ export default function UsersPage() {
       </TableShell>
 
       {meta.pages > 1 && (
-        <div className="flex items-center justify-between text-sm text-slate-500">
-          <span>
-            Page {meta.page} of{" "}
-            {meta.pages}
-          </span>
-
-          <div className="flex gap-2">
-            <Button
-              variant="secondary"
-              size="sm"
-              disabled={meta.page <= 1}
-              onClick={() =>
-                setMeta((current) => ({
-                  ...current,
-                  page:
-                    current.page - 1,
-                }))
-              }
-            >
-              Previous
-            </Button>
-
-            <Button
-              variant="secondary"
-              size="sm"
-              disabled={
-                meta.page >= meta.pages
-              }
-              onClick={() =>
-                setMeta((current) => ({
-                  ...current,
-                  page:
-                    current.page + 1,
-                }))
-              }
-            >
-              Next
-            </Button>
-          </div>
-        </div>
+        <TablePagination
+          page={meta.page}
+          pages={meta.pages}
+          onPageChange={(page) =>
+            setMeta((current) => ({
+              ...current,
+              page,
+            }))
+          }
+        />
       )}
 
       {modal?.type === "create" && (

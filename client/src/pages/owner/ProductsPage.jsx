@@ -30,12 +30,12 @@ export default function ProductsPage() {
 
   const filtered = rows.filter((r) => r.name.toLowerCase().includes(search.toLowerCase()) || String(r.sku || '').toLowerCase().includes(search.toLowerCase()))
   const cols = [
-    { key: 'name', label: 'Product', render: (r) => <span className="font-medium text-slate-200">{r.name}</span> },
-    { key: 'sku', label: 'SKU', render: (r) => r.sku || '—' },
-    { key: 'price', label: 'Price', render: (r) => <span className="text-emerald-400">{money(r.unit_price)}</span> },
-    { key: 'stock', label: 'Stock', render: (r) => r.quantity ?? 0 },
-    { key: 'status', label: 'Status', render: (r) => <StatusBadge status={r.is_active ? 'Active' : 'Inactive'} /> },
-    { key: 'actions', label: '', render: (r) => (
+    { key: 'name', label: 'Product', priority: 'primary', mobileSlot: 'title', render: (r) => <span className="font-medium text-slate-200">{r.name}</span> },
+    { key: 'price', label: 'Price', priority: 'primary', mobileSlot: 'value', align: 'right', render: (r) => <span className="text-emerald-400">{money(r.unit_price)}</span> },
+    { key: 'status', label: 'Status', priority: 'primary', mobileSlot: 'status', render: (r) => <StatusBadge status={r.is_active ? 'Active' : 'Inactive'} /> },
+    { key: 'stock', label: 'Stock', priority: 'secondary', mobileSlot: 'meta', align: 'right', render: (r) => r.quantity ?? 0 },
+    { key: 'sku', label: 'SKU', priority: 'supporting', mobileSlot: 'expand', render: (r) => r.sku || '—' },
+    { key: 'actions', label: '', priority: 'primary', mobileSlot: 'actions', render: (r) => (
       <Button size="sm" variant="ghost" onClick={() => navigate(`/app/products/${r.product_id}`)}>Edit</Button>
     ) },
   ]

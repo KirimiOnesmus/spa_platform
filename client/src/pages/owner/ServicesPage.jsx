@@ -35,12 +35,12 @@ export default function ServicesPage() {
   }, [rows, search])
 
   const cols = [
-    { key: 'image', label: '', render: (r) => r.image_url ? <img src={r.image_url} alt="" className="h-10 w-14 rounded-lg object-cover" /> : <span className="h-10 w-14 rounded-lg bg-slate-800 inline-block" /> },
-    { key: 'name', label: 'Service', render: (r) => <span className="font-medium text-slate-200">{r.name}</span> },
-    { key: 'category', label: 'Category', render: (r) => r.category_name || '—' },
-    { key: 'duration', label: 'Duration', render: (r) => `${r.duration_minutes} min` },
-    { key: 'price', label: 'Price', render: (r) => <span className="text-emerald-400">{money(r.base_price)}</span> },
-    { key: 'status', label: 'Status', render: (r) => <StatusBadge status={r.is_active ? 'Active' : 'Inactive'} /> },
+    { key: 'image', label: '', priority: 'supporting', mobileSlot: 'expand', render: (r) => r.image_url ? <img src={r.image_url} alt="" className="h-10 w-14 rounded-lg object-cover" /> : <span className="h-10 w-14 rounded-lg bg-slate-800 inline-block" /> },
+    { key: 'name', label: 'Service', priority: 'primary', mobileSlot: 'title', render: (r) => <span className="font-medium text-slate-200">{r.name}</span> },
+    { key: 'price', label: 'Price', priority: 'primary', mobileSlot: 'value', align: 'right', render: (r) => <span className="text-emerald-400">{money(r.base_price)}</span> },
+    { key: 'status', label: 'Status', priority: 'primary', mobileSlot: 'status', render: (r) => <StatusBadge status={r.is_active ? 'Active' : 'Inactive'} /> },
+    { key: 'duration', label: 'Duration', priority: 'secondary', mobileSlot: 'meta', render: (r) => `${r.duration_minutes} min` },
+    { key: 'category', label: 'Category', priority: 'secondary', mobileSlot: 'expand', render: (r) => r.category_name || '—' },
   ]
 
   if (loading) return <LoadingState label="Loading services…" />

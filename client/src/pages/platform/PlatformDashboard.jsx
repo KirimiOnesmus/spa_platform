@@ -6,6 +6,7 @@ import {
 import { useNavigate } from 'react-router-dom'
 import StatCard from '../../components/ui/StatCard'
 import StatusBadge from '../../components/ui/StatusBadge'
+import { Table } from '../../components/ui/DataTable'
 import Skeleton from '../../components/ui/Skeleton'
 import { reportsApi, platformApi } from '../../lib/api'
 
@@ -198,34 +199,19 @@ export default function PlatformDashboard() {
           {tenants.length === 0 ? (
             <EmptyRow message="No tenants found." />
           ) : (
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-slate-800">
-                  {['Tenant', 'Branches', 'Users', 'Plan', 'Status'].map(h => (
-                    <th key={h} className="text-left px-5 py-3 text-xs font-semibold uppercase tracking-widest text-slate-600">{h}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-800">
-                {tenants.slice(0, 8).map(t => (
-                  <tr
-                    key={t.tenant_id}
-                    className="hover:bg-slate-800/40 transition-colors cursor-pointer"
-                    onClick={() => navigate(`/platform/tenants/${t.tenant_id}`)}
-                  >
-                    <td className="px-5 py-3.5 font-medium text-slate-200">{t.tenant_name}</td>
-                    <td className="px-5 py-3.5 text-slate-400">{t.branch_count}</td>
-                    <td className="px-5 py-3.5 text-slate-400">{t.user_count}</td>
-                    <td className="px-5 py-3.5">
-                      <span className="text-xs px-2 py-0.5 bg-slate-800 border border-slate-700 rounded-md text-slate-400 capitalize">
-                        {t.subscription_plan}
-                      </span>
-                    </td>
-                    <td className="px-5 py-3.5"><StatusBadge status={t.status} /></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <Table
+              cols={[
+                { key: 'tenant_name', label: 'Tenant', priority: 'primary', mobileSlot: 'title', render: (t) => <span className="font-medium text-slate-200">{t.tenant_name}</span> },
+                { key: 'status', label: 'Status', priority: 'primary', mobileSlot: 'status', render: (t) => <StatusBadge status={t.status} /> },
+                { key: 'subscription_plan', label: 'Plan', priority: 'secondary', mobileSlot: 'meta', render: (t) => (
+                  <span className="text-xs px-2 py-0.5 bg-slate-800 border border-slate-700 rounded-md text-slate-400 capitalize">{t.subscription_plan}</span>
+                ) },
+                { key: 'branch_count', label: 'Branches', priority: 'supporting', mobileSlot: 'expand' },
+                { key: 'user_count', label: 'Users', priority: 'supporting', mobileSlot: 'expand' },
+              ]}
+              rows={tenants.slice(0, 8).map((t) => ({ ...t, id: t.tenant_id }))}
+              onRowClick={(t) => navigate(`/platform/tenants/${t.tenant_id}`)}
+            />
           )}
         </div>
 

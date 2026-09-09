@@ -71,19 +71,23 @@ export default function AttendancePage() {
   }
 
   const cols = [
-    { key: 'staff_name', label: 'Staff' },
-    { key: 'branch_name', label: 'Branch' },
-    { key: 'clock_in_at', label: 'Clock in', render: (r) => fmtWhen(r.clock_in_at) },
-    { key: 'clock_out_at', label: 'Clock out', render: (r) => fmtWhen(r.clock_out_at) },
+    { key: 'staff_name', label: 'Staff', priority: 'primary', mobileSlot: 'title' },
+    { key: 'status', label: 'Status', priority: 'primary', mobileSlot: 'status', render: (r) => <StatusBadge status={r.status} /> },
+    { key: 'clock_in_at', label: 'Clock in', priority: 'secondary', mobileSlot: 'meta', render: (r) => fmtWhen(r.clock_in_at) },
+    { key: 'branch_name', label: 'Branch', priority: 'secondary', mobileSlot: 'expand' },
+    { key: 'clock_out_at', label: 'Clock out', priority: 'supporting', mobileSlot: 'expand', render: (r) => fmtWhen(r.clock_out_at) },
     {
       key: 'duration_minutes',
       label: 'Duration',
+      priority: 'supporting',
+      mobileSlot: 'expand',
       render: (r) => (r.duration_minutes == null ? '—' : `${r.duration_minutes} min`),
     },
-    { key: 'status', label: 'Status', render: (r) => <StatusBadge status={r.status} /> },
     {
       key: 'actions',
       label: '',
+      priority: 'primary',
+      mobileSlot: 'actions',
       render: (r) => (
         <Button size="sm" variant="ghost" onClick={() => { setEditing({ ...r }); setEditReason(r.edit_reason || '') }}>
           Edit

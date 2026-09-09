@@ -59,11 +59,11 @@ export default function PromotionsPage() {
 
   const filtered = rows.filter((r) => r.name.toLowerCase().includes(search.toLowerCase()) || String(r.promo_code || '').toLowerCase().includes(search.toLowerCase()))
   const cols = [
-    { key: 'name', label: 'Promotion', render: (r) => <span className="font-medium text-slate-200">{r.name}</span> },
-    { key: 'code', label: 'Code', render: (r) => r.promo_code || '—' },
-    { key: 'value', label: 'Value', render: (r) => r.discount_type === 'percentage' ? `${r.discount_value}%` : `KES ${r.discount_value}` },
-    { key: 'window', label: 'Valid', render: (r) => `${formatDate(r.valid_from)} – ${formatDate(r.valid_to)}` },
-    { key: 'status', label: 'Status', render: (r) => <StatusBadge status={r.is_active ? 'Active' : 'Inactive'} /> },
+    { key: 'name', label: 'Promotion', priority: 'primary', mobileSlot: 'title', render: (r) => <span className="font-medium text-slate-200">{r.name}</span> },
+    { key: 'value', label: 'Value', priority: 'primary', mobileSlot: 'value', align: 'right', render: (r) => r.discount_type === 'percentage' ? `${r.discount_value}%` : `KES ${r.discount_value}` },
+    { key: 'status', label: 'Status', priority: 'primary', mobileSlot: 'status', render: (r) => <StatusBadge status={r.is_active ? 'Active' : 'Inactive'} /> },
+    { key: 'window', label: 'Valid', priority: 'secondary', mobileSlot: 'meta', render: (r) => `${formatDate(r.valid_from)} – ${formatDate(r.valid_to)}` },
+    { key: 'code', label: 'Code', priority: 'supporting', mobileSlot: 'expand', render: (r) => r.promo_code || '—' },
   ]
 
   if (loading) return <LoadingState label="Loading promotions…" />

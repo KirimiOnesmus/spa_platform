@@ -55,12 +55,15 @@ export default function TransfersPage() {
     String(r.transfer_id).includes(search) || String(r.status).includes(search.toLowerCase()),
   )
   const cols = [
-    { key: 'id', label: 'Transfer', render: (r) => <span className="font-mono text-xs">{String(r.transfer_id).slice(0, 8)}</span> },
-    { key: 'from', label: 'From', render: (r) => r.from_branch_name || 'Warehouse' },
-    { key: 'to', label: 'To', render: (r) => r.to_branch_name },
-    { key: 'date', label: 'Created', render: (r) => formatDate(r.created_at) },
-    { key: 'status', label: 'Status', render: (r) => <StatusBadge status={r.status} /> },
-    { key: 'actions', label: '', render: (r) => (
+    { key: 'route', label: 'Transfer', priority: 'primary', mobileSlot: 'title', render: (r) => (
+      <span className="font-medium text-slate-200">{r.from_branch_name || 'Warehouse'} → {r.to_branch_name}</span>
+    ) },
+    { key: 'status', label: 'Status', priority: 'primary', mobileSlot: 'status', render: (r) => <StatusBadge status={r.status} /> },
+    { key: 'date', label: 'Created', priority: 'secondary', mobileSlot: 'meta', render: (r) => formatDate(r.created_at) },
+    { key: 'id', label: 'Ref', priority: 'supporting', mobileSlot: 'expand', render: (r) => <span className="font-mono text-xs">{String(r.transfer_id).slice(0, 8)}</span> },
+    { key: 'from', label: 'From', priority: 'supporting', mobileSlot: 'expand', render: (r) => r.from_branch_name || 'Warehouse' },
+    { key: 'to', label: 'To', priority: 'supporting', mobileSlot: 'expand', render: (r) => r.to_branch_name },
+    { key: 'actions', label: '', priority: 'primary', mobileSlot: 'actions', render: (r) => (
       <div className="flex justify-end gap-2">
         {r.status === 'draft' && <Button size="sm" onClick={(e) => { e.stopPropagation(); advance(r, 'dispatched') }}>Dispatch</Button>}
         {r.status === 'dispatched' && user?.role !== ROLES.DISPATCH && <Button size="sm" onClick={(e) => { e.stopPropagation(); advance(r, 'received') }}>Receive</Button>}

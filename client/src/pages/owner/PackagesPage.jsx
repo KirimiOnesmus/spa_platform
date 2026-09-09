@@ -30,14 +30,14 @@ export default function PackagesPage() {
 
   const filtered = rows.filter((r) => r.name.toLowerCase().includes(search.toLowerCase()) || String(r.package_type || '').includes(search.toLowerCase()))
   const cols = [
-    { key: 'image', label: '', render: (r) => r.image_url ? <img src={r.image_url} alt="" className="h-10 w-14 rounded-lg object-cover" /> : <span className="h-10 w-14 rounded-lg bg-slate-800 inline-block" /> },
-    { key: 'name', label: 'Package', render: (r) => <span className="font-medium text-slate-200">{r.name}</span> },
-    { key: 'type', label: 'Type', render: (r) => labelize(r.package_type) },
-    { key: 'branch', label: 'Branch', render: (r) => r.branch_name || 'All branches' },
-    { key: 'price', label: 'Price', render: (r) => <span className="text-emerald-400">{money(r.price)}</span> },
-    { key: 'public', label: 'Public', render: (r) => r.is_public ? 'Yes' : 'No' },
-    { key: 'status', label: 'Status', render: (r) => <StatusBadge status={r.is_active ? 'Active' : 'Inactive'} /> },
-    { key: 'actions', label: '', render: (r) => (
+    { key: 'image', label: '', priority: 'supporting', mobileSlot: 'expand', render: (r) => r.image_url ? <img src={r.image_url} alt="" className="h-10 w-14 rounded-lg object-cover" /> : <span className="h-10 w-14 rounded-lg bg-slate-800 inline-block" /> },
+    { key: 'name', label: 'Package', priority: 'primary', mobileSlot: 'title', render: (r) => <span className="font-medium text-slate-200">{r.name}</span> },
+    { key: 'price', label: 'Price', priority: 'primary', mobileSlot: 'value', align: 'right', render: (r) => <span className="text-emerald-400">{money(r.price)}</span> },
+    { key: 'status', label: 'Status', priority: 'primary', mobileSlot: 'status', render: (r) => <StatusBadge status={r.is_active ? 'Active' : 'Inactive'} /> },
+    { key: 'type', label: 'Type', priority: 'secondary', mobileSlot: 'meta', render: (r) => labelize(r.package_type) },
+    { key: 'branch', label: 'Branch', priority: 'supporting', mobileSlot: 'expand', render: (r) => r.branch_name || 'All branches' },
+    { key: 'public', label: 'Public', priority: 'supporting', mobileSlot: 'expand', render: (r) => r.is_public ? 'Yes' : 'No' },
+    { key: 'actions', label: '', priority: 'primary', mobileSlot: 'actions', render: (r) => (
       <div className="flex justify-end gap-2">
         <Button size="sm" variant="ghost" onClick={() => navigate(`/app/packages/${r.package_id}`)}>Edit</Button>
         {r.is_active && (

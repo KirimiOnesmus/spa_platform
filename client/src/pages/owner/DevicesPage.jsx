@@ -52,25 +52,31 @@ export default function DevicesPage() {
   }
 
   const cols = [
-    { key: 'name', label: 'Scanner' },
-    { key: 'branch_name', label: 'Branch' },
-    { key: 'device_key', label: 'Device key', render: (r) => <span className="font-mono text-xs">{r.device_key}</span> },
+    { key: 'name', label: 'Scanner', priority: 'primary', mobileSlot: 'title' },
+    { key: 'status', label: 'Status', priority: 'primary', mobileSlot: 'status', render: (r) => <StatusBadge status={r.status} /> },
+    {
+      key: 'last_seen_at',
+      label: 'Last seen',
+      priority: 'secondary',
+      mobileSlot: 'meta',
+      render: (r) => r.last_seen_at ? new Date(r.last_seen_at).toLocaleString('en-KE') : 'Never',
+    },
+    { key: 'branch_name', label: 'Branch', priority: 'secondary', mobileSlot: 'expand' },
+    { key: 'device_key', label: 'Device key', priority: 'supporting', mobileSlot: 'expand', render: (r) => <span className="font-mono text-xs">{r.device_key}</span> },
     {
       key: 'pair',
       label: 'Setup',
+      priority: 'supporting',
+      mobileSlot: 'expand',
       render: (r) => r.last_seen_at
         ? <span className="text-xs text-indigo-400">Paired</span>
         : <span className="text-xs text-slate-500">Awaiting handshake</span>,
     },
-    { key: 'status', label: 'Status', render: (r) => <StatusBadge status={r.status} /> },
-    {
-      key: 'last_seen_at',
-      label: 'Last seen',
-      render: (r) => r.last_seen_at ? new Date(r.last_seen_at).toLocaleString('en-KE') : 'Never',
-    },
     {
       key: 'actions',
       label: '',
+      priority: 'primary',
+      mobileSlot: 'actions',
       render: (r) => r.status === 'active' ? (
         <Button size="sm" variant="danger" onClick={() => revoke(r)}>Revoke</Button>
       ) : null,

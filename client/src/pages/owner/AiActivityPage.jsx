@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import StatusBadge from '../../components/ui/StatusBadge'
-import { EmptyState, ErrorState, LoadingState } from '../../components/ui/States'
+import { Table, TableShell } from '../../components/ui/DataTable'
+import { ErrorState, LoadingState } from '../../components/ui/States'
 import { ApiError, aiApi } from '../../lib/api'
 import { unwrapList } from '../../lib/owner'
 
@@ -58,23 +59,18 @@ export default function AiActivityPage() {
           )}
         </div>
       )}
-      <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden">
-        {rows.length === 0 && (
-          <EmptyState title="No tool calls yet" body="When a customer chats, each service, stock, availability, and hold check is listed here." />
-        )}
-        <div className="divide-y divide-slate-800">
-          {rows.map((row) => (
-            <div key={row.tool_call_id} className="px-5 py-3 text-sm">
-              <div className="flex items-center justify-between gap-3">
-                <p className="text-white font-medium">{row.tool_name}</p>
-                <StatusBadge status={row.status} />
-              </div>
-              <p className="text-xs text-slate-500 mt-1">{row.input_summary}</p>
-              <p className="text-xs text-slate-400 mt-1">{row.result_summary}</p>
-            </div>
-          ))}
-        </div>
-      </div>
+      <TableShell title="Tool calls">
+        <Table
+          cols={[
+            { key: 'tool', label: 'Tool', priority: 'primary', mobileSlot: 'title', render: (row) => <span className="font-medium text-slate-200">{row.tool_name}</span> },
+            { key: 'status', label: 'Status', priority: 'primary', mobileSlot: 'status', render: (row) => <StatusBadge status={row.status} /> },
+            { key: 'input', label: 'Input', priority: 'secondary', mobileSlot: 'meta', render: (row) => <span className="line-clamp-1">{row.input_summary || '—'}</span> },
+            { key: 'result', label: 'Result', priority: 'supporting', mobileSlot: 'expand', render: (row) => row.result_summary || '—' },
+          ]}
+          rows={rows.map((row) => ({ ...row, id: row.tool_call_id }))}
+          emptyLabel="No tool calls yet. When a customer chats, each service, stock, availability, and hold check is listed here."
+        />
+      </TableShell>
     </div>
   )
 }

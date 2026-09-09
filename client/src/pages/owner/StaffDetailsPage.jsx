@@ -214,20 +214,20 @@ export default function StaffDetailsPage() {
   if (error && !staff) return <ErrorState message={error} />
 
   const appointmentCols = [
-    { key: 'when', label: 'When', render: (r) => `${formatDate(r.scheduled_date)} ${formatTime(r.scheduled_time)}` },
-    { key: 'customer', label: 'Customer', render: (r) => r.customer_name },
-    { key: 'service', label: 'Service', render: (r) => r.service_name },
-    { key: 'branch', label: 'Branch', render: (r) => r.branch_name },
-    { key: 'price', label: 'Price', render: (r) => <span className="text-emerald-400">{money(r.price)}</span> },
-    { key: 'status', label: 'Status', render: (r) => <StatusBadge status={r.status} /> },
+    { key: 'customer', label: 'Customer', priority: 'primary', mobileSlot: 'title', render: (r) => r.customer_name },
+    { key: 'price', label: 'Price', priority: 'primary', mobileSlot: 'value', align: 'right', render: (r) => <span className="text-emerald-400">{money(r.price)}</span> },
+    { key: 'status', label: 'Status', priority: 'primary', mobileSlot: 'status', render: (r) => <StatusBadge status={r.status} /> },
+    { key: 'when', label: 'When', priority: 'secondary', mobileSlot: 'meta', render: (r) => `${formatDate(r.scheduled_date)} ${formatTime(r.scheduled_time)}` },
+    { key: 'service', label: 'Service', priority: 'secondary', mobileSlot: 'expand', render: (r) => r.service_name },
+    { key: 'branch', label: 'Branch', priority: 'supporting', mobileSlot: 'expand', render: (r) => r.branch_name },
   ]
 
   const shiftCols = [
-    { key: 'branch_name', label: 'Branch' },
-    { key: 'clock_in_at', label: 'Clock in', render: (r) => fmtWhen(r.clock_in_at) },
-    { key: 'clock_out_at', label: 'Clock out', render: (r) => fmtWhen(r.clock_out_at) },
-    { key: 'duration_minutes', label: 'Duration', render: (r) => (r.duration_minutes == null ? '—' : `${r.duration_minutes} min`) },
-    { key: 'status', label: 'Status', render: (r) => <StatusBadge status={r.status} /> },
+    { key: 'branch_name', label: 'Branch', priority: 'primary', mobileSlot: 'title' },
+    { key: 'status', label: 'Status', priority: 'primary', mobileSlot: 'status', render: (r) => <StatusBadge status={r.status} /> },
+    { key: 'clock_in_at', label: 'Clock in', priority: 'secondary', mobileSlot: 'meta', render: (r) => fmtWhen(r.clock_in_at) },
+    { key: 'clock_out_at', label: 'Clock out', priority: 'supporting', mobileSlot: 'expand', render: (r) => fmtWhen(r.clock_out_at) },
+    { key: 'duration_minutes', label: 'Duration', priority: 'supporting', mobileSlot: 'expand', render: (r) => (r.duration_minutes == null ? '—' : `${r.duration_minutes} min`) },
   ]
 
   return (

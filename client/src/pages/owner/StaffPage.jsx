@@ -149,6 +149,8 @@ export default function StaffPage() {
     {
       key: 'name',
       label: 'Staff Member',
+      priority: 'primary',
+      mobileSlot: 'title',
       render: (r) => (
         <div className="flex items-center gap-3">
           {r.photo_url ? (
@@ -163,11 +165,13 @@ export default function StaffPage() {
         </div>
       ),
     },
-    { key: 'duty', label: 'Duty', render: (r) => <span>{r.job_title || (r.role === 'manager' ? 'Manager' : r.role === 'dispatch_officer' ? 'Dispatch officer' : 'General staff')}</span> },
-    { key: 'branches', label: 'Branches', render: (r) => r.branch_names || '—' },
+    { key: 'duty', label: 'Duty', priority: 'secondary', mobileSlot: 'meta', render: (r) => <span>{r.job_title || (r.role === 'manager' ? 'Manager' : r.role === 'dispatch_officer' ? 'Dispatch officer' : 'General staff')}</span> },
+    { key: 'branches', label: 'Branches', priority: 'supporting', mobileSlot: 'expand', render: (r) => r.branch_names || '—' },
     {
       key: 'card',
       label: 'ID Card',
+      priority: 'secondary',
+      mobileSlot: 'status',
       render: (r) => r.card ? (
         <div>
           <p className="font-mono text-xs tracking-widest text-slate-200">{r.card.card_number}</p>
@@ -178,6 +182,8 @@ export default function StaffPage() {
     {
       key: 'actions',
       label: '',
+      priority: 'primary',
+      mobileSlot: 'actions',
       render: (r) => (
         <div className="flex justify-end gap-2">
           <Button size="sm" variant="ghost" onClick={() => setForm({

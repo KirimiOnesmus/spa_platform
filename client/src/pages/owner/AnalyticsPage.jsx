@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
 import {
-  RiBarChartLine,
   RiCalendarLine,
   RiDownloadLine,
   RiMoneyDollarCircleLine,
@@ -8,6 +7,7 @@ import {
   RiUserLine,
 } from 'react-icons/ri'
 import Button from '../../components/ui/Button'
+import { Table, TableShell } from '../../components/ui/DataTable'
 import { Select } from '../../components/ui/FormField'
 import { ErrorState, LoadingState } from '../../components/ui/States'
 import { ApiError, branchesApi, downloadCsv, reportsApi } from '../../lib/api'
@@ -101,30 +101,17 @@ export default function AnalyticsPage() {
           {trend.length === 0 && <p className="text-sm text-slate-500">No revenue in this range.</p>}
         </div>
       </div>
-      <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden">
-        <div className="px-5 py-4 border-b border-slate-800 flex items-center gap-2">
-          <RiBarChartLine className="text-indigo-400" />
-          <h2 className="font-semibold text-white">Top services</h2>
-        </div>
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="border-b border-slate-800">
-              <th className="text-left px-5 py-3 text-xs uppercase tracking-widest text-slate-600">Service</th>
-              <th className="text-right px-5 py-3 text-xs uppercase tracking-widest text-slate-600">Bookings</th>
-              <th className="text-right px-5 py-3 text-xs uppercase tracking-widest text-slate-600">Revenue</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-800">
-            {services.slice(0, 8).map((s, i) => (
-              <tr key={s.service_id || s.service_name || i}>
-                <td className="px-5 py-3.5 text-slate-200">{s.service_name}</td>
-                <td className="px-5 py-3.5 text-right text-slate-400">{s.appointment_count ?? s.booking_count ?? '—'}</td>
-                <td className="px-5 py-3.5 text-right text-emerald-400">{money(s.total_revenue ?? s.revenue)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <TableShell title="Top services">
+        <Table
+          cols={[
+            { key: 'service', label: 'Service', priority: 'primary', mobileSlot: 'title', render: (s) => s.service_name },
+            { key: 'revenue', label: 'Revenue', priority: 'primary', mobileSlot: 'value', align: 'right', render: (s) => <span className="text-emerald-400">{money(s.total_revenue ?? s.revenue)}</span> },
+            { key: 'bookings', label: 'Bookings', priority: 'secondary', mobileSlot: 'meta', align: 'right', render: (s) => s.appointment_count ?? s.booking_count ?? '—' },
+          ]}
+          rows={services.slice(0, 8).map((s, i) => ({ ...s, id: s.service_id || s.service_name || i }))}
+          emptyLabel="No services in this range."
+        />
+      </TableShell>
     </div>
   )
 }
