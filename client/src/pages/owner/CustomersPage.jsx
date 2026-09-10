@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { RiAddLine, RiUserLine } from 'react-icons/ri'
 import { TableShell, Table } from '../../components/ui/DataTable'
 import Button from '../../components/ui/Button'
+import PageHeader from '../../components/ui/PageHeader'
 import StatusBadge from '../../components/ui/StatusBadge'
 import { EmptyState, ErrorState, LoadingState } from '../../components/ui/States'
 import { FormField, Input } from '../../components/ui/FormField'
@@ -66,13 +67,11 @@ export default function CustomersPage() {
 
   return (
     <div className="space-y-5">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-xl font-bold text-white">Customers</h1>
-          <p className="text-sm text-slate-500 mt-0.5">{rows.length} registered customers</p>
-        </div>
-        <Button icon={RiAddLine} onClick={() => setForm({ name: '', phone: '', email: '', marketingConsent: true })}>Add Customer</Button>
-      </div>
+      <PageHeader
+        title="Customers"
+        lede={`${rows.length} registered customers`}
+        actions={<Button icon={RiAddLine} onClick={() => setForm({ name: '', phone: '', email: '', marketingConsent: true })}>Add customer</Button>}
+      />
       {error && <ErrorState message={error} />}
       <TableShell search={search} onSearch={setSearch}>
         {rows.length === 0 ? (

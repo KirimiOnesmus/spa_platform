@@ -5,6 +5,8 @@ import { useSession } from "../../stores/session";
 import { postLoginPath } from "../../lib/auth";
 import Button from "../../components/ui/Button";
 import { FormField, Input } from "../../components/ui/FormField";
+import AuthScreen from "../../components/ui/AuthScreen";
+import { FieldError } from "../../components/ui/States";
 
 export default function MfaPage() {
   const { mfaPending, verifyMfa, cancelMfa } = useSession();
@@ -31,7 +33,7 @@ export default function MfaPage() {
       const user = await verifyMfa(code);
       navigate(postLoginPath(user, fromPath), { replace: true });
     } catch (err) {
-      setError(err.message ?? "MFA verification failed.");
+      setError(err.message ?? "That code did not work. Try a new one from your app.");
     } finally {
       setSubmitting(false);
     }
@@ -43,59 +45,41 @@ export default function MfaPage() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-950 flex items-center justify-center px-4">
-      <div className="w-full max-w-md">
-        <div className="flex flex-col items-center mb-8">
-          <div className="w-12 h-12 bg-indigo-600 rounded-2xl flex items-center justify-center mb-4">
-            <RiShieldKeyholeLine className="text-white text-2xl" />
-          </div>
-          <h1 className="text-xl font-bold text-white">
-            Two-factor authentication
-          </h1>
-          <p className="text-sm text-slate-500 mt-1 text-center">
-            Enter the 6-digit code from your authenticator app.
-          </p>
-        </div>
-
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6">
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <FormField label="Authentication code" required>
-              <Input
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                maxLength={6}
-                placeholder="123456"
-                value={code}
-                onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
-                autoFocus
-              />
-            </FormField>
-
-            {error && (
-              <p className="text-xs text-red-400 bg-red-500/10 border border-red-500/20 px-3 py-2 rounded-lg">
-                {error}
-              </p>
-            )}
-
-            <Button
-              type="submit"
-              loading={submitting}
-              className="w-full"
-              size="lg"
-            >
-              Verify and continue
-            </Button>
-          </form>
-
-          <button
-            type="button"
-            onClick={backToLogin}
-            className="w-full mt-4 text-sm text-slate-500 hover:text-slate-300"
-          >
-            Back to sign in
-          </button>
-        </div>
-      </div>
-    </div>
+    <AuthScreen
+      icon={RiShieldKeyholeLine}
+      title="Two-factor authentication"
+      lede="Enter the 6-digit code from your authenticator app."
+    >
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <FormField label="Authentication code" required>
+          <Input
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            maxLength={6}
+            placeholder="123456"
+            value={code}
+            onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
+            autoFocus
+          />
+        </FormField>
+        <FieldError message={error} />
+        <Button
+          type="submit"
+          loading={submitting}
+          loadingText="Verifying…"
+          className="w-full"
+          size="lg"
+        >
+          Verify and continue
+        </Button>
+      </form>
+      <button
+        type="button"
+        onClick={backToLogin}
+        className="mt-2 inline-flex min-h-11 w-full items-center justify-center text-sm text-slate-500 hover:text-slate-300"
+      >
+        Back to sign in
+      </button>
+    </AuthScreen>
   );
 }

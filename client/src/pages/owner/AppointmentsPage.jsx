@@ -4,6 +4,7 @@ import { RiAddLine, RiCalendarLine, RiDownloadLine, RiTimeLine } from 'react-ico
 import { TableShell, Table } from '../../components/ui/DataTable'
 import StatusBadge from '../../components/ui/StatusBadge'
 import Button from '../../components/ui/Button'
+import PageHeader from '../../components/ui/PageHeader'
 import { EmptyState, ErrorState, LoadingState } from '../../components/ui/States'
 import { FormField, Input, Select, Textarea } from '../../components/ui/FormField'
 import Modal from '../../components/ui/Modal'
@@ -205,18 +206,18 @@ export default function AppointmentsPage() {
 
   return (
     <div className="space-y-5">
-      <div className="flex items-center justify-between gap-3 flex-wrap">
-        <div>
-          <h1 className="text-xl font-bold text-white">Appointments</h1>
-          <p className="text-sm text-slate-500 mt-0.5">{filtered.length} bookings in this range · auto-refreshing</p>
-        </div>
-        <div className="flex gap-2">
-          <Button variant="secondary" icon={RiDownloadLine} onClick={downloadReport}>Report</Button>
-          <Button variant="secondary" onClick={() => openCreate('phone')}>Phone booking</Button>
-          <Button variant="secondary" onClick={() => openCreate('online')}>Online / M-Pesa</Button>
-          <Button icon={RiAddLine} onClick={() => openCreate('walk_in')}>Walk-in</Button>
-        </div>
-      </div>
+      <PageHeader
+        title="Appointments"
+        lede={`${filtered.length} bookings in this range · auto-refreshing`}
+        actions={
+          <>
+            <Button variant="secondary" icon={RiDownloadLine} onClick={downloadReport}>Report</Button>
+            <Button variant="secondary" onClick={() => openCreate('phone')}>Phone booking</Button>
+            <Button variant="secondary" onClick={() => openCreate('online')}>Online / M-Pesa</Button>
+            <Button icon={RiAddLine} onClick={() => openCreate('walk_in')}>Walk-in</Button>
+          </>
+        }
+      />
       {error && <ErrorState message={error} />}
       {holds.length > 0 && (
         <section className="dashboard-card space-y-3 p-5">

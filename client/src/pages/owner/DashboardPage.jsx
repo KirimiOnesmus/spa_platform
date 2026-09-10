@@ -257,7 +257,7 @@ function OwnerDashboard() {
           <p className="mb-1 text-xs font-semibold uppercase tracking-wider text-indigo-400">
             {user?.tenant?.name ?? 'Management'}
           </p>
-          <h1 className="text-[28px] font-bold tracking-tight text-white sm:text-[32px]">
+          <h1 className="text-2xl font-semibold tracking-tight text-white sm:text-[32px]">
             {getGreeting()}, {user?.name?.split(' ')[0] ?? 'there'}.
           </h1>
           <p className="mt-1.5 text-sm text-slate-500">{dateLabel}</p>

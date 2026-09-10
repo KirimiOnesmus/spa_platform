@@ -123,8 +123,7 @@ export default function CheckoutPage() {
 
   return (
     <div
-      className="min-h-screen px-4 py-8 sm:py-12"
-      style={{ background: `linear-gradient(165deg, ${primary}18 0%, var(--color-slate-950, #f7f1ea) 42%, var(--color-slate-950, #f7f1ea) 100%)` }}
+      className="min-h-screen bg-slate-950 px-4 py-8 sm:py-12"
     >
       <div className="mx-auto w-full max-w-md overflow-hidden rounded-[1.75rem] border border-slate-800 bg-slate-900 shadow-xl">
         <header className="px-6 py-5" style={{ background: primary, color: secondary }}>

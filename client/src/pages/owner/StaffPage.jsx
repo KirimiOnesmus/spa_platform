@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { RiAddLine, RiIdCardLine, RiPrinterLine, RiRefreshLine, RiTeamLine } from 'react-icons/ri'
 import { TableShell, Table } from '../../components/ui/DataTable'
 import Button from '../../components/ui/Button'
+import PageHeader from '../../components/ui/PageHeader'
 import StatusBadge from '../../components/ui/StatusBadge'
 import { EmptyState, ErrorState, LoadingState } from '../../components/ui/States'
 import { FormField, Input, Select } from '../../components/ui/FormField'
@@ -216,16 +217,16 @@ export default function StaffPage() {
 
   return (
     <div className="space-y-5">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-xl font-bold text-white">Staff</h1>
-          <p className="text-sm text-slate-500 mt-0.5">Click a person to open their full record: profile, coverage, ID card, attendance, and bookings.</p>
-        </div>
-        <div className="flex gap-2">
-          <Button variant="secondary" icon={RiRefreshLine} onClick={load}>Refresh</Button>
-          <Button icon={RiAddLine} onClick={() => setForm({ ...EMPTY_STAFF })}>Add staff</Button>
-        </div>
-      </div>
+      <PageHeader
+        title="Staff"
+        lede="Click a person to open their full record: profile, coverage, ID card, attendance, and bookings."
+        actions={
+          <>
+            <Button variant="secondary" icon={RiRefreshLine} onClick={load}>Refresh</Button>
+            <Button icon={RiAddLine} onClick={() => setForm({ ...EMPTY_STAFF })}>Add staff</Button>
+          </>
+        }
+      />
 
       {error && <ErrorState message={error} />}
 

@@ -5,8 +5,9 @@ import { postLoginPath } from "../../lib/auth";
 import Button from "../../components/ui/Button";
 import { FormField, Input } from "../../components/ui/FormField";
 import { PasswordField } from "../../components/ui/PasswordField";
-import ThemeToggle from "../../components/ui/ThemeToggle";
 import ThemedLogo from "../../components/ui/ThemedLogo";
+import AuthScreen from "../../components/ui/AuthScreen";
+import { FieldError } from "../../components/ui/States";
 
 export default function LoginPage() {
   const { login } = useSession();
@@ -21,11 +22,11 @@ export default function LoginPage() {
   async function handleSubmit(e) {
     e.preventDefault();
     if (!email.trim()) {
-      setError("Email is required.");
+      setError("Enter the email on your account.");
       return;
     }
     if (!password) {
-      setError("Password is required.");
+      setError("Enter your password.");
       return;
     }
     setError("");
@@ -38,75 +39,63 @@ export default function LoginPage() {
       }
       navigate(postLoginPath(result, fromPath), { replace: true });
     } catch (err) {
-      setError(err.message ?? "Login failed.");
+      setError(err.message ?? "Could not sign you in. Check your email and password.");
     } finally {
       setSubmitting(false);
     }
   }
 
   return (
-    <div className="min-h-screen bg-slate-950 flex items-center justify-center px-4 relative">
-      <div className="absolute top-4 right-4">
-        <ThemeToggle />
-      </div>
-      <div className="w-full max-w-lg">
-        <div className="flex flex-col items-center mb-8">
-          <ThemedLogo />
-          <h1 className="text-xl font-bold text-white">Management Portal</h1>
-          <p className="text-sm text-slate-500 mt-1">Authorized staff only</p>
-        </div>
-
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6">
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <FormField label="Email" required>
-              <Input
-                type="email"
-                placeholder="you@example.com"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                autoComplete="email"
-              />
-            </FormField>
-
-            <FormField label="Password" required>
-              <PasswordField
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                autoComplete="current-password"
-                placeholder="••••••••"
-              />
-            </FormField>
-
-            {error && (
-              <p className="text-xs text-red-400 bg-red-500/10 border border-red-500/20 px-3 py-2 rounded-lg">
-                {error}
-              </p>
-            )}
-
-            <Button
-              type="submit"
-              loading={submitting}
-              className="w-full"
-              size="lg"
-            >
-              Sign in
-            </Button>
-          </form>
-
-          <div className="mt-5 pt-5 border-t border-slate-800 text-center">
-            <Link
-              to="/forgot-password"
-              className="text-sm text-slate-500 hover:text-slate-300"
-            >
-              Forgot your password?
-            </Link>
-          </div>
-        </div>
-
-        <p className="text-xs text-center text-slate-700 mt-6">
+    <AuthScreen
+      title="Management Portal"
+      lede="Authorized staff only"
+      mark={<ThemedLogo />}
+      footer={
+        <p className="text-sm text-center text-slate-600 mt-6">
           This portal is for authorized employees only.
         </p>
-      </div>
-    </div>
+      }
+    >
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <FormField label="Email" required>
+          <Input
+            type="email"
+            placeholder="you@example.com"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            autoComplete="email"
+          />
+        </FormField>
+
+        <FormField label="Password" required>
+          <PasswordField
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            autoComplete="current-password"
+            placeholder="Your password"
+          />
+        </FormField>
+        <div className="flex justify-end -mt-2">
+          <Link
+            to="/forgot-password"
+            className="inline-flex min-h-11 items-center text-sm text-slate-500 hover:text-slate-300"
+          >
+            Forgot password?
+          </Link>
+        </div>
+
+        <FieldError message={error} />
+
+        <Button
+          type="submit"
+          loading={submitting}
+          loadingText="Signing in…"
+          className="w-full"
+          size="lg"
+        >
+          Sign in
+        </Button>
+      </form>
+    </AuthScreen>
   );
 }

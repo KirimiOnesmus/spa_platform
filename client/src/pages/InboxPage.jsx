@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { RiBellLine } from 'react-icons/ri'
 import Button from '../components/ui/Button'
+import PageHeader from '../components/ui/PageHeader'
 import { FormField, Input, Select, Textarea } from '../components/ui/FormField'
 import Modal from '../components/ui/Modal'
 import { EmptyState, ErrorState, LoadingState } from '../components/ui/States'
@@ -82,13 +83,11 @@ export default function InboxPage({ platform = false }) {
 
   return (
     <div className="mx-auto max-w-full space-5">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-xl font-bold text-white">{platform ? 'System notices' : 'Inbox'}</h1>
-          <p className="text-sm text-slate-500">{unread} unread</p>
-        </div>
-        {canCompose && <Button onClick={startCompose}>{platform ? 'Send notice' : 'Message team'}</Button>}
-      </div>
+      <PageHeader
+        title={platform ? 'System notices' : 'Inbox'}
+        lede={`${unread} unread`}
+        actions={canCompose ? <Button onClick={startCompose}>{platform ? 'Send notice' : 'Message team'}</Button> : null}
+      />
       {error && <ErrorState message={error} />}
       {rows.length === 0 ? (
         <EmptyState icon={RiBellLine} title="No messages yet." body="Notices from your salon and the platform appear here." />

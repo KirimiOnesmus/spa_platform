@@ -120,7 +120,7 @@ export default function ChatPage() {
             {started && (
               <button
                 type="button"
-                className="text-xs font-semibold opacity-90 hover:opacity-100 underline underline-offset-2"
+                className="inline-flex min-h-11 items-center text-sm font-semibold opacity-90 hover:opacity-100 underline underline-offset-2"
                 onClick={() => {
                   setSessionToken(null)
                   setMessages([])

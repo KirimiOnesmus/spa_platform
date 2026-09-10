@@ -30,7 +30,7 @@ function Sidebar({ open, onClose }) {
     navigate('/login')
   }
 
-  const linkBase = 'flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors w-full text-left'
+  const linkBase = 'flex items-center gap-3 min-h-11 px-3 py-2 rounded-xl text-sm font-medium transition-colors w-full text-left'
   const activeLink = 'bg-indigo-600/20 text-indigo-300 border border-indigo-500/20'
   const inactiveLink = 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50'
 
@@ -58,9 +58,9 @@ function Sidebar({ open, onClose }) {
             type="button"
             aria-label="Close menu"
             onClick={onClose}
-            className="lg:hidden text-slate-500 hover:text-slate-300 p-1 rounded-sm hover:bg-slate-800"
+            className="lg:hidden flex h-11 w-11 items-center justify-center rounded-xl text-slate-500 hover:text-slate-300 hover:bg-slate-800"
           >
-            <RiCloseLine />
+            <RiCloseLine className="text-xl" aria-hidden="true" />
           </button>
         </div>
 
@@ -130,34 +130,33 @@ function TopBar({ onMenuOpen }) {
       : '/app/inbox'
 
   return (
-    <header className="sticky top-0 z-30 flex h-19 shrink-0 items-center justify-between border-b border-slate-800 bg-slate-900/95 px-4 backdrop-blur md:px-6">
+    <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center justify-between border-b border-slate-800 bg-slate-900/95 px-4 backdrop-blur md:px-6">
       <div className="flex min-w-0 items-center gap-3">
         <button
           type="button"
           aria-label="Open navigation"
           onClick={onMenuOpen}
-          className="rounded-lg p-2 text-slate-400 transition-colors hover:bg-slate-800 hover:text-slate-200 lg:hidden"
+          className="flex h-11 w-11 items-center justify-center rounded-xl text-slate-400 transition-colors hover:bg-slate-800 hover:text-slate-200 lg:hidden"
         >
-          <RiMenuLine className="text-lg" />
+          <RiMenuLine className="text-lg" aria-hidden="true" />
         </button>
-
-
+        <h1 className="truncate text-sm font-semibold text-white lg:hidden">{pageTitle}</h1>
       </div>
 
-      <div className="flex items-center gap-1.5 sm:gap-2">
+      <div className="flex items-center gap-1">
         <ThemeToggle />
         <button
           type="button"
           aria-label="Notifications"
           onClick={() => navigate(inboxPath)}
-          className="relative rounded-xl p-2 text-slate-500 transition-colors hover:bg-slate-800 hover:text-slate-300"
+          className="relative flex h-11 w-11 items-center justify-center rounded-xl text-slate-500 transition-colors hover:bg-slate-800 hover:text-slate-300"
         >
-          <IoMdNotifications className="text-base" />
-          <span className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-indigo-500" />
+          <IoMdNotifications className="text-base" aria-hidden="true" />
+          <span className="absolute right-2.5 top-2.5 h-1.5 w-1.5 rounded-full bg-indigo-500" />
         </button>
         <div
           title={user?.name ?? 'Account'}
-          className="ml-1 flex h-9 w-9 items-center justify-center rounded-full border border-indigo-500/20 bg-indigo-500/10 text-sm font-bold text-indigo-300"
+          className="ml-1 flex h-11 w-11 items-center justify-center rounded-full border border-indigo-500/20 bg-indigo-500/10 text-sm font-bold text-indigo-300"
         >
           {user?.name?.[0] ?? '?'}
         </div>
@@ -180,7 +179,7 @@ export default function ManagementLayout({ children }) {
 
       <div className="flex-1 flex flex-col min-w-0 min-h-0 h-screen overflow-hidden">
         <TopBar onMenuOpen={() => setSidebarOpen(true)} />
-        <main className="flex-1 min-h-0 overflow-y-auto p-5 md:p-6">
+        <main className="flex-1 min-h-0 overflow-y-auto p-6">
           {children}
         </main>
       </div>

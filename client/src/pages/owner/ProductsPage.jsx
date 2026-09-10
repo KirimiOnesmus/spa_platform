@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { RiAddLine, RiArchiveLine } from 'react-icons/ri'
 import { TableShell, Table } from '../../components/ui/DataTable'
 import Button from '../../components/ui/Button'
+import PageHeader from '../../components/ui/PageHeader'
 import StatusBadge from '../../components/ui/StatusBadge'
 import { EmptyState, ErrorState, LoadingState } from '../../components/ui/States'
 import { ApiError, inventoryApi } from '../../lib/api'
@@ -44,13 +45,11 @@ export default function ProductsPage() {
 
   return (
     <div className="space-y-5">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-xl font-bold text-white">Products</h1>
-          <p className="text-sm text-slate-500 mt-0.5">Retail catalogue. Type or scan the SKU when adding. Stock is managed on Inventory.</p>
-        </div>
-        <Button icon={RiAddLine} onClick={() => navigate('/app/products/new')}>Add product</Button>
-      </div>
+      <PageHeader
+        title="Products"
+        lede="Retail catalogue. Type or scan the SKU when adding. Stock is managed on Inventory."
+        actions={<Button icon={RiAddLine} onClick={() => navigate('/app/products/new')}>Add product</Button>}
+      />
       {error && <ErrorState message={error} />}
       <TableShell search={search} onSearch={setSearch}>
         {filtered.length === 0 ? (

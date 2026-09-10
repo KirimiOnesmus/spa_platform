@@ -2,14 +2,19 @@ import { createContext, useContext, useEffect, useState } from 'react'
 
 const ThemeContext = createContext(null)
 const STORAGE_KEY = 'theme'
+const PREFERENCES = ['light', 'dark', 'system']
 
-function getInitialTheme() {
-  if (typeof window === 'undefined') return 'dark'
+function getStoredPreference() {
+  if (typeof window === 'undefined') return 'system'
   const stored = window.localStorage.getItem(STORAGE_KEY)
-  if (stored === 'light' || stored === 'dark') return stored
+  if (PREFERENCES.includes(stored)) return stored
+  return 'system'
+}
 
-  if (window.matchMedia?.('(prefers-color-scheme: light)').matches) return 'light'
-  return 'dark'
+function resolveTheme(preference) {
+  if (preference === 'light' || preference === 'dark') return preference
+  if (typeof window === 'undefined') return 'dark'
+  return window.matchMedia?.('(prefers-color-scheme: light)').matches ? 'light' : 'dark'
 }
 
 export function useTheme() {
@@ -19,26 +24,49 @@ export function useTheme() {
 }
 
 export function ThemeProvider({ children }) {
-  const [theme, setTheme] = useState(getInitialTheme)
+  const [preference, setPreference] = useState(getStoredPreference)
+  const [theme, setResolvedTheme] = useState(() => resolveTheme(getStoredPreference()))
 
   useEffect(() => {
-    const root = document.documentElement
-    root.classList.toggle('dark', theme === 'dark')
-    root.style.colorScheme = theme
-    try {
-      window.localStorage.setItem(STORAGE_KEY, theme)
-    } catch {
-      // Storage can be unavailable (private browsing, quota) — theme still
-      // applies for this session, it just won't persist across reloads.
+    function apply() {
+      const resolved = resolveTheme(preference)
+      setResolvedTheme(resolved)
+      const root = document.documentElement
+      root.classList.toggle('dark', resolved === 'dark')
+      root.style.colorScheme = resolved
     }
-  }, [theme])
 
-  function toggleTheme() {
-    setTheme(t => (t === 'dark' ? 'light' : 'dark'))
+    apply()
+    try {
+      window.localStorage.setItem(STORAGE_KEY, preference)
+    } catch {
+      // Storage can be unavailable — theme still applies for this session.
+    }
+
+    if (preference !== 'system' || !window.matchMedia) return undefined
+    const media = window.matchMedia('(prefers-color-scheme: light)')
+    const onChange = () => apply()
+    media.addEventListener('change', onChange)
+    return () => media.removeEventListener('change', onChange)
+  }, [preference])
+
+  function cycleTheme() {
+    setPreference((current) => {
+      const index = PREFERENCES.indexOf(current)
+      return PREFERENCES[(index + 1) % PREFERENCES.length]
+    })
   }
 
   return (
-    <ThemeContext.Provider value={{ theme, setTheme, toggleTheme }}>
+    <ThemeContext.Provider
+      value={{
+        theme,
+        preference,
+        setTheme: setPreference,
+        cycleTheme,
+        toggleTheme: cycleTheme,
+      }}
+    >
       {children}
     </ThemeContext.Provider>
   )

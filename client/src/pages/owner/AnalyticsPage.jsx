@@ -7,8 +7,9 @@ import {
   RiUserLine,
 } from 'react-icons/ri'
 import Button from '../../components/ui/Button'
+import PageHeader from '../../components/ui/PageHeader'
 import { Table, TableShell } from '../../components/ui/DataTable'
-import { Select } from '../../components/ui/FormField'
+import { FormField, Input, Select } from '../../components/ui/FormField'
 import { ErrorState, LoadingState } from '../../components/ui/States'
 import { ApiError, branchesApi, downloadCsv, reportsApi } from '../../lib/api'
 import { money, todayIso, unwrapList, useAutoRefresh } from '../../lib/owner'
@@ -59,21 +60,27 @@ export default function AnalyticsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between gap-3 flex-wrap">
-        <div>
-          <h1 className="text-xl font-bold text-white">Analytics</h1>
-          <p className="text-sm text-slate-500 mt-0.5">Live tenant performance. Auto-refreshes while this page is open.</p>
-        </div>
-        <Button variant="secondary" icon={RiDownloadLine} onClick={() => downloadCsv('/reports/revenue/trend', { from, to, branchId: branchId || undefined, granularity: 'monthly' }, 'revenue-trend')}>Download report</Button>
-      </div>
+      <PageHeader
+        title="Analytics"
+        lede="Live tenant performance. Auto-refreshes while this page is open."
+        actions={
+          <Button variant="secondary" icon={RiDownloadLine} onClick={() => downloadCsv('/reports/revenue/trend', { from, to, branchId: branchId || undefined, granularity: 'monthly' }, 'revenue-trend')}>Download report</Button>
+        }
+      />
       {error && <ErrorState message={error} />}
-      <div className="flex flex-wrap gap-3">
-        <Select value={branchId} onChange={(e) => setBranchId(e.target.value)}>
-          <option value="">All branches</option>
-          {branches.map((b) => <option key={b.branch_id} value={b.branch_id}>{b.name}</option>)}
-        </Select>
-        <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-sm text-slate-200" />
-        <input type="date" value={to} onChange={(e) => setTo(e.target.value)} className="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-sm text-slate-200" />
+      <div className="grid gap-4 sm:grid-cols-3">
+        <FormField label="Branch">
+          <Select value={branchId} onChange={(e) => setBranchId(e.target.value)}>
+            <option value="">All branches</option>
+            {branches.map((b) => <option key={b.branch_id} value={b.branch_id}>{b.name}</option>)}
+          </Select>
+        </FormField>
+        <FormField label="From">
+          <Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
+        </FormField>
+        <FormField label="To">
+          <Input type="date" value={to} onChange={(e) => setTo(e.target.value)} />
+        </FormField>
       </div>
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <Stat label="This month" value={money(kpis?.thisMonth?.revenue)} sub={kpis?.thisMonth?.revenueGrowth != null ? `${kpis.thisMonth.revenueGrowth}% vs last month` : 'Revenue'} icon={RiMoneyDollarCircleLine} color="text-emerald-400" />

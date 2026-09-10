@@ -1,44 +1,80 @@
-import { useRef, useState } from 'react'
+import { Children, cloneElement, isValidElement, useId, useRef, useState } from 'react'
+import { RiErrorWarningLine } from 'react-icons/ri'
 import Button from './Button'
 import { readCoverImage } from '../../lib/owner'
 
 const inputCls = `
-  w-full px-3.5 py-2.5 rounded-xl
+  w-full min-h-11 px-3.5 py-2 rounded-xl
   bg-slate-900/60 border border-slate-700
   text-slate-200 text-sm placeholder:text-slate-600
-  focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/10
-  outline-none transition-all focus:border-0
+  focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/15
+  outline-none transition-colors
 `
 
-export function FormField({ label, required, error, hint, children }) {
+export function FormField({ label, required, error, hint, children, htmlFor }) {
+  const generatedId = useId()
+  const fieldId = htmlFor ?? generatedId
+  const describedBy = error ? `${fieldId}-error` : hint ? `${fieldId}-hint` : undefined
+
+  const content = Children.map(children, (child, index) => {
+    if (index === 0 && isValidElement(child) && !child.props.id) {
+      return cloneElement(child, {
+        id: fieldId,
+        'aria-invalid': error ? true : undefined,
+        'aria-describedby': describedBy,
+      })
+    }
+    return child
+  })
+
   return (
-    <div className="flex flex-col gap-1.5">
+    <div className="flex flex-col gap-2">
       {label && (
-        <label className="text-xs font-semibold uppercase tracking-widest text-slate-500">
-          {label}{required && <span className="text-red-400 ml-0.5">*</span>}
+        <label htmlFor={fieldId} className="text-sm font-medium text-slate-400">
+          {label}
+          {required && (
+            <span className="text-red-400 ml-0.5" aria-hidden="true">*</span>
+          )}
         </label>
       )}
-      {children}
-      {hint && !error && <p className="text-xs text-slate-600">{hint}</p>}
-      {error && <p className="text-xs text-red-400">{error}</p>}
+      {content}
+      {hint && !error && (
+        <p id={`${fieldId}-hint`} className="text-sm text-slate-600">{hint}</p>
+      )}
+      {error && (
+        <p
+          id={`${fieldId}-error`}
+          role="alert"
+          className="flex items-start gap-1.5 text-sm text-red-400"
+        >
+          <RiErrorWarningLine className="mt-0.5 shrink-0 text-base" aria-hidden="true" />
+          <span>{error}</span>
+        </p>
+      )}
     </div>
   )
 }
 
-export function Input({ ...props }) {
-  return <input {...props} className={`${inputCls} ${props.className ?? ''}`} />
+export function Input({ className = '', ...props }) {
+  return <input {...props} className={`${inputCls} ${className}`} />
 }
 
-export function Select({ children, ...props }) {
+export function Select({ children, className = '', ...props }) {
   return (
-    <select {...props} className={`${inputCls} ${props.className ?? ''}`}>
+    <select {...props} className={`${inputCls} ${className}`}>
       {children}
     </select>
   )
 }
 
-export function Textarea({ ...props }) {
-  return <textarea {...props} rows={props.rows ?? 3} className={`${inputCls} resize-none ${props.className ?? ''}`} />
+export function Textarea({ className = '', ...props }) {
+  return (
+    <textarea
+      {...props}
+      rows={props.rows ?? 3}
+      className={`${inputCls} min-h-24 resize-none ${className}`}
+    />
+  )
 }
 
 export function CoverImageField({
@@ -70,16 +106,22 @@ export function CoverImageField({
 
   return (
     <FormField label={label} hint={hint}>
-      <input key={inputKey} ref={inputRef} type="file" accept="image/*" onChange={onFile} />
+      <input
+        key={inputKey}
+        ref={inputRef}
+        type="file"
+        accept="image/*"
+        onChange={onFile}
+        className="min-h-11 text-sm text-slate-400 file:mr-3 file:min-h-11 file:rounded-xl file:border-0 file:bg-slate-800 file:px-4 file:text-sm file:font-medium file:text-slate-200"
+      />
       {value ? (
         <div className="mt-2 flex flex-wrap items-end gap-3">
           <img src={value} alt="" className="h-24 w-40 rounded-xl object-cover border border-slate-800" />
           <Button type="button" variant="ghost" size="sm" onClick={remove}>Remove image</Button>
         </div>
       ) : (
-        <p className="mt-2 text-xs text-slate-500">No image. Choose a file to add one.</p>
+        <p className="mt-2 text-sm text-slate-500">No image. Choose a file to add one.</p>
       )}
     </FormField>
   )
 }
-

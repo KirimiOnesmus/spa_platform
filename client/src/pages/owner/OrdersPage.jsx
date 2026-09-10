@@ -4,7 +4,8 @@ import { RiShoppingCartLine } from 'react-icons/ri'
 import { TableShell, Table } from '../../components/ui/DataTable'
 import StatusBadge from '../../components/ui/StatusBadge'
 import { EmptyState, ErrorState, LoadingState } from '../../components/ui/States'
-import { Select } from '../../components/ui/FormField'
+import { FormField, Select } from '../../components/ui/FormField'
+import PageHeader from '../../components/ui/PageHeader'
 import { ApiError, branchesApi, ordersApi } from '../../lib/api'
 import { formatDate, money, unwrapList, useAutoRefresh } from '../../lib/owner'
 
@@ -50,20 +51,24 @@ export default function OrdersPage() {
 
   return (
     <div className="space-y-5">
-      <div>
-        <h1 className="text-xl font-bold text-white">Orders</h1>
-        <p className="text-sm text-slate-500 mt-0.5">{filtered.length} orders · auto-refreshing</p>
-      </div>
+      <PageHeader
+        title="Orders"
+        lede={`${filtered.length} orders · auto-refreshing`}
+      />
       {error && <ErrorState message={error} />}
-      <div className="flex gap-3">
-        <Select value={branchId} onChange={(e) => setBranchId(e.target.value)}>
-          <option value="">All branches</option>
-          {branches.map((b) => <option key={b.branch_id} value={b.branch_id}>{b.name}</option>)}
-        </Select>
-        <Select value={status} onChange={(e) => setStatus(e.target.value)}>
-          <option value="">All statuses</option>
-          {['pending_payment','confirmed','preparing','ready_for_pickup','out_for_delivery','in_transit','completed','cancelled','returned'].map((s) => <option key={s} value={s}>{s.replace(/_/g, ' ')}</option>)}
-        </Select>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <FormField label="Branch">
+          <Select value={branchId} onChange={(e) => setBranchId(e.target.value)}>
+            <option value="">All branches</option>
+            {branches.map((b) => <option key={b.branch_id} value={b.branch_id}>{b.name}</option>)}
+          </Select>
+        </FormField>
+        <FormField label="Status">
+          <Select value={status} onChange={(e) => setStatus(e.target.value)}>
+            <option value="">All statuses</option>
+            {['pending_payment','confirmed','preparing','ready_for_pickup','out_for_delivery','in_transit','completed','cancelled','returned'].map((s) => <option key={s} value={s}>{s.replace(/_/g, ' ')}</option>)}
+          </Select>
+        </FormField>
       </div>
       <TableShell search={search} onSearch={setSearch}>
         {filtered.length === 0 ? <EmptyState icon={RiShoppingCartLine} title="No orders found." /> : (

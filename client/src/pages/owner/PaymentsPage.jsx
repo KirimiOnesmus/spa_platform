@@ -3,6 +3,7 @@ import { RiAddLine, RiBankCardLine } from 'react-icons/ri'
 import { TableShell, Table } from '../../components/ui/DataTable'
 import StatusBadge from '../../components/ui/StatusBadge'
 import Button from '../../components/ui/Button'
+import PageHeader from '../../components/ui/PageHeader'
 import { EmptyState, ErrorState, LoadingState } from '../../components/ui/States'
 import { FormField, Input, Select } from '../../components/ui/FormField'
 import Modal from '../../components/ui/Modal'
@@ -99,21 +100,21 @@ export default function PaymentsPage() {
 
   return (
     <div className="space-y-5">
-      <div className="flex items-center justify-between gap-3 flex-wrap">
-        <div>
-          <h1 className="text-xl font-bold text-white">Payments</h1>
-          <p className="text-sm text-slate-500 mt-0.5">
-              {isManager
-              ? 'Finance for your assigned branches. Record cash for walk-in customers here.'
-              : 'Account credentials are configured by the platform admin. Online M-Pesa deposits confirm appointments only after the Safaricom callback.'}
-          </p>
-        </div>
-        <Button icon={RiAddLine} onClick={() => setForm({
-          ...EMPTY_CASH,
-          referenceId: appointments[0]?.appointment_id || orders[0]?.order_id || '',
-          amount: appointments[0]?.price || '',
-        })}>Record cash</Button>
-      </div>
+      <PageHeader
+        title="Payments"
+        lede={
+          isManager
+            ? 'Finance for your assigned branches. Record cash for walk-in customers here.'
+            : 'Account credentials are configured by the platform admin. Online M-Pesa deposits confirm appointments only after the Safaricom callback.'
+        }
+        actions={
+          <Button icon={RiAddLine} onClick={() => setForm({
+            ...EMPTY_CASH,
+            referenceId: appointments[0]?.appointment_id || orders[0]?.order_id || '',
+            amount: appointments[0]?.price || '',
+          })}>Record cash</Button>
+        }
+      />
       {error && <ErrorState message={error} />}
       {exceptions.length > 0 && (
         <section className="dashboard-card space-y-3 p-5">

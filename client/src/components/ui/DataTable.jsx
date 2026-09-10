@@ -93,13 +93,13 @@ export function TableShell({ title, action, search, onSearch, searchPlaceholder 
           {title && <h3 className="font-semibold text-white flex-1 min-w-0">{title}</h3>}
           {search !== undefined && (
             <div className="relative w-full sm:w-auto sm:flex-1 min-w-[12rem] max-w-md">
-              <RiSearchLine className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 text-sm pointer-events-none" />
+              <RiSearchLine className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 text-sm pointer-events-none" aria-hidden="true" />
               <input
                 type="search"
                 placeholder={searchPlaceholder}
                 value={search}
                 onChange={(e) => onSearch?.(e.target.value)}
-                className="w-full pl-8 pr-3 py-2.5 sm:py-1.5 rounded-lg bg-slate-950/40 border border-slate-700 text-sm text-slate-200 placeholder:text-slate-600 focus:border-indigo-500 focus:outline-none"
+                className="w-full min-h-11 pl-9 pr-3 rounded-xl bg-slate-950/40 border border-slate-700 text-sm text-slate-200 placeholder:text-slate-600 focus:border-indigo-500 focus:outline-none"
               />
             </div>
           )}

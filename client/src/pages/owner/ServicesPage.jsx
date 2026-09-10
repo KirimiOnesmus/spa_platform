@@ -4,6 +4,7 @@ import { RiAddLine, RiScissorsLine } from 'react-icons/ri'
 import { TableShell, Table } from '../../components/ui/DataTable'
 import StatusBadge from '../../components/ui/StatusBadge'
 import Button from '../../components/ui/Button'
+import PageHeader from '../../components/ui/PageHeader'
 import { EmptyState, ErrorState, LoadingState } from '../../components/ui/States'
 import { ApiError, servicesApi } from '../../lib/api'
 import { money, unwrapList } from '../../lib/owner'
@@ -47,13 +48,11 @@ export default function ServicesPage() {
 
   return (
     <div className="space-y-5">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-xl font-bold text-white">Services</h1>
-          <p className="text-sm text-slate-500 mt-0.5">Open a row to edit. Deactivating hides a service but keeps history.</p>
-        </div>
-        <Button icon={RiAddLine} onClick={() => navigate('/app/services/new')}>Add Service</Button>
-      </div>
+      <PageHeader
+        title="Services"
+        lede="Open a row to edit. Deactivating hides a service but keeps history."
+        actions={<Button icon={RiAddLine} onClick={() => navigate('/app/services/new')}>Add service</Button>}
+      />
       {error && <ErrorState message={error} />}
       <TableShell search={search} onSearch={setSearch}>
         {filtered.length === 0 ? (

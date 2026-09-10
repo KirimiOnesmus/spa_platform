@@ -1,29 +1,11 @@
-// Renders the <linearGradient> defs once. Mount a single instance near the
-// top of any page that uses <RingProgress />, additional rings just reference
-// the same gradient ids via CSS `url(#...)`.
 export function RingGradientDefs() {
-  return (
-    <svg width="0" height="0" className="absolute" aria-hidden="true">
-      <defs>
-        <linearGradient id="ringWarm" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stopColor="#fbbf24" />
-          <stop offset="55%" stopColor="#f472b6" />
-          <stop offset="100%" stopColor="#a78bfa" />
-        </linearGradient>
-        <linearGradient id="ringCool" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stopColor="#818cf8" />
-          <stop offset="100%" stopColor="#38bdf8" />
-        </linearGradient>
-      </defs>
-    </svg>
-  )
+  return null
 }
 
 export default function RingProgress({
   value = 0,
   size = 56,
   strokeWidth = 6,
-  gradient = 'ringWarm',
   trackClassName = 'text-slate-700/50',
   children,
 }) {
@@ -43,7 +25,8 @@ export default function RingProgress({
         <circle
           cx={size / 2} cy={size / 2} r={radius}
           strokeWidth={strokeWidth} fill="none"
-          stroke={`url(#${gradient})`}
+          stroke="currentColor"
+          className="text-indigo-400"
           strokeLinecap="round"
           strokeDasharray={circumference}
           strokeDashoffset={offset}
