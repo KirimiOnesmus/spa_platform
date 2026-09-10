@@ -20,6 +20,7 @@ import {
   RiWhatsappLine,
 } from "react-icons/ri";
 import Button from "../../components/ui/Button";
+import PageHeader from "../../components/ui/PageHeader";
 import StatusBadge from "../../components/ui/StatusBadge";
 import { FormField, Input } from "../../components/ui/FormField";
 import { ErrorState, LoadingState } from "../../components/ui/States";
@@ -433,76 +434,67 @@ export default function TenantDetailsPage() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <button
-            type="button"
-            onClick={() => navigate("/platform/tenants")}
-            className="p-2 rounded-xl text-slate-500 hover:text-slate-200 hover:bg-slate-800"
-          >
-            <RiArrowLeftLine />
-          </button>
-
-          <div className="w-11 h-11 rounded-xl bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center">
-            <RiBuildingLine className="text-indigo-400 text-lg" />
-          </div>
-
-          <div>
-            <div className="flex items-center gap-2 flex-wrap">
-              <h1 className="text-xl font-bold text-white">
-                {tenant.name}
-              </h1>
-
-              <StatusBadge status={tenant.status} />
+      <PageHeader
+        title={tenant.name}
+        lede={`/${tenant.slug} · ${tenant.subscription_plan ?? "No plan"}`}
+        leading={(
+          <>
+            <button
+              type="button"
+              aria-label="Back to tenants"
+              onClick={() => navigate("/platform/tenants")}
+              className="mt-1 min-h-11 min-w-11 rounded-xl p-2 text-slate-500 hover:bg-slate-800 hover:text-slate-200"
+            >
+              <RiArrowLeftLine className="text-lg" aria-hidden />
+            </button>
+            <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-indigo-500/20 bg-indigo-500/10" aria-hidden>
+              <RiBuildingLine className="text-lg text-indigo-400" />
             </div>
-
-            <p className="text-sm text-slate-500 mt-0.5">
-              /{tenant.slug} · {tenant.subscription_plan ?? "No plan"}
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <Button
-            variant="secondary"
-            icon={RiEditLine}
-            onClick={() =>
-              navigate(`/platform/tenants/${tenantId}/edit`)
-            }
-          >
-            Edit tenant
-          </Button>
-
-          {tenant.status === "active" || tenant.status === "trial" ? (
+          </>
+        )}
+        actions={(
+          <>
+            <StatusBadge status={tenant.status} />
             <Button
               variant="secondary"
-              icon={RiPauseCircleLine}
-              loading={statusSaving}
-              onClick={() => changeStatus("suspended")}
+              icon={RiEditLine}
+              onClick={() =>
+                navigate(`/platform/tenants/${tenantId}/edit`)
+              }
             >
-              Suspend
+              Edit tenant
             </Button>
-          ) : tenant.status === "suspended" || tenant.status === "closed" ? (
-            <Button
-              icon={RiCheckboxCircleLine}
-              loading={statusSaving}
-              onClick={() => changeStatus("active")}
-            >
-              Activate
-            </Button>
-          ) : null}
-          {tenant.status !== "closed" && (
-            <Button
-              variant="danger"
-              icon={RiCloseCircleLine}
-              loading={statusSaving}
-              onClick={() => changeStatus("closed")}
-            >
-              Close tenant
-            </Button>
-          )}
-        </div>
-      </div>
+            {tenant.status === "active" || tenant.status === "trial" ? (
+              <Button
+                variant="secondary"
+                icon={RiPauseCircleLine}
+                loading={statusSaving}
+                onClick={() => changeStatus("suspended")}
+              >
+                Suspend
+              </Button>
+            ) : tenant.status === "suspended" || tenant.status === "closed" ? (
+              <Button
+                icon={RiCheckboxCircleLine}
+                loading={statusSaving}
+                onClick={() => changeStatus("active")}
+              >
+                Activate
+              </Button>
+            ) : null}
+            {tenant.status !== "closed" && (
+              <Button
+                variant="danger"
+                icon={RiCloseCircleLine}
+                loading={statusSaving}
+                onClick={() => changeStatus("closed")}
+              >
+                Close tenant
+              </Button>
+            )}
+          </>
+        )}
+      />
 
       {error && <ErrorState message={error} />}
 

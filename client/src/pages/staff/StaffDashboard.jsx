@@ -4,6 +4,7 @@ import { useSession } from '../../stores/session'
 import ClockCard from '../../components/ops/ClockCard'
 import StatusBadge from '../../components/ui/StatusBadge'
 import Button from '../../components/ui/Button'
+import PageHeader from '../../components/ui/PageHeader'
 import { ErrorState, LoadingState } from '../../components/ui/States'
 import { appointmentsApi } from '../../lib/api'
 import { formatClock, greeting, todayLabel, unwrapList } from '../../lib/owner'
@@ -57,38 +58,37 @@ export default function StaffDashboard() {
 
   return (
     <div className="mx-auto w-full max-w-[1200px] space-y-6">
-      <section className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <h1 className="text-[28px] font-bold text-white">{greeting()}, {user?.name?.split(' ')[0] || 'there'}.</h1>
-          <p className="mt-1 text-sm text-slate-500">{user?.tenant?.name || 'Your branch'}</p>
-        </div>
-        <p className="text-sm text-slate-500">{todayLabel()}</p>
-      </section>
+      <PageHeader
+        size="dash"
+        title={`${greeting()}, ${user?.name?.split(' ')[0] || 'there'}.`}
+        lede={user?.tenant?.name || 'Your branch'}
+        actions={<p className="text-sm text-slate-500">{todayLabel()}</p>}
+      />
       {error && <ErrorState message={error} />}
 
       <section className="grid gap-4 sm:grid-cols-3">
         <article className="dashboard-card p-5">
           <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">Today's appointments</p>
-          <p className="mt-3 text-3xl font-bold text-white">{stats.day}</p>
+          <p className="stat-value-lg mt-3">{stats.day}</p>
         </article>
         <article className="dashboard-card p-5">
           <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">Completed</p>
-          <p className="mt-3 text-3xl font-bold text-white">{stats.completed}</p>
+          <p className="stat-value-lg mt-3">{stats.completed}</p>
         </article>
         <article className="dashboard-card p-5">
           <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">Remaining</p>
-          <p className="mt-3 text-3xl font-bold text-white">{stats.remaining}</p>
+          <p className="stat-value-lg mt-3">{stats.remaining}</p>
         </article>
       </section>
 
       <section className="grid gap-4 sm:grid-cols-2">
         <article className="dashboard-card p-5">
           <p className="text-xs text-slate-500">This week</p>
-          <p className="mt-2 text-2xl font-bold text-white">{stats.week}</p>
+          <p className="stat-value mt-2">{stats.week}</p>
         </article>
         <article className="dashboard-card p-5">
           <p className="text-xs text-slate-500">This month</p>
-          <p className="mt-2 text-2xl font-bold text-white">{stats.month}</p>
+          <p className="stat-value mt-2">{stats.month}</p>
         </article>
       </section>
 

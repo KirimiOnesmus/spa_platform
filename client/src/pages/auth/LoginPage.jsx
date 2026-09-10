@@ -47,12 +47,12 @@ export default function LoginPage() {
 
   return (
     <AuthScreen
-      title="Management Portal"
-      lede="Authorized staff only"
+      title="Sign in"
+      lede="Use your work email and password to open the management portal."
       mark={<ThemedLogo />}
       footer={
         <p className="text-sm text-center text-slate-600 mt-6">
-          This portal is for authorized employees only.
+          For authorized salon staff only.
         </p>
       }
     >

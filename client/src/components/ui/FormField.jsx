@@ -1,5 +1,5 @@
 import { Children, cloneElement, isValidElement, useId, useRef, useState } from 'react'
-import { RiErrorWarningLine } from 'react-icons/ri'
+import { RiCheckLine, RiErrorWarningLine } from 'react-icons/ri'
 import Button from './Button'
 import { readCoverImage } from '../../lib/owner'
 
@@ -11,10 +11,16 @@ const inputCls = `
   outline-none transition-colors
 `
 
-export function FormField({ label, required, error, hint, children, htmlFor }) {
+export function FormField({ label, required, error, success, hint, children, htmlFor }) {
   const generatedId = useId()
   const fieldId = htmlFor ?? generatedId
-  const describedBy = error ? `${fieldId}-error` : hint ? `${fieldId}-hint` : undefined
+  const describedBy = error
+    ? `${fieldId}-error`
+    : success
+      ? `${fieldId}-success`
+      : hint
+        ? `${fieldId}-hint`
+        : undefined
 
   const content = Children.map(children, (child, index) => {
     if (index === 0 && isValidElement(child) && !child.props.id) {
@@ -22,6 +28,11 @@ export function FormField({ label, required, error, hint, children, htmlFor }) {
         id: fieldId,
         'aria-invalid': error ? true : undefined,
         'aria-describedby': describedBy,
+        className: [
+          child.props.className || '',
+          error ? 'border-red-500/60 focus:border-red-500 focus:ring-red-500/15' : '',
+          !error && success ? 'border-emerald-500/50 focus:border-emerald-500 focus:ring-emerald-500/15' : '',
+        ].filter(Boolean).join(' '),
       })
     }
     return child
@@ -38,8 +49,17 @@ export function FormField({ label, required, error, hint, children, htmlFor }) {
         </label>
       )}
       {content}
-      {hint && !error && (
+      {hint && !error && !success && (
         <p id={`${fieldId}-hint`} className="text-sm text-slate-600">{hint}</p>
+      )}
+      {success && !error && (
+        <p
+          id={`${fieldId}-success`}
+          className="flex items-start gap-1.5 text-sm text-emerald-400"
+        >
+          <RiCheckLine className="mt-0.5 shrink-0 text-base" aria-hidden="true" />
+          <span>{success}</span>
+        </p>
       )}
       {error && (
         <p

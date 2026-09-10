@@ -2,11 +2,11 @@ import { RiLoader4Line } from 'react-icons/ri'
 
 const variants = {
   primary:
-    'bg-indigo-600 text-[#fff] border border-indigo-500 hover:bg-indigo-500 active:bg-indigo-600',
+    'bg-indigo-600 text-[#fff] border border-indigo-500 hover:bg-indigo-500 active:bg-indigo-700',
   secondary:
     'bg-slate-800 text-slate-200 border border-slate-700 hover:bg-slate-700 active:bg-slate-800',
   danger:
-    'bg-red-600 text-[#fff] border border-red-500 hover:bg-red-500 active:bg-red-600',
+    'bg-red-600 text-[#fff] border border-red-500 hover:bg-red-500 active:bg-red-700',
   ghost:
     'text-indigo-400 border border-transparent hover:text-indigo-300 hover:bg-indigo-500/10 active:bg-indigo-500/15',
 }
@@ -37,13 +37,13 @@ export default function Button({
       className={`
         inline-flex items-center justify-center gap-2 font-semibold
         transition-colors duration-150
-        focus-visible:outline-2 focus-visible:outline-offset-2
-        disabled:opacity-50 disabled:pointer-events-none
+        focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]
+        disabled:opacity-45 disabled:grayscale-[0.2] disabled:pointer-events-none
         ${variants[variant]} ${sizes[size]} ${className}
       `}
     >
       {loading ? (
-        <RiLoader4Line className="animate-spin text-base shrink-0" aria-hidden="true" />
+        <RiLoader4Line className="animate-spin motion-reduce:animate-none text-base shrink-0" aria-hidden="true" />
       ) : (
         Icon && <Icon className="text-base shrink-0" aria-hidden="true" />
       )}

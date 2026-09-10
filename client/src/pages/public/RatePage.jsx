@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { RiCheckboxCircleLine } from 'react-icons/ri'
 import Button from '../../components/ui/Button'
+import PageHeader from '../../components/ui/PageHeader'
 import { FormField, Input, Textarea } from '../../components/ui/FormField'
 import { ErrorState, LoadingState } from '../../components/ui/States'
 import { ApiError, publicApi } from '../../lib/api'
@@ -64,7 +65,10 @@ export default function RatePage() {
   if (done) {
     return (
       <div className="min-h-screen bg-slate-950 p-8 text-center text-white">
-        <h1 className="text-2xl font-bold">{done}</h1>
+        <div className="mx-auto flex max-w-md flex-col items-center gap-3">
+          <RiCheckboxCircleLine className="text-4xl text-emerald-400" aria-hidden />
+          <h1 className="page-title">{done}</h1>
+        </div>
       </div>
     )
   }
@@ -72,7 +76,9 @@ export default function RatePage() {
   return (
     <div className="min-h-screen bg-slate-950 text-slate-200">
       <div className="mx-auto max-w-lg space-y-5 p-6">
-        <h1 className="text-2xl font-bold text-white">{payload?.kind === 'product' ? 'Confirm your delivery' : 'How was your visit?'}</h1>
+        <PageHeader
+          title={payload?.kind === 'product' ? 'Confirm your delivery' : 'How was your visit?'}
+        />
         {error && <ErrorState message={error} />}
         {payload?.kind === 'service' && (
           <form className="space-y-4 rounded-2xl border border-slate-800 bg-slate-900 p-5" onSubmit={submitService}>

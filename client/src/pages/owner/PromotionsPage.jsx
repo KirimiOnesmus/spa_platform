@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { RiAddLine, RiPercentLine } from 'react-icons/ri'
 import { TableShell, Table } from '../../components/ui/DataTable'
 import Button from '../../components/ui/Button'
+import PageHeader from '../../components/ui/PageHeader'
 import StatusBadge from '../../components/ui/StatusBadge'
 import { EmptyState, ErrorState, LoadingState } from '../../components/ui/States'
 import { FormField, Input, Select, Textarea } from '../../components/ui/FormField'
@@ -70,13 +71,11 @@ export default function PromotionsPage() {
 
   return (
     <div className="space-y-5">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-xl font-bold text-white">Promotions</h1>
-          <p className="text-sm text-slate-500 mt-0.5">Codes and discounts. Personal customer rewards also appear here.</p>
-        </div>
-        <Button icon={RiAddLine} onClick={() => setForm({ ...EMPTY })}>Add promotion</Button>
-      </div>
+      <PageHeader
+        title="Promotions"
+        lede="Codes and discounts. Personal customer rewards also appear here."
+        actions={<Button icon={RiAddLine} onClick={() => setForm({ ...EMPTY })}>Add promotion</Button>}
+      />
       {error && <ErrorState message={error} />}
       <TableShell search={search} onSearch={setSearch}>
         {filtered.length === 0 ? <EmptyState icon={RiPercentLine} title="No promotions yet." /> : <Table cols={cols} rows={filtered} />}

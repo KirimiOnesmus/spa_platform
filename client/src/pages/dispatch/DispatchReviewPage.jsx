@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import Button from '../../components/ui/Button'
+import PageHeader from '../../components/ui/PageHeader'
 import StatusBadge from '../../components/ui/StatusBadge'
 import { FormField, Input, Select, Textarea } from '../../components/ui/FormField'
 import CodeScanner, { PRODUCT_SCAN_FORMATS } from '../../components/ops/CodeScanner'
@@ -82,10 +83,10 @@ export default function DispatchReviewPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-xl font-bold text-white">Scan & dispatch</h1>
-        <p className="mt-1 text-sm text-slate-500">Scan items at the branch, then record the courier after drop-off. Draft stock transfers can be dispatched from here.</p>
-      </div>
+      <PageHeader
+        title="Scan & dispatch"
+        lede="Scan items at the branch, then record the courier after drop-off. Draft stock transfers can be dispatched from here."
+      />
       {error && <ErrorState message={error} />}
       <section className="dashboard-card overflow-hidden">
         <div className="border-b border-slate-800 px-5 py-4"><h2 className="font-semibold text-white">Assigned orders</h2></div>

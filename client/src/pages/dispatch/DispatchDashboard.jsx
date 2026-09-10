@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { useSession } from '../../stores/session'
 import ClockCard from '../../components/ops/ClockCard'
 import Button from '../../components/ui/Button'
+import PageHeader from '../../components/ui/PageHeader'
 import StatusBadge from '../../components/ui/StatusBadge'
 import { ErrorState, LoadingState } from '../../components/ui/States'
 import { inventoryApi, ordersApi } from '../../lib/api'
@@ -51,38 +52,37 @@ export default function DispatchDashboard() {
 
   return (
     <div className="mx-auto w-full max-w-[1200px] space-y-6">
-      <section className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-wider text-indigo-400">Dispatch officer</p>
-          <h1 className="text-[28px] font-bold text-white">{greeting()}, {user?.name?.split(' ')[0] || 'there'}.</h1>
-        </div>
-        <p className="text-sm text-slate-500">{todayLabel()}</p>
-      </section>
+      <PageHeader
+        size="dash"
+        eyebrow="Dispatch officer"
+        title={`${greeting()}, ${user?.name?.split(' ')[0] || 'there'}.`}
+        actions={<p className="text-sm text-slate-500">{todayLabel()}</p>}
+      />
       {error && <ErrorState message={error} />}
 
       <section className="grid gap-4 sm:grid-cols-3">
         <article className="dashboard-card p-5">
           <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">Today's transfers</p>
-          <p className="mt-3 text-3xl font-bold text-white">{todays.length}</p>
+          <p className="stat-value-lg mt-3">{todays.length}</p>
         </article>
         <article className="dashboard-card p-5">
           <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">Pending transfers</p>
-          <p className="mt-3 text-3xl font-bold text-white">{pending.length}</p>
+          <p className="stat-value-lg mt-3">{pending.length}</p>
         </article>
         <article className="dashboard-card p-5">
           <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">Completed transfers</p>
-          <p className="mt-3 text-3xl font-bold text-white">{completed.length}</p>
+          <p className="stat-value-lg mt-3">{completed.length}</p>
         </article>
       </section>
 
       <section className="grid gap-4 sm:grid-cols-2">
         <article className="dashboard-card p-5">
           <p className="text-xs text-slate-500">Orders waiting pickup scan</p>
-          <p className="mt-2 text-2xl font-bold text-white">{pendingPickup.length}</p>
+          <p className="stat-value mt-2">{pendingPickup.length}</p>
         </article>
         <article className="dashboard-card p-5">
           <p className="text-xs text-slate-500">Orders in transit</p>
-          <p className="mt-2 text-2xl font-bold text-white">{inTransitOrders.length}</p>
+          <p className="stat-value mt-2">{inTransitOrders.length}</p>
         </article>
       </section>
 
@@ -90,8 +90,8 @@ export default function DispatchDashboard() {
 
       <article className="dashboard-card p-8 text-center">
         <p className="text-xs font-semibold uppercase tracking-wider text-indigo-400">Quick action</p>
-        <h2 className="mt-3 text-xl font-bold text-white">New stock transfer</h2>
-        <p className="mt-1 text-sm text-slate-500">Scan products or enter a code, then send stock to a branch.</p>
+        <h2 className="page-title mt-3">New stock transfer</h2>
+        <p className="page-lede mx-auto mt-1">Scan products or enter a code, then send stock to a branch.</p>
         <div className="mt-5 flex flex-wrap justify-center gap-2">
           <Button onClick={() => navigate('/app/transfers/new')}>Create transfer</Button>
           <Button variant="secondary" onClick={() => navigate('/app/dispatch')}>Scan and dispatch</Button>

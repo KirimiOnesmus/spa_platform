@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { RiArrowLeftLine, RiGiftLine } from 'react-icons/ri'
 import Button from '../../components/ui/Button'
+import PageHeader from '../../components/ui/PageHeader'
 import StatusBadge from '../../components/ui/StatusBadge'
 import { Table, TableShell } from '../../components/ui/DataTable'
 import { ErrorState, LoadingState } from '../../components/ui/States'
@@ -57,14 +58,12 @@ export default function CustomerDetailsPage() {
     <div className="max-w-3xl space-y-5">
       <Button variant="ghost" icon={RiArrowLeftLine} onClick={() => navigate('/app/customers')}>Back</Button>
       {error && <ErrorState message={error} />}
-      {notice && <p className="text-sm text-emerald-400">{notice}</p>}
-      <div className="flex items-start justify-between">
-        <div>
-          <h1 className="text-xl font-bold text-white">{customer.name}</h1>
-          <p className="text-sm text-slate-500">{customer.phone} · {customer.email || 'No email'}</p>
-        </div>
-        <StatusBadge status={customer.status} />
-      </div>
+      <PageHeader
+        title={customer.name}
+        lede={`${customer.phone} · ${customer.email || 'No email'}`}
+        actions={<StatusBadge status={customer.status} />}
+      />
+      {notice && <p className="text-sm feedback-success rounded-xl px-3 py-2 -mt-2">{notice}</p>}
       <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 grid sm:grid-cols-2 gap-4 text-sm">
         <div><p className="text-xs text-slate-500">First visit</p><p>{formatDate(customer.first_visit_at)}</p></div>
         <div><p className="text-xs text-slate-500">Last visit</p><p>{formatDate(customer.last_visit_at)}</p></div>

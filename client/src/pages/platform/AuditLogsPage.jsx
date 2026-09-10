@@ -13,6 +13,7 @@ import {
 } from "react-icons/ri";
 import { platformApi } from "../../lib/api";
 import Button from "../../components/ui/Button";
+import PageHeader from "../../components/ui/PageHeader";
 import StatusBadge from "../../components/ui/StatusBadge";
 import { Table, TableSkeleton } from "../../components/ui/DataTable";
 
@@ -424,32 +425,26 @@ export default function AuditLogsPage() {
   return (
     <div className="space-y-6">
 
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-        <div>
-          <div className="flex items-center gap-2 text-indigo-400 text-xs font-semibold uppercase tracking-widest">
-            <RiShieldCheckLine />
+      <PageHeader
+        eyebrow={(
+          <span className="inline-flex items-center gap-2">
+            <RiShieldCheckLine aria-hidden />
             System / Security
-          </div>
-
-          <h1 className="text-2xl font-bold text-white mt-1">
-            Audit Logs
-          </h1>
-
-          <p className="text-sm text-slate-500 mt-1 max-w-2xl">
-            Immutable activity history for authentication, users, tenants,
-            payments, operations and platform administration.
-          </p>
-        </div>
-
-        <Button
-          variant="secondary"
-          icon={RiRefreshLine}
-          onClick={() => load(currentPage)}
-          loading={loading}
-        >
-          Refresh
-        </Button>
-      </div>
+          </span>
+        )}
+        title="Audit Logs"
+        lede="Immutable activity history for authentication, users, tenants, payments, operations and platform administration."
+        actions={(
+          <Button
+            variant="secondary"
+            icon={RiRefreshLine}
+            onClick={() => load(currentPage)}
+            loading={loading}
+          >
+            Refresh
+          </Button>
+        )}
+      />
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         <Summary

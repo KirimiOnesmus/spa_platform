@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import PageHeader from '../../components/ui/PageHeader'
 import StatusBadge from '../../components/ui/StatusBadge'
 import { Table, TableShell } from '../../components/ui/DataTable'
 import { ErrorState, LoadingState } from '../../components/ui/States'
@@ -33,12 +34,10 @@ export default function AiActivityPage() {
 
   return (
     <div className="space-y-5">
-      <div>
-        <h1 className="text-xl font-bold text-white">AI activity</h1>
-        <p className="text-sm text-slate-500 mt-0.5">
-          The local assistant answers from live salon tools only. It cannot confirm a booking until payment is verified, and it cannot invent product stock.
-        </p>
-      </div>
+      <PageHeader
+        title="AI activity"
+        lede="The local assistant answers from live salon tools only. It cannot confirm a booking until payment is verified, and it cannot invent product stock."
+      />
       {error && <ErrorState message={error} />}
       {status && (
         <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 grid sm:grid-cols-3 gap-4 text-sm">

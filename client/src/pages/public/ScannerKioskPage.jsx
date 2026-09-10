@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import Button from '../../components/ui/Button'
+import PageHeader from '../../components/ui/PageHeader'
 import { FormField, Input } from '../../components/ui/FormField'
 import CodeScanner from '../../components/ops/CodeScanner'
 import { ApiError, deviceCall } from '../../lib/api'
@@ -132,13 +133,11 @@ export default function ScannerKioskPage() {
     return (
       <div className="flex min-h-screen items-center justify-center bg-slate-950 px-4 py-8">
         <div className="w-full max-w-lg space-y-5">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-widest text-indigo-400">Scanner kiosk</p>
-            <h1 className="mt-1 text-2xl font-bold text-white">Pair this device</h1>
-            <p className="mt-1 text-sm text-slate-500">
-              Scan the pairing code from the owner setup page, or enter the device key and secret.
-            </p>
-          </div>
+          <PageHeader
+            eyebrow="Scanner kiosk"
+            title="Pair this device"
+            lede="Scan the pairing code from the owner setup page, or enter the device key and secret."
+          />
           {error && <p className="rounded-xl border border-red-500/20 bg-red-500/10 px-3 py-2 text-sm text-red-400">{error}</p>}
           <CodeScanner
             onCode={onPairingCode}
@@ -166,21 +165,21 @@ export default function ScannerKioskPage() {
 
   return (
     <div className="flex min-h-screen flex-col bg-slate-950 px-4 py-6">
-      <header className="mx-auto flex w-full max-w-lg items-start justify-between gap-3">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-widest text-indigo-400">Designated scanner</p>
-          <h1 className="mt-1 text-xl font-bold text-white">{identity?.name || 'Attendance scanner'}</h1>
-          <p className="text-sm text-slate-500">{identity?.branchName || 'Waiting for handshake…'}</p>
-        </div>
-        <Button type="button" size="sm" variant="ghost" onClick={unpair}>Unpair</Button>
+      <header className="mx-auto w-full max-w-lg">
+        <PageHeader
+          eyebrow="Designated scanner"
+          title={identity?.name || 'Attendance scanner'}
+          lede={identity?.branchName || 'Waiting for handshake…'}
+          actions={<Button type="button" size="sm" variant="ghost" onClick={unpair}>Unpair</Button>}
+        />
       </header>
 
-      <main className="mx-auto mt-6 w-full max-w-lg space-y-4">
+      <main className="mx-auto mt-2 w-full max-w-lg space-y-4">
         {error && <p className="rounded-xl border border-red-500/20 bg-red-500/10 px-3 py-2 text-sm text-red-400">{error}</p>}
         {result && (
           <article className="dashboard-card p-5 text-center">
             <p className="text-xs uppercase tracking-widest text-indigo-400">{actionLabel[result.action] || result.action}</p>
-            <p className="mt-2 text-2xl font-bold text-white">{result.staffName || 'Staff'}</p>
+            <p className="stat-value mt-2">{result.staffName || 'Staff'}</p>
           </article>
         )}
         <CodeScanner

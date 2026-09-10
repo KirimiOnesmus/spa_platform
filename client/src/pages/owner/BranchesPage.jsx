@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { RiAddLine, RiBuildingLine, RiEditLine, RiMapPinLine } from 'react-icons/ri'
 import Button from '../../components/ui/Button'
+import PageHeader from '../../components/ui/PageHeader'
 import StatusBadge from '../../components/ui/StatusBadge'
 import { EmptyState, ErrorState, LoadingState } from '../../components/ui/States'
 import { ApiError, branchesApi } from '../../lib/api'
@@ -40,15 +41,11 @@ export default function BranchesPage() {
 
   return (
     <div className="space-y-5">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-xl font-bold text-white">Branches</h1>
-          <p className="text-sm text-slate-500 mt-0.5">
-            {branches.length} locations. Mark one as the main branch for the public website. Warehouses stay off the public site.
-          </p>
-        </div>
-        <Button icon={RiAddLine} onClick={() => navigate('/app/branches/new')}>Add Branch</Button>
-      </div>
+      <PageHeader
+        title="Branches"
+        lede={`${branches.length} locations. Mark one as the main branch for the public website. Warehouses stay off the public site.`}
+        actions={<Button icon={RiAddLine} onClick={() => navigate('/app/branches/new')}>Add Branch</Button>}
+      />
 
       {error && <ErrorState message={error} />}
 

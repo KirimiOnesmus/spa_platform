@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { RiArrowLeftLine, RiDownloadLine } from 'react-icons/ri'
 import Button from '../../components/ui/Button'
+import PageHeader from '../../components/ui/PageHeader'
 import StatusBadge from '../../components/ui/StatusBadge'
 import Modal from '../../components/ui/Modal'
 import { FormField, Select, Textarea } from '../../components/ui/FormField'
@@ -120,14 +121,13 @@ export default function AppointmentDetailsPage() {
         {location.pathname.startsWith('/staff') ? 'Back to schedule' : 'Back'}
       </Button>
       {error && <ErrorState message={error} />}
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <p className="font-mono text-xs text-indigo-300">{publicBookingRef(appt.appointment_id)}</p>
-          <h1 className="text-xl font-bold text-white mt-1">{appt.customer_name}</h1>
-          <p className="text-sm text-slate-500 mt-0.5">{appt.service_name} · {appt.branch_name}</p>
-        </div>
-        <StatusBadge status={appt.status} />
-      </div>
+      <PageHeader
+        eyebrow={publicBookingRef(appt.appointment_id)}
+        eyebrowClassName="font-mono text-xs text-indigo-300"
+        title={appt.customer_name}
+        lede={`${appt.service_name} · ${appt.branch_name}`}
+        actions={<StatusBadge status={appt.status} />}
+      />
       <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 grid sm:grid-cols-2 gap-4 text-sm">
         <div><p className="text-xs text-slate-500">When</p><p className="text-slate-200">{formatDate(appt.scheduled_date)} {formatTime(appt.scheduled_time)}</p></div>
         <div>

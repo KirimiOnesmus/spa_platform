@@ -1,9 +1,9 @@
-import { RiLoader4Line, RiInboxLine, RiAlertLine, RiErrorWarningLine } from 'react-icons/ri'
+import { RiLoader4Line, RiInboxLine, RiAlertLine, RiErrorWarningLine, RiCheckboxCircleLine } from 'react-icons/ri'
 
 export function LoadingState({ label = 'Loading…' }) {
   return (
-    <div className="flex flex-col items-center justify-center py-16 gap-3">
-      <RiLoader4Line className="text-3xl text-indigo-400 animate-spin" aria-hidden="true" />
+    <div className="flex flex-col items-center justify-center py-16 gap-3" role="status" aria-live="polite">
+      <RiLoader4Line className="text-3xl text-indigo-400 animate-spin motion-reduce:animate-none" aria-hidden="true" />
       <p className="text-sm text-slate-500">{label}</p>
     </div>
   )
@@ -24,11 +24,26 @@ export function EmptyState({ icon: Icon = RiInboxLine, title = 'Nothing here yet
   )
 }
 
-export function ErrorState({ message = 'Something went wrong. Try again.' }) {
+export function ErrorState({ message = 'Something went wrong. Try again.', action }) {
   return (
-    <div role="alert" className="mx-5 my-4 flex items-start gap-3 bg-red-500/10 border border-red-500/20 rounded-xl px-4 py-3.5">
-      <RiAlertLine className="text-red-400 shrink-0 mt-0.5 text-lg" aria-hidden="true" />
-      <p className="text-sm text-red-300">{message}</p>
+    <div role="alert" className="flex items-start gap-3 rounded-xl px-4 py-3.5 feedback-error">
+      <RiAlertLine className="shrink-0 mt-0.5 text-lg" aria-hidden="true" />
+      <div className="min-w-0 flex-1">
+        <p className="text-sm text-red-300">{message}</p>
+        {action ? <div className="mt-3">{action}</div> : null}
+      </div>
+    </div>
+  )
+}
+
+export function SuccessState({ message = 'Your changes have been saved.', action }) {
+  return (
+    <div role="status" className="flex items-start gap-3 rounded-xl px-4 py-3.5 feedback-success">
+      <RiCheckboxCircleLine className="shrink-0 mt-0.5 text-lg" aria-hidden="true" />
+      <div className="min-w-0 flex-1">
+        <p className="text-sm text-emerald-300">{message}</p>
+        {action ? <div className="mt-3">{action}</div> : null}
+      </div>
     </div>
   )
 }
@@ -36,7 +51,7 @@ export function ErrorState({ message = 'Something went wrong. Try again.' }) {
 export function FieldError({ message }) {
   if (!message) return null
   return (
-    <p role="alert" className="flex items-start gap-2 rounded-xl border border-red-500/20 bg-red-500/10 px-3 py-2.5 text-sm text-red-400">
+    <p role="alert" className="flex items-start gap-2 rounded-xl px-3 py-2.5 text-sm feedback-error">
       <RiErrorWarningLine className="mt-0.5 shrink-0 text-base" aria-hidden="true" />
       <span>{message}</span>
     </p>

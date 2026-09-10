@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { RiArrowLeftLine } from 'react-icons/ri'
 import Button from '../../components/ui/Button'
+import PageHeader from '../../components/ui/PageHeader'
 import { CoverImageField, FormField, Input, Select, Textarea } from '../../components/ui/FormField'
 import { OpeningHoursEditor } from '../../components/ui/OpeningHoursEditor'
 import { ErrorState, LoadingState } from '../../components/ui/States'
@@ -108,12 +109,10 @@ export default function BranchFormPage() {
   return (
     <div className="mx-auto max-w-full space-y-4">
       <Button variant="ghost" icon={RiArrowLeftLine} onClick={() => navigate('/app/branches')}>Back</Button>
-      <div>
-        <h1 className="text-xl font-bold text-white">{isNew ? 'Add branch' : `Edit ${form.name || 'branch'}`}</h1>
-        <p className="mt-0.5 text-sm text-slate-500">
-          Banner, town, description, and hours appear on the public website. Warehouses stay off the public site.
-        </p>
-      </div>
+      <PageHeader
+        title={isNew ? 'Add branch' : `Edit ${form.name || 'branch'}`}
+        lede="Banner, town, description, and hours appear on the public website. Warehouses stay off the public site."
+      />
       {error && <ErrorState message={error} />}
       <form className="space-y-4" onSubmit={save}>
         <div className="grid gap-4 xl:grid-cols-[minmax(0,1.1fr)_minmax(20rem,0.9fr)]">

@@ -14,6 +14,7 @@ import {
 } from "react-icons/ri";
 import { platformApi } from "../../lib/api";
 import Button from "../../components/ui/Button";
+import PageHeader from "../../components/ui/PageHeader";
 import Skeleton from "../../components/ui/Skeleton";
 
 const GROUPS = [
@@ -336,65 +337,46 @@ export default function PlatformSettingsPage() {
 
   return (
     <div className="space-y-6 text-black dark:text-white">
-      {/* HEADER */}
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-        <div>
-          <div
-            className="
-              flex items-center gap-2
-              text-indigo-700
-              dark:text-indigo-400
-              text-xs
-              font-semibold
-              uppercase
-              tracking-widest
-            "
-          >
-            <RiSettings3Line />
+      <PageHeader
+        eyebrow={(
+          <span className="inline-flex items-center gap-2">
+            <RiSettings3Line aria-hidden />
             <span>System / Settings</span>
-          </div>
-
-          <h1 className="text-2xl font-bold text-black dark:text-white mt-1">
-            Platform Settings
-          </h1>
-
-          <p className="text-sm text-black/60 dark:text-slate-400 mt-1 max-w-2xl leading-6">
-            Manage platform-wide defaults, security policies
-            and operational controls. These settings apply above
-            individual tenant configuration.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="hidden sm:inline text-xs font-medium text-black/60 dark:text-slate-400">
-            {changedKeys.length
-              ? `${changedKeys.length} unsaved change${
-                  changedKeys.length === 1
-                    ? ""
-                    : "s"
-                }`
-              : "All changes saved"}
           </span>
-
-          <Button
-            variant="secondary"
-            icon={RiRefreshLine}
-            onClick={() => load(true)}
-            loading={refreshing}
-          >
-            Refresh
-          </Button>
-
-          <Button
-            icon={RiSaveLine}
-            onClick={save}
-            loading={saving}
-            disabled={!changedKeys.length}
-          >
-            Save changes
-          </Button>
-        </div>
-      </div>
+        )}
+        eyebrowClassName="text-indigo-700 dark:text-indigo-400 text-xs font-semibold uppercase tracking-widest"
+        title="Platform Settings"
+        lede="Manage platform-wide defaults, security policies and operational controls. These settings apply above individual tenant configuration."
+        actions={(
+          <>
+            <span className="hidden sm:inline text-xs font-medium text-black/60 dark:text-slate-400">
+              {changedKeys.length
+                ? `${changedKeys.length} unsaved change${
+                    changedKeys.length === 1
+                      ? ""
+                      : "s"
+                  }`
+                : "All changes saved"}
+            </span>
+            <Button
+              variant="secondary"
+              icon={RiRefreshLine}
+              onClick={() => load(true)}
+              loading={refreshing}
+            >
+              Refresh
+            </Button>
+            <Button
+              icon={RiSaveLine}
+              onClick={save}
+              loading={saving}
+              disabled={!changedKeys.length}
+            >
+              Save changes
+            </Button>
+          </>
+        )}
+      />
 
       {/* ERROR */}
       {error && (

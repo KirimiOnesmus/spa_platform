@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import Button from '../../components/ui/Button'
+import PageHeader from '../../components/ui/PageHeader'
 import StatusBadge from '../../components/ui/StatusBadge'
 import { Textarea } from '../../components/ui/FormField'
 import { EmptyState, ErrorState, LoadingState } from '../../components/ui/States'
@@ -109,12 +110,10 @@ export default function ConversationsPage() {
 
   return (
     <div className="space-y-4">
-      <div>
-        <h1 className="text-xl font-bold text-white">Conversations</h1>
-        <p className="text-sm text-slate-500 mt-0.5">
-          WhatsApp and website chat share this inbox. Scripted replies never confirm a booking.
-        </p>
-      </div>
+      <PageHeader
+        title="Conversations"
+        lede="WhatsApp and website chat share this inbox. Scripted replies never confirm a booking."
+      />
       {error && <ErrorState message={error} />}
       <div className="grid lg:grid-cols-[320px_minmax(0,1fr)] gap-4 min-h-[560px]">
         <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden">

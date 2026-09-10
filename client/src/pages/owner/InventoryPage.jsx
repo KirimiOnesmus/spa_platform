@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { RiAddLine, RiAlertLine, RiArchiveLine } from 'react-icons/ri'
 import { TableShell, Table } from '../../components/ui/DataTable'
 import Button from '../../components/ui/Button'
+import PageHeader from '../../components/ui/PageHeader'
 import StatusBadge from '../../components/ui/StatusBadge'
 import { EmptyState, ErrorState, LoadingState } from '../../components/ui/States'
 import { FormField, Input, Select, Textarea } from '../../components/ui/FormField'
@@ -77,19 +78,21 @@ export default function InventoryPage() {
 
   return (
     <div className="space-y-5">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-xl font-bold text-white">Inventory</h1>
-          <p className="text-sm text-slate-500 mt-0.5">
+      <PageHeader
+        title="Inventory"
+        lede={
+          <>
             {rows.length} products tracked
             {lowCount > 0 && <span className="text-amber-400 ml-2">· {lowCount} low stock</span>}
-          </p>
-        </div>
-        <div className="flex gap-2">
-          <Button variant="secondary" onClick={() => navigate('/app/transfers/new')}>Transfer Stock</Button>
-          <Button icon={RiAddLine} onClick={() => rows[0] && setAdjust({ product_id: rows[0].product_id, name: rows[0].name, movementType: 'adjustment', quantity: 1, branchId: branches[0]?.branch_id || '', notes: '' })}>Stock Adjustment</Button>
-        </div>
-      </div>
+          </>
+        }
+        actions={(
+          <>
+            <Button variant="secondary" onClick={() => navigate('/app/transfers/new')}>Transfer Stock</Button>
+            <Button icon={RiAddLine} onClick={() => rows[0] && setAdjust({ product_id: rows[0].product_id, name: rows[0].name, movementType: 'adjustment', quantity: 1, branchId: branches[0]?.branch_id || '', notes: '' })}>Stock Adjustment</Button>
+          </>
+        )}
+      />
       {error && <ErrorState message={error} />}
       <TableShell search={search} onSearch={setSearch}>
         {filtered.length === 0 ? <EmptyState icon={RiArchiveLine} title="No inventory found." /> : <Table cols={cols} rows={filtered} />}

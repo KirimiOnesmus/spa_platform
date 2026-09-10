@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { RiDownloadLine, RiIdCardLine } from 'react-icons/ri'
 import Button from '../../components/ui/Button'
+import PageHeader from '../../components/ui/PageHeader'
 import StaffIdPreview from '../../components/ops/StaffIdPreview'
 import { EmptyState, ErrorState, LoadingState } from '../../components/ui/States'
 import { ApiError, staffIdApi } from '../../lib/api'
@@ -63,10 +64,10 @@ export default function ProfilePage() {
 
   return (
     <div className="mx-auto max-w-full space-y-6">
-      <div>
-        <h1 className="text-xl font-bold text-white">My profile</h1>
-        <p className="mt-0.5 text-sm text-slate-500">View only. Your ID is shown as it prints: front and back. Download places both faces on one page.</p>
-      </div>
+      <PageHeader
+        title="My profile"
+        lede="View only. Your ID is shown as it prints: front and back. Download places both faces on one page."
+      />
 
       <article className="dashboard-card grid gap-4 p-5 sm:grid-cols-2">
         <div>

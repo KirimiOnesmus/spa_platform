@@ -5,6 +5,7 @@ import {
 } from 'react-icons/ri'
 import { platformApi } from '../../lib/api'
 import Button from '../../components/ui/Button'
+import PageHeader from '../../components/ui/PageHeader'
 import Skeleton from '../../components/ui/Skeleton'
 
 const SERVICE_META = {
@@ -101,19 +102,24 @@ export default function HealthPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-        <div>
-          <div className="flex items-center gap-2 text-emerald-400 text-xs font-semibold uppercase tracking-widest"><RiHeartPulseLine /> System / Health</div>
-          <h1 className="text-2xl font-bold text-white mt-1">System Health</h1>
-          <p className="text-sm text-slate-500 mt-1 max-w-2xl">Live operational status of the platform's core services, application process and resource usage.</p>
-        </div>
-        <div className="flex items-center gap-2">
-          <label className="inline-flex items-center gap-2 text-xs text-slate-400 rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 cursor-pointer">
-            <input type="checkbox" checked={autoRefresh} onChange={e => setAutoRefresh(e.target.checked)} className="accent-indigo-500" /> Auto-refresh
-          </label>
-          <Button variant="secondary" icon={RiRefreshLine} onClick={() => load(true)} loading={refreshing}>Refresh</Button>
-        </div>
-      </div>
+      <PageHeader
+        eyebrow={(
+          <span className="inline-flex items-center gap-2">
+            <RiHeartPulseLine aria-hidden /> System / Health
+          </span>
+        )}
+        eyebrowClassName="text-emerald-400 text-xs font-semibold uppercase tracking-widest"
+        title="System Health"
+        lede="Live operational status of the platform's core services, application process and resource usage."
+        actions={(
+          <>
+            <label className="inline-flex min-h-11 items-center gap-2 text-xs text-slate-400 rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 cursor-pointer">
+              <input type="checkbox" checked={autoRefresh} onChange={e => setAutoRefresh(e.target.checked)} className="accent-indigo-500" /> Auto-refresh
+            </label>
+            <Button variant="secondary" icon={RiRefreshLine} onClick={() => load(true)} loading={refreshing}>Refresh</Button>
+          </>
+        )}
+      />
 
       {error && <div className="flex items-center gap-2 rounded-xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-300"><RiAlertLine /> {error}</div>}
 
@@ -121,7 +127,7 @@ export default function HealthPage() {
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-4">
             <div className={`w-12 h-12 rounded-2xl flex items-center justify-center ${overallOk ? 'bg-emerald-500/10 text-emerald-400' : 'bg-amber-500/10 text-amber-400'}`}><RiPulseLine className="text-2xl" /></div>
-            <div><p className="text-xs uppercase tracking-widest text-slate-500">Overall status</p><p className="text-xl font-bold text-white mt-0.5">{overallOk ? 'All core systems operational' : 'Platform health is degraded'}</p><p className="text-xs text-slate-500 mt-1">{healthy} of {services.length} monitored services healthy</p></div>
+            <div><p className="text-xs uppercase tracking-widest text-slate-500">Overall status</p><p className="stat-value mt-0.5">{overallOk ? 'All core systems operational' : 'Platform health is degraded'}</p><p className="text-xs text-slate-500 mt-1">{healthy} of {services.length} monitored services healthy</p></div>
           </div>
           <div className="text-left sm:text-right"><p className="text-3xl font-bold text-white">{healthPercent}%</p><p className="text-xs text-slate-500">service availability</p></div>
         </div>

@@ -129,7 +129,7 @@ function Stat({ label, value, sub, icon: Icon, color }) {
       <div className="w-8 h-8 rounded-lg flex items-center justify-center mb-3 bg-slate-800">
         <Icon className={`text-lg ${color}`} />
       </div>
-      <p className="text-xl font-bold text-white">{value}</p>
+      <p className="stat-value">{value}</p>
       <p className="text-xs text-slate-500 mt-0.5">{label}</p>
       <p className="text-xs text-slate-600 mt-0.5">{sub}</p>
     </div>

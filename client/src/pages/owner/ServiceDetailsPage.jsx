@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { RiArrowLeftLine } from 'react-icons/ri'
 import Button from '../../components/ui/Button'
+import PageHeader from '../../components/ui/PageHeader'
 import StatusBadge from '../../components/ui/StatusBadge'
 import { CoverImageField, FormField, Input, Select, Textarea } from '../../components/ui/FormField'
 import { ErrorState, LoadingState } from '../../components/ui/States'
@@ -123,13 +124,11 @@ export default function ServiceDetailsPage() {
     <div className="max-w-full space-y-5">
       <Button variant="ghost" icon={RiArrowLeftLine} onClick={() => navigate('/app/services')}>Back</Button>
       {error && <ErrorState message={error} />}
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold text-white">{service.name}</h1>
-          <p className="text-sm text-slate-500">Edit the catalogue listing used on the public website.</p>
-        </div>
-        <StatusBadge status={service.is_active ? 'Active' : 'Inactive'} />
-      </div>
+      <PageHeader
+        title={service.name}
+        lede="Edit the catalogue listing used on the public website."
+        actions={<StatusBadge status={service.is_active ? 'Active' : 'Inactive'} />}
+      />
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_280px]">
         <form className="dashboard-card space-y-4 p-5" onSubmit={save}>

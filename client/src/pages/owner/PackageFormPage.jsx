@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { RiArrowLeftLine } from 'react-icons/ri'
 import Button from '../../components/ui/Button'
+import PageHeader from '../../components/ui/PageHeader'
 import { CoverImageField, FormField, Input, Select, Textarea } from '../../components/ui/FormField'
 import { ErrorState, LoadingState } from '../../components/ui/States'
 import { ApiError, branchesApi, catalogueApi, servicesApi } from '../../lib/api'
@@ -110,12 +111,10 @@ export default function PackageFormPage() {
   return (
     <div className="mx-auto max-w-full space-y-2">
       <Button variant="ghost" icon={RiArrowLeftLine} onClick={() => navigate('/app/packages')}>Back</Button>
-      <div>
-        <h1 className="text-xl font-bold text-white">{isNew ? 'Add package' : 'Edit package'}</h1>
-        <p className="mt-0.5 text-sm text-slate-500">
-          Tick the services included in this bundle. The photo appears on the public website.
-        </p>
-      </div>
+      <PageHeader
+        title={isNew ? 'Add package' : 'Edit package'}
+        lede="Tick the services included in this bundle. The photo appears on the public website."
+      />
       {error && <ErrorState message={error} />}
       <form className="dashboard-card space-y-4 p-5" onSubmit={save}>
         <FormField label="Name" required>

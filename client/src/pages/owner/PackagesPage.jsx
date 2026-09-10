@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { RiAddLine, RiGiftLine } from 'react-icons/ri'
 import { TableShell, Table } from '../../components/ui/DataTable'
 import Button from '../../components/ui/Button'
+import PageHeader from '../../components/ui/PageHeader'
 import StatusBadge from '../../components/ui/StatusBadge'
 import { EmptyState, ErrorState, LoadingState } from '../../components/ui/States'
 import { ApiError, catalogueApi } from '../../lib/api'
@@ -53,13 +54,11 @@ export default function PackagesPage() {
 
   return (
     <div className="space-y-5">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-xl font-bold text-white">Packages</h1>
-          <p className="text-sm text-slate-500 mt-0.5">Wedding, ruracio and other bundles. Open a row to edit. The photo appears on the public website.</p>
-        </div>
-        <Button icon={RiAddLine} onClick={() => navigate('/app/packages/new')}>Add package</Button>
-      </div>
+      <PageHeader
+        title="Packages"
+        lede="Wedding, ruracio and other bundles. Open a row to edit. The photo appears on the public website."
+        actions={<Button icon={RiAddLine} onClick={() => navigate('/app/packages/new')}>Add package</Button>}
+      />
       {error && <ErrorState message={error} />}
       <TableShell search={search} onSearch={setSearch}>
         {filtered.length === 0 ? (

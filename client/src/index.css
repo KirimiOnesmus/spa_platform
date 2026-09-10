@@ -55,6 +55,9 @@
   --color-blue-400:   #1d4ed8;
   --color-blue-500:   #2563eb;
 
+  --color-sky-400:    #0284c7;
+  --color-sky-500:    #0369a1;
+
   /* Chrome that isn't expressed as Tailwind utilities */
   --focus-ring: #c2410c;
   --scrollbar-track: #f3e8de;
@@ -67,56 +70,60 @@
 html.dark {
   color-scheme: dark;
 
-  /* Dark is a lowered-contrast surface set, not inverted black/white. */
-  --color-white:      #f4f4f5;
-  --color-slate-200:  #e4e4e7;
-  --color-slate-300:  #d4d4d8;
-  --color-slate-400:  #a1a1aa;
-  --color-slate-500:  #8b8b96;
-  --color-slate-600:  #71717a;
-  --color-slate-700:  #3f4553;
-  --color-slate-800:  #1e2430;
-  --color-slate-900:  #161a22;
-  --color-slate-950:  #0f1115;
+  /* Dark is a lowered-contrast surface set, not inverted black/white.
+     Accent stays coral so brand identity does not flip to purple. */
+  --color-white:      #f4f0ea;
+  --color-slate-200:  #e8e0d6;
+  --color-slate-300:  #d4cbc0;
+  --color-slate-400:  #a89a8c;
+  --color-slate-500:  #8c7f72;
+  --color-slate-600:  #6f655b;
+  --color-slate-700:  #3d3832;
+  --color-slate-800:  #2a2621;
+  --color-slate-900:  #1c1916;
+  --color-slate-950:  #12100e;
 
-  --color-indigo-300: #a5b4fc;
-  --color-indigo-400: #818cf8;
-  --color-indigo-500: #6366f1;
-  --color-indigo-600: #4f46e5;
-  --color-indigo-950: #1e1b4b;
+  --color-indigo-300: #fdba74;
+  --color-indigo-400: #fb923c;
+  --color-indigo-500: #f97316;
+  --color-indigo-600: #ea580c;
+  --color-indigo-950: #431407;
 
-  --color-violet-300: oklch(81.1% .111 293.571);
-  --color-violet-400: oklch(70.2% .183 293.541);
-  --color-violet-500: oklch(60.6% .25 292.717);
-  --color-violet-600: oklch(54.1% .281 293.009);
+  --color-violet-300: #c4b5fd;
+  --color-violet-400: #a78bfa;
+  --color-violet-500: #8b5cf6;
+  --color-violet-600: #7c3aed;
 
-  --color-amber-300:  oklch(87.9% .169 91.605);
-  --color-amber-400:  oklch(82.8% .189 84.429);
-  --color-amber-500:  oklch(76.9% .188 70.08);
+  --color-amber-300:  #fcd34d;
+  --color-amber-400:  #fbbf24;
+  --color-amber-500:  #f59e0b;
 
-  --color-emerald-300: oklch(84.5% .143 164.978);
-  --color-emerald-400: oklch(76.5% .177 163.223);
-  --color-emerald-500: oklch(69.6% .17 162.48);
-  --color-emerald-600: oklch(59.6% .145 163.225);
+  --color-emerald-300: #6ee7b7;
+  --color-emerald-400: #34d399;
+  --color-emerald-500: #10b981;
+  --color-emerald-600: #059669;
 
-  --color-rose-300:   oklch(81% .117 11.638);
-  --color-rose-400:   oklch(71.2% .194 13.428);
-  --color-rose-500:   oklch(64.5% .246 16.439);
+  --color-rose-300:   #fda4af;
+  --color-rose-400:   #fb7185;
+  --color-rose-500:   #f43f5e;
 
-  --color-red-300:    oklch(80.8% .114 19.571);
-  --color-red-400:    oklch(70.4% .191 22.216);
-  --color-red-500:    oklch(63.7% .237 25.331);
-  --color-red-600:    oklch(57.7% .245 27.325);
+  --color-red-300:    #fca5a5;
+  --color-red-400:    #f87171;
+  --color-red-500:    #ef4444;
+  --color-red-600:    #dc2626;
 
-  --color-blue-400:   oklch(70.7% .165 254.624);
-  --color-blue-500:   oklch(62.3% .214 259.815);
+  --color-blue-400:   #60a5fa;
+  --color-blue-500:   #3b82f6;
 
-  --focus-ring: #818cf8;
-  --scrollbar-track: #101218;
-  --scrollbar-thumb: #3d4758;
-  --scrollbar-thumb-hover: #64748b;
-  --skeleton-base: rgba(61, 71, 88, 0.55);
-  --skeleton-sheen: rgba(148, 163, 184, 0.12);
+  --color-sky-400:    #38bdf8;
+  --color-sky-500:    #0ea5e9;
+
+  --focus-ring: #fb923c;
+  --scrollbar-track: #12100e;
+  --scrollbar-thumb: #3d3832;
+  --scrollbar-thumb-hover: #6f655b;
+  --skeleton-base: rgba(61, 56, 50, 0.55);
+  --skeleton-sheen: rgba(168, 154, 140, 0.12);
 }
 
 * {
@@ -184,7 +191,7 @@ html, body, .theme-transition {
   }
 }
 
-/* Shared production dashboard surface */
+/* Shared production dashboard surface — solid fill + elevation, never gradient */
 .dashboard-card {
   background: var(--color-slate-900);
   border: 1px solid var(--color-slate-800);
@@ -208,6 +215,68 @@ html.dark .dashboard-card {
   font-size: 0.875rem;
   line-height: 1.5;
   color: var(--color-slate-500);
+}
+
+/* Role home greetings — larger than list page titles */
+.dash-greeting {
+  font-size: 1.75rem;
+  line-height: 1.2;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--color-white);
+}
+@media (min-width: 640px) {
+  .dash-greeting { font-size: 2rem; }
+}
+
+.stat-value {
+  font-size: 1.5rem;
+  line-height: 1.2;
+  font-weight: 700;
+  color: var(--color-white);
+}
+.stat-value-lg {
+  font-size: 1.875rem;
+  line-height: 1.15;
+  font-weight: 700;
+  color: var(--color-white);
+}
+
+/* 8px spacing rhythm helpers (MD §3) */
+.stack-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.stack-sections {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+@media (min-width: 640px) {
+  .stack-sections { gap: 32px; }
+}
+
+/* Semantic feedback surfaces — color + icon + text (never color alone) */
+.feedback-success {
+  border: 1px solid color-mix(in srgb, var(--color-emerald-500) 25%, transparent);
+  background: color-mix(in srgb, var(--color-emerald-500) 10%, transparent);
+  color: var(--color-emerald-400);
+}
+.feedback-error {
+  border: 1px solid color-mix(in srgb, var(--color-red-500) 25%, transparent);
+  background: color-mix(in srgb, var(--color-red-500) 10%, transparent);
+  color: var(--color-red-400);
+}
+.feedback-warning {
+  border: 1px solid color-mix(in srgb, var(--color-amber-500) 25%, transparent);
+  background: color-mix(in srgb, var(--color-amber-500) 10%, transparent);
+  color: var(--color-amber-400);
+}
+.feedback-info {
+  border: 1px solid color-mix(in srgb, var(--color-indigo-500) 25%, transparent);
+  background: color-mix(in srgb, var(--color-indigo-500) 10%, transparent);
+  color: var(--color-indigo-400);
 }
 
 @media (max-width: 640px) {

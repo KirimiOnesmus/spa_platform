@@ -1,7 +1,6 @@
 import { useState, useEffect } from 'react'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
-import { RiMenuLine, RiCloseLine, RiLogoutBoxLine } from 'react-icons/ri'
-import { IoMdNotifications } from 'react-icons/io'
+import { RiMenuLine, RiCloseLine, RiLogoutBoxLine, RiNotification3Line } from 'react-icons/ri'
 import { useSession } from '../stores/session'
 import { NAV_BY_ROLE, ROLES } from '../lib/auth'
 import NavIcon from '../components/ui/NavIcon'
@@ -130,7 +129,7 @@ function TopBar({ onMenuOpen }) {
       : '/app/inbox'
 
   return (
-    <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center justify-between border-b border-slate-800 bg-slate-900/95 px-4 backdrop-blur md:px-6">
+    <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center justify-between border-b border-slate-800 bg-slate-900/95 px-4 backdrop-blur-md md:px-6">
       <div className="flex min-w-0 items-center gap-3">
         <button
           type="button"
@@ -151,11 +150,12 @@ function TopBar({ onMenuOpen }) {
           onClick={() => navigate(inboxPath)}
           className="relative flex h-11 w-11 items-center justify-center rounded-xl text-slate-500 transition-colors hover:bg-slate-800 hover:text-slate-300"
         >
-          <IoMdNotifications className="text-base" aria-hidden="true" />
-          <span className="absolute right-2.5 top-2.5 h-1.5 w-1.5 rounded-full bg-indigo-500" />
+          <RiNotification3Line className="text-base" aria-hidden="true" />
+          <span className="absolute right-2.5 top-2.5 h-1.5 w-1.5 rounded-full bg-indigo-500" aria-hidden="true" />
         </button>
         <div
           title={user?.name ?? 'Account'}
+          aria-label={user?.name ? `Signed in as ${user.name}` : 'Account'}
           className="ml-1 flex h-11 w-11 items-center justify-center rounded-full border border-indigo-500/20 bg-indigo-500/10 text-sm font-bold text-indigo-300"
         >
           {user?.name?.[0] ?? '?'}
@@ -179,8 +179,10 @@ export default function ManagementLayout({ children }) {
 
       <div className="flex-1 flex flex-col min-w-0 min-h-0 h-screen overflow-hidden">
         <TopBar onMenuOpen={() => setSidebarOpen(true)} />
-        <main className="flex-1 min-h-0 overflow-y-auto p-6">
-          {children}
+        <main className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6">
+          <div className="mx-auto w-full max-w-[1400px]">
+            {children}
+          </div>
         </main>
       </div>
     </div>

@@ -19,6 +19,7 @@ import ManagerDashboard from './ManagerDashboard'
 import DispatchDashboard from '../dispatch/DispatchDashboard'
 import { reportsApi, appointmentsApi, ordersApi } from '../../lib/api'
 import StatusBadge from '../../components/ui/StatusBadge'
+import PageHeader from '../../components/ui/PageHeader'
 import AvatarStack from '../../components/ui/AvatarStack'
 import DashboardSkeleton from './DashboardSkeleton'
 import { addDaysIso, formatDate, formatTime, publicBookingRef, todayIso, unwrapList, useAutoRefresh } from '../../lib/owner'
@@ -249,29 +250,25 @@ function OwnerDashboard() {
   })
 
   return (
-    <div className="mx-auto w-full max-w-[1440px] space-y-6">
+    <div className="space-y-6">
 
-      {/* Page heading */}
-      <section className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between animate-fade-up">
-        <div className="min-w-0">
-          <p className="mb-1 text-xs font-semibold uppercase tracking-wider text-indigo-400">
-            {user?.tenant?.name ?? 'Management'}
-          </p>
-          <h1 className="text-2xl font-semibold tracking-tight text-white sm:text-[32px]">
-            {getGreeting()}, {user?.name?.split(' ')[0] ?? 'there'}.
-          </h1>
-          <p className="mt-1.5 text-sm text-slate-500">{dateLabel}</p>
-        </div>
-        {staffOnShift.length > 0 && (
-          <div className="flex items-center gap-3">
-            <AvatarStack names={staffOnShift} />
-            <div>
-              <p className="text-xs font-semibold text-slate-300">{staffOnShift.length} staff on shift</p>
-              <p className="text-xs text-slate-500">Today&apos;s active team</p>
+      <PageHeader
+        size="dash"
+        eyebrow={user?.tenant?.name ?? 'Management'}
+        title={`${getGreeting()}, ${user?.name?.split(' ')[0] ?? 'there'}.`}
+        lede={dateLabel}
+        actions={
+          staffOnShift.length > 0 ? (
+            <div className="flex items-center gap-3">
+              <AvatarStack names={staffOnShift} />
+              <div>
+                <p className="text-xs font-semibold text-slate-300">{staffOnShift.length} staff on shift</p>
+                <p className="text-xs text-slate-500">Today&apos;s active team</p>
+              </div>
             </div>
-          </div>
-        )}
-      </section>
+          ) : null
+        }
+      />
 
       {/* Error banner */}
       {error && <ErrorBanner message={error} onRetry={() => load()} />}
@@ -389,7 +386,7 @@ function OwnerDashboard() {
           <div className="flex items-start justify-between gap-4">
             <div>
               <p className="text-xs font-semibold text-slate-500">Revenue this month</p>
-              <p className="mt-2 text-xl font-bold text-white">{fmtKES(thisMonthRev)}</p>
+              <p className="stat-value mt-2">{fmtKES(thisMonthRev)}</p>
             </div>
             <div className="rounded-xl bg-emerald-500/10 p-2.5 text-emerald-400">
               <RiMoneyDollarCircleLine aria-hidden="true" />

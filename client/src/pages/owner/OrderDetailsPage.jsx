@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { RiArrowLeftLine } from 'react-icons/ri'
 import Button from '../../components/ui/Button'
+import PageHeader from '../../components/ui/PageHeader'
 import StatusBadge from '../../components/ui/StatusBadge'
 import { Table, TableShell } from '../../components/ui/DataTable'
 import { ErrorState, LoadingState } from '../../components/ui/States'
@@ -77,13 +78,11 @@ export default function OrderDetailsPage() {
     <div className="max-w-3xl space-y-5">
       <Button variant="ghost" icon={RiArrowLeftLine} onClick={() => navigate('/app/orders')}>Back</Button>
       {error && <ErrorState message={error} />}
-      <div className="flex items-start justify-between">
-        <div>
-          <h1 className="text-xl font-bold text-white">{order.customer_name}</h1>
-          <p className="text-sm text-slate-500 font-mono">{order.order_id}</p>
-        </div>
-        <StatusBadge status={order.status} />
-      </div>
+      <PageHeader
+        title={order.customer_name}
+        lede={<span className="font-mono">{order.order_id}</span>}
+        actions={<StatusBadge status={order.status} />}
+      />
       <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 grid sm:grid-cols-2 gap-4 text-sm">
         <div><p className="text-xs text-slate-500">Branch</p><p>{order.branch_name}</p></div>
         <div><p className="text-xs text-slate-500">Type</p><p>{order.order_type}</p></div>

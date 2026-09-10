@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import StatusBadge from '../../components/ui/StatusBadge'
 import Button from '../../components/ui/Button'
+import PageHeader from '../../components/ui/PageHeader'
 import { ErrorState, LoadingState } from '../../components/ui/States'
 import { appointmentsApi } from '../../lib/api'
 import { formatClock, unwrapList } from '../../lib/owner'
@@ -55,11 +56,11 @@ export default function SchedulePage() {
 
   return (
     <div className="space-y-5">
-      <div>
-        <h1 className="text-xl font-bold text-white">My schedule</h1>
-        <p className="mt-1 text-sm text-slate-500">Today's work, tomorrow, or the rest of the week.</p>
-      </div>
-      <div className="flex flex-wrap gap-2">
+      <PageHeader
+        title="My schedule"
+        lede="Today's work, tomorrow, or the rest of the week."
+      />
+      <div className="flex flex-wrap gap-2" role="tablist" aria-label="Schedule range">
         {[
           { id: 'today', label: 'Today' },
           { id: 'tomorrow', label: 'Tomorrow' },
@@ -68,17 +69,19 @@ export default function SchedulePage() {
           <button
             key={tab.id}
             type="button"
+            role="tab"
+            aria-selected={range === tab.id}
             onClick={() => setRange(tab.id)}
-            className={`rounded-xl px-4 py-2 text-sm font-semibold ${range === tab.id ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-slate-400'}`}
+            className={`min-h-11 rounded-xl px-4 py-2 text-sm font-semibold transition-colors ${range === tab.id ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-slate-400 hover:text-slate-200'}`}
           >
             {tab.label}
           </button>
         ))}
       </div>
       <div className="grid grid-cols-3 gap-3">
-        <article className="dashboard-card p-4"><p className="text-xs text-slate-500">Booked</p><p className="text-xl font-bold text-white">{rows.length}</p></article>
-        <article className="dashboard-card p-4"><p className="text-xs text-slate-500">Completed</p><p className="text-xl font-bold text-white">{completed}</p></article>
-        <article className="dashboard-card p-4"><p className="text-xs text-slate-500">Remaining</p><p className="text-xl font-bold text-white">{remaining}</p></article>
+        <article className="dashboard-card p-4"><p className="text-xs text-slate-500">Booked</p><p className="stat-value mt-1">{rows.length}</p></article>
+        <article className="dashboard-card p-4"><p className="text-xs text-slate-500">Completed</p><p className="stat-value mt-1">{completed}</p></article>
+        <article className="dashboard-card p-4"><p className="text-xs text-slate-500">Remaining</p><p className="stat-value mt-1">{remaining}</p></article>
       </div>
       <ClockCard />
       {error && <ErrorState message={error} />}

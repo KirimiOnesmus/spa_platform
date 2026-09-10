@@ -10,6 +10,7 @@ import {
   RiMoneyDollarCircleLine,
 } from "react-icons/ri";
 import Button from "../../components/ui/Button";
+import PageHeader from "../../components/ui/PageHeader";
 import {
   FormField,
   Input,
@@ -319,31 +320,18 @@ export default function TenantFormPage() {
   return (
     <div className="max-w-full space-y-5">
 
-      <div className="flex items-center gap-3">
-        <button
-          type="button"
-          onClick={() => navigate(-1)}
-          className="p-2 rounded-xl text-slate-500 hover:text-slate-200 hover:bg-slate-800"
-        >
-          <RiArrowLeftLine />
-        </button>
-
-        <div>
-          <p className="text-xs uppercase tracking-widest text-indigo-400 font-semibold">
-            Platform / Tenants
-          </p>
-
-          <h1 className="text-xl font-bold text-white">
-            {editMode ? "Edit Tenant" : "Add Tenant"}
-          </h1>
-
-          <p className="text-sm text-slate-500 mt-0.5">
-            {editMode
-              ? "Edit the tenant package, Owner, branches and payment infrastructure."
-              : "Create a new tenant business on the platform."}
-          </p>
-        </div>
-      </div>
+      <Button variant="ghost" icon={RiArrowLeftLine} onClick={() => navigate(-1)}>
+        Back
+      </Button>
+      <PageHeader
+        eyebrow="Platform / Tenants"
+        title={editMode ? "Edit Tenant" : "Add Tenant"}
+        lede={
+          editMode
+            ? "Edit the tenant package, Owner, branches and payment infrastructure."
+            : "Create a new tenant business on the platform."
+        }
+      />
 
       {error && <ErrorState message={error} />}
 

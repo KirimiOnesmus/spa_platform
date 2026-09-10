@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { RiDownloadLine, RiIdCardLine } from 'react-icons/ri'
 import Button from '../../components/ui/Button'
+import PageHeader from '../../components/ui/PageHeader'
 import StaffIdPreview from '../../components/ops/StaffIdPreview'
 import { EmptyState, ErrorState, LoadingState } from '../../components/ui/States'
 import { ApiError, staffIdApi } from '../../lib/api'
@@ -66,15 +67,11 @@ export default function StaffIdCardPage() {
 
   return (
     <div className="mx-auto max-w-full space-y-5">
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold text-white">My ID card</h1>
-          <p className="mt-0.5 text-sm text-slate-500">
-            Front and back in print layout. Download places both faces on a single page.
-          </p>
-        </div>
-        <Button size="sm" icon={RiDownloadLine} onClick={download}>Download ID</Button>
-      </div>
+      <PageHeader
+        title="My ID card"
+        lede="Front and back in print layout. Download places both faces on a single page."
+        actions={<Button size="sm" icon={RiDownloadLine} onClick={download}>Download ID</Button>}
+      />
       <StaffIdPreview card={active} name={user?.name} />
     </div>
   )

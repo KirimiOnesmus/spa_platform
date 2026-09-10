@@ -2,9 +2,11 @@ import { useCallback, useEffect, useState } from 'react'
 import { RiRefreshLine, RiTimeLine } from 'react-icons/ri'
 import { TableShell, Table } from '../../components/ui/DataTable'
 import Button from '../../components/ui/Button'
+import PageHeader from '../../components/ui/PageHeader'
 import StatusBadge from '../../components/ui/StatusBadge'
 import { EmptyState, ErrorState, LoadingState } from '../../components/ui/States'
 import { FormField, Input, Textarea } from '../../components/ui/FormField'
+import Modal from '../../components/ui/Modal'
 import { ApiError, attendanceApi } from '../../lib/api'
 
 function fmtWhen(value) {
@@ -100,15 +102,11 @@ export default function AttendancePage() {
 
   return (
     <div className="space-y-5">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-xl font-bold text-white">Attendance</h1>
-          <p className="text-sm text-slate-500 mt-0.5">
-            Shifts created when staff scan their ID card at a branch scanner.
-          </p>
-        </div>
-        <Button variant="secondary" icon={RiRefreshLine} onClick={load}>Refresh</Button>
-      </div>
+      <PageHeader
+        title="Attendance"
+        lede="Shifts created when staff scan their ID card at a branch scanner."
+        actions={<Button variant="secondary" icon={RiRefreshLine} onClick={load}>Refresh</Button>}
+      />
 
       {error && <ErrorState message={error} />}
 
@@ -121,37 +119,31 @@ export default function AttendancePage() {
       </TableShell>
 
       {editing && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-lg bg-slate-900 border border-slate-700 rounded-2xl">
-            <div className="px-6 py-5 border-b border-slate-800">
-              <p className="text-xs uppercase tracking-widest text-indigo-400">Correct a shift</p>
-              <h2 className="text-lg font-bold text-white mt-1">{editing.staff_name}</h2>
-            </div>
-            <div className="px-6 py-5 space-y-4">
-              <FormField label="Clock in">
-                <Input
-                  type="datetime-local"
-                  value={toLocalInput(editing.clock_in_at)}
-                  onChange={(e) => setEditing({ ...editing, clock_in_at: e.target.value })}
-                />
-              </FormField>
-              <FormField label="Clock out">
-                <Input
-                  type="datetime-local"
-                  value={toLocalInput(editing.clock_out_at)}
-                  onChange={(e) => setEditing({ ...editing, clock_out_at: e.target.value || null })}
-                />
-              </FormField>
-              <FormField label="Reason" required hint="Required — corrections are written to the audit log.">
-                <Textarea value={editReason} onChange={(e) => setEditReason(e.target.value)} />
-              </FormField>
-              <div className="flex justify-end gap-2">
-                <Button variant="ghost" onClick={() => setEditing(null)}>Cancel</Button>
-                <Button loading={saving} disabled={editReason.trim().length < 3} onClick={saveEdit}>Save</Button>
-              </div>
+        <Modal title={editing.staff_name} eyebrow="Correct a shift" onClose={() => setEditing(null)}>
+          <div className="stack-fields">
+            <FormField label="Clock in">
+              <Input
+                type="datetime-local"
+                value={toLocalInput(editing.clock_in_at)}
+                onChange={(e) => setEditing({ ...editing, clock_in_at: e.target.value })}
+              />
+            </FormField>
+            <FormField label="Clock out">
+              <Input
+                type="datetime-local"
+                value={toLocalInput(editing.clock_out_at)}
+                onChange={(e) => setEditing({ ...editing, clock_out_at: e.target.value || null })}
+              />
+            </FormField>
+            <FormField label="Reason" required hint="Required — corrections are written to the audit log.">
+              <Textarea value={editReason} onChange={(e) => setEditReason(e.target.value)} />
+            </FormField>
+            <div className="flex justify-end gap-2">
+              <Button variant="ghost" onClick={() => setEditing(null)}>Cancel</Button>
+              <Button loading={saving} disabled={editReason.trim().length < 3} onClick={saveEdit}>Save correction</Button>
             </div>
           </div>
-        </div>
+        </Modal>
       )}
     </div>
   )

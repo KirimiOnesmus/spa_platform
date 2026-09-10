@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { RiChatQuoteLine } from 'react-icons/ri'
 import { TableShell, Table } from '../../components/ui/DataTable'
 import Button from '../../components/ui/Button'
+import PageHeader from '../../components/ui/PageHeader'
 import StatusBadge from '../../components/ui/StatusBadge'
 import { EmptyState, ErrorState, LoadingState } from '../../components/ui/States'
 import { FormField, Textarea } from '../../components/ui/FormField'
@@ -58,10 +59,10 @@ export default function ReviewsPage() {
 
   return (
     <div className="space-y-5">
-      <div>
-        <h1 className="text-xl font-bold text-white">Reviews</h1>
-        <p className="text-sm text-slate-500 mt-0.5">Reply to feedback and choose which reviews to publish as testimonials.</p>
-      </div>
+      <PageHeader
+        title="Reviews"
+        lede="Reply to feedback and choose which reviews to publish as testimonials."
+      />
       {error && <ErrorState message={error} />}
       <TableShell search={search} onSearch={setSearch}>
         {filtered.length === 0 ? <EmptyState icon={RiChatQuoteLine} title="No reviews yet." /> : (

@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { RiAddLine, RiArrowLeftLine, RiQrScanLine, RiRefreshLine } from 'react-icons/ri'
 import { TableShell, Table } from '../../components/ui/DataTable'
 import Button from '../../components/ui/Button'
+import PageHeader from '../../components/ui/PageHeader'
 import StatusBadge from '../../components/ui/StatusBadge'
 import { EmptyState, ErrorState, LoadingState } from '../../components/ui/States'
 import { ApiError, devicesApi } from '../../lib/api'
@@ -87,30 +88,28 @@ export default function DevicesPage() {
 
   return (
     <div className="space-y-5">
-      <div className="flex items-center justify-between">
-        <div className="flex items-start gap-3">
-          {isPlatform && (
+      <PageHeader
+        title="Scanners"
+        lede="Configure a designated reader per branch. Staff clock in and out by scanning their ID card on that device."
+        leading={
+          isPlatform ? (
             <button
               type="button"
               aria-label="Back to tenant"
               onClick={() => navigate(`/platform/tenants/${tenantId}`)}
-              className="rounded-xl p-2 text-slate-500 hover:bg-slate-800 hover:text-slate-200"
+              className="mt-1 rounded-xl p-2 min-h-11 min-w-11 text-slate-500 hover:bg-slate-800 hover:text-slate-200"
             >
-              <RiArrowLeftLine />
+              <RiArrowLeftLine className="text-lg" aria-hidden />
             </button>
-          )}
-          <div>
-            <h1 className="text-xl font-bold text-white">Scanners</h1>
-            <p className="text-sm text-slate-500 mt-0.5">
-              Configure a designated reader per branch. Staff clock in and out by scanning their ID card on that device.
-            </p>
-          </div>
-        </div>
-        <div className="flex gap-2">
-          <Button variant="secondary" icon={RiRefreshLine} onClick={load}>Refresh</Button>
-          <Button icon={RiAddLine} onClick={() => navigate(configurePath)}>Configure scanner</Button>
-        </div>
-      </div>
+          ) : null
+        }
+        actions={(
+          <>
+            <Button variant="secondary" icon={RiRefreshLine} onClick={load}>Refresh</Button>
+            <Button icon={RiAddLine} onClick={() => navigate(configurePath)}>Configure scanner</Button>
+          </>
+        )}
+      />
 
       {error && <ErrorState message={error} />}
 

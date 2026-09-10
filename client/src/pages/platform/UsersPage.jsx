@@ -14,6 +14,7 @@ import {
 
 import { TableShell, Table, TablePagination } from "../../components/ui/DataTable";
 import Button from "../../components/ui/Button";
+import PageHeader from "../../components/ui/PageHeader";
 import StatusBadge from "../../components/ui/StatusBadge";
 import {
   EmptyState,
@@ -991,45 +992,33 @@ export default function UsersPage() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <p className="text-xs uppercase tracking-widest text-indigo-400">
-            Platform / Administration
-          </p>
-
-          <h1 className="text-2xl font-bold text-white mt-1">
-            Users
-          </h1>
-
-          <p className="text-sm text-slate-500 mt-1">
-            Manage platform administrators,
-            owners, managers, dispatch officers
-            and staff.
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <Button
-            variant="ghost"
-            icon={RiRefreshLine}
-            onClick={load}
-            loading={loading}
-          >
-            Refresh
-          </Button>
-
-          <Button
-            icon={RiAddLine}
-            onClick={() =>
-              setModal({
-                type: "create",
-              })
-            }
-          >
-            Add User
-          </Button>
-        </div>
-      </div>
+      <PageHeader
+        eyebrow="Platform / Administration"
+        title="Users"
+        lede="Manage platform administrators, owners, managers, dispatch officers and staff."
+        actions={(
+          <>
+            <Button
+              variant="ghost"
+              icon={RiRefreshLine}
+              onClick={load}
+              loading={loading}
+            >
+              Refresh
+            </Button>
+            <Button
+              icon={RiAddLine}
+              onClick={() =>
+                setModal({
+                  type: "create",
+                })
+              }
+            >
+              Add User
+            </Button>
+          </>
+        )}
+      />
 
       {error && (
         <ErrorState message={error} />
@@ -1041,7 +1030,7 @@ export default function UsersPage() {
             Total users
           </p>
 
-          <p className="text-2xl font-bold text-white mt-2">
+          <p className="stat-value mt-2">
             {stats.total}
           </p>
         </div>
@@ -1051,7 +1040,7 @@ export default function UsersPage() {
             Active on this page
           </p>
 
-          <p className="text-2xl font-bold text-white mt-2">
+          <p className="stat-value mt-2">
             {stats.active}
           </p>
         </div>
@@ -1061,7 +1050,7 @@ export default function UsersPage() {
             System Admins
           </p>
 
-          <p className="text-2xl font-bold text-white mt-2">
+          <p className="stat-value mt-2">
             {stats.admins}
           </p>
         </div>
@@ -1071,7 +1060,7 @@ export default function UsersPage() {
             Tenants represented
           </p>
 
-          <p className="text-2xl font-bold text-white mt-2">
+          <p className="stat-value mt-2">
             {stats.tenants}
           </p>
         </div>

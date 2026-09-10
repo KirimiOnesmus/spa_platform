@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { RiArrowLeftLine, RiDeleteBinLine } from 'react-icons/ri'
 import Button from '../../components/ui/Button'
+import PageHeader from '../../components/ui/PageHeader'
 import { FormField, Select, Textarea } from '../../components/ui/FormField'
 import CodeScanner, { PRODUCT_SCAN_FORMATS } from '../../components/ops/CodeScanner'
 import { ErrorState, LoadingState } from '../../components/ui/States'
@@ -136,22 +137,17 @@ export default function CreateTransferPage() {
 
   return (
     <div className="mx-auto w-full max-w-full space-y-5">
-      <div className="flex items-start gap-3">
-        {/* <button
-          type="button"
-          onClick={() => (step === 'scan' ? setStep('destination') : navigate('/app/transfers'))}
-          className="rounded-xl p-2 text-slate-500 hover:bg-slate-800 hover:text-slate-200"
-          aria-label="Back"
-        >
-          <RiArrowLeftLine />
-        </button> */}
-        <div>
-          <h1 className="text-xl font-bold text-white">Create stock transfer</h1>
-          <p className="mt-0.5 text-sm text-slate-500">
-            {step === 'destination' ? 'Choose origin and destination, then scan each product once.' : `${fromName} to ${toName}`}
-          </p>
-        </div>
-      </div>
+      <Button
+        variant="ghost"
+        icon={RiArrowLeftLine}
+        onClick={() => (step === 'scan' ? setStep('destination') : navigate('/app/transfers'))}
+      >
+        Back
+      </Button>
+      <PageHeader
+        title="Create stock transfer"
+        lede={step === 'destination' ? 'Choose origin and destination, then scan each product once.' : `${fromName} to ${toName}`}
+      />
 
       {error && <ErrorState message={error} />}
 

@@ -10,6 +10,7 @@ import {
   RiUserAddLine,
 } from "react-icons/ri";
 import Button from "../../components/ui/Button";
+import PageHeader from "../../components/ui/PageHeader";
 import {
   FormField,
   Input,
@@ -260,11 +261,11 @@ export default function TenantProvisionPage() {
             <RiCheckLine className="text-emerald-400 text-2xl" />
           </div>
 
-          <h1 className="text-2xl font-bold text-white mt-4">
+          <h1 className="page-title mt-4">
             Tenant provisioned successfully
           </h1>
 
-          <p className="text-sm text-slate-500 mt-2">
+          <p className="page-lede mx-auto mt-2">
             The tenant package was created atomically. No
             partial records were left behind.
           </p>
@@ -317,30 +318,14 @@ export default function TenantProvisionPage() {
 
   return (
     <div className="max-w-full space-y-5">
-      <div className="flex items-center gap-3">
-        <button
-          type="button"
-          onClick={() => navigate(-1)}
-          className="p-2 rounded-xl text-slate-500 hover:text-slate-200 hover:bg-slate-800"
-        >
-          <RiArrowLeftLine />
-        </button>
-
-        <div>
-          <p className="text-xs uppercase tracking-widest text-indigo-400 font-semibold">
-            Platform / Tenants
-          </p>
-
-          <h1 className="text-xl font-bold text-white">
-            Tenant onboarding wizard
-          </h1>
-
-          <p className="text-sm text-slate-500 mt-0.5">
-            Create the business and its optional Owner, first
-            branch and payment infrastructure in one transaction.
-          </p>
-        </div>
-      </div>
+      <Button variant="ghost" icon={RiArrowLeftLine} onClick={() => navigate(-1)}>
+        Back
+      </Button>
+      <PageHeader
+        eyebrow="Platform / Tenants"
+        title="Tenant onboarding wizard"
+        lede="Create the business and its optional Owner, first branch and payment infrastructure in one transaction."
+      />
 
       <div className="grid grid-cols-5 gap-2">
         {STEPS.map((label, index) => (

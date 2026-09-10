@@ -12,6 +12,7 @@ import {
 } from "react-icons/ri";
 import { TableShell, Table, TablePagination } from "../../components/ui/DataTable";
 import Button from "../../components/ui/Button";
+import PageHeader from "../../components/ui/PageHeader";
 import StatusBadge from "../../components/ui/StatusBadge";
 import {
   EmptyState,
@@ -287,36 +288,28 @@ export default function TenantsPage() {
 
   return (
     <div className="space-y-5">
-      {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold text-white">
-            Tenants
-          </h1>
-
-          <p className="text-sm text-slate-500 mt-0.5">
-            {meta.total} registered tenants
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <Button
-            variant="ghost"
-            icon={RiRefreshLine}
-            onClick={load}
-            loading={loading}
-          >
-            Refresh
-          </Button>
-
-          <Button
-            icon={RiAddLine}
-            onClick={() => navigate("/platform/tenants/new")}
-          >
-            Add Tenant
-          </Button>
-        </div>
-      </div>
+      <PageHeader
+        title="Tenants"
+        lede={`${meta.total} registered tenants`}
+        actions={(
+          <>
+            <Button
+              variant="ghost"
+              icon={RiRefreshLine}
+              onClick={load}
+              loading={loading}
+            >
+              Refresh
+            </Button>
+            <Button
+              icon={RiAddLine}
+              onClick={() => navigate("/platform/tenants/new")}
+            >
+              Add Tenant
+            </Button>
+          </>
+        )}
+      />
 
       {/* Error */}
       {error && <ErrorState message={error} />}

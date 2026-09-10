@@ -5,6 +5,7 @@ import {
 } from 'react-icons/ri'
 import { useNavigate } from 'react-router-dom'
 import StatCard from '../../components/ui/StatCard'
+import PageHeader from '../../components/ui/PageHeader'
 import StatusBadge from '../../components/ui/StatusBadge'
 import { Table } from '../../components/ui/DataTable'
 import Skeleton from '../../components/ui/Skeleton'
@@ -169,13 +170,12 @@ export default function PlatformDashboard() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <p className="text-xs font-semibold uppercase tracking-widest text-rose-400 mb-1">System Admin</p>
-        <h1 className="text-2xl font-bold text-white">Platform Dashboard</h1>
-        <p className="text-sm text-slate-500 mt-0.5">
-          {new Date().toLocaleDateString('en-KE', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
-        </p>
-      </div>
+      <PageHeader
+        eyebrow="System Admin"
+        eyebrowClassName="text-xs font-semibold uppercase tracking-widest text-rose-400"
+        title="Platform Dashboard"
+        lede={new Date().toLocaleDateString('en-KE', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
+      />
 
       {error && <ErrorBanner message={error} onRetry={load} />}
 

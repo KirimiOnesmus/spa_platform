@@ -20,14 +20,16 @@ export const scopes = [
 ]
 
 export function PageHeader({ eyebrow = 'Platform / API Management', title, description, actions }) {
-  return <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
-    <div>
-      <p className="text-xs uppercase tracking-widest text-indigo-400">{eyebrow}</p>
-      <h1 className="text-2xl font-bold text-white mt-1">{title}</h1>
-      {description && <p className="text-sm text-slate-500 mt-1 max-w-2xl">{description}</p>}
+  return (
+    <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+      <div className="min-w-0">
+        {eyebrow ? <p className="text-xs font-semibold uppercase tracking-widest text-indigo-400">{eyebrow}</p> : null}
+        <h1 className={`page-title ${eyebrow ? 'mt-1' : ''}`}>{title}</h1>
+        {description ? <p className="page-lede max-w-2xl">{description}</p> : null}
+      </div>
+      {actions ? <div className="flex flex-wrap items-center gap-2 shrink-0">{actions}</div> : null}
     </div>
-    {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
-  </div>
+  )
 }
 
 export function Metric({ label, value, icon: Icon }) {
@@ -36,7 +38,7 @@ export function Metric({ label, value, icon: Icon }) {
       <span className="text-xs uppercase tracking-widest text-slate-500">{label}</span>
       {Icon && <Icon className="text-indigo-400" />}
     </div>
-    <div className="text-2xl font-bold text-white mt-3">{value}</div>
+    <div className="stat-value mt-3">{value}</div>
   </div>
 }
 

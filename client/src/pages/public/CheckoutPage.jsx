@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import Button from '../../components/ui/Button'
+import PageHeader from '../../components/ui/PageHeader'
 import { FormField, Input } from '../../components/ui/FormField'
 import { ErrorState, LoadingState } from '../../components/ui/States'
 import { ApiError, publicApi } from '../../lib/api'
@@ -145,19 +146,17 @@ export default function CheckoutPage() {
         <div className="space-y-5 p-6">
           {verified ? (
             <div className="space-y-2 text-center">
-              <p className="text-2xl font-bold text-white">Payment received</p>
-              <p className="text-sm text-slate-400">
+              <p className="page-title">Payment received</p>
+              <p className="page-lede mx-auto">
                 {salon} will treat this as booked only after the system verifies the payment.
               </p>
             </div>
           ) : (
             <>
-              <div>
-                <h1 className="text-2xl font-bold text-white">Complete your payment</h1>
-                <p className="mt-1 text-sm text-slate-400">
-                  This is a hold, not a confirmed booking. Pay with M-Pesa on this page — not in chat.
-                </p>
-              </div>
+              <PageHeader
+                title="Complete your payment"
+                lede="This is a hold, not a confirmed booking. Pay with M-Pesa on this page — not in chat."
+              />
 
               {error && <ErrorState message={error} />}
 

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import Button from '../../components/ui/Button'
+import PageHeader from '../../components/ui/PageHeader'
 import { FormField, Input, Select, Textarea } from '../../components/ui/FormField'
 import { ErrorState, LoadingState } from '../../components/ui/States'
 import { ApiError, aiApi, conversationsApi, tenantsApi } from '../../lib/api'
@@ -127,14 +128,12 @@ export default function SettingsPage() {
 
   return (
     <div className="max-w-full space-y-5">
-      <div>
-        <h1 className="text-xl font-bold text-white">Salon branding</h1>
-        <p className="text-sm text-slate-500 mt-0.5">
-          These colours are stored for this salon only. Staff ID cards and the future public site use them so tenants do not share a look.
-        </p>
-      </div>
+      <PageHeader
+        title="Salon branding"
+        lede="These colours are stored for this salon only. Staff ID cards and the future public site use them so tenants do not share a look."
+      />
       {error && <ErrorState message={error} />}
-      {saved && <p className="text-sm text-emerald-400">{saved}</p>}
+      {saved && <p className="text-sm text-emerald-400 feedback-success rounded-xl px-3 py-2">{saved}</p>}
       <form className="space-y-5 bg-slate-900 border border-slate-800 rounded-2xl p-5" onSubmit={save}>
         <FormField label="Salon name" required>
           <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />

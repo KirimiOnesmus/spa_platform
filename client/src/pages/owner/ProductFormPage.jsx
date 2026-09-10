@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { RiArrowLeftLine, RiCameraLine } from 'react-icons/ri'
 import Button from '../../components/ui/Button'
+import PageHeader from '../../components/ui/PageHeader'
 import { FormField, Input, Textarea } from '../../components/ui/FormField'
 import { ErrorState, LoadingState } from '../../components/ui/States'
 import CodeScanner, { PRODUCT_SCAN_FORMATS } from '../../components/ops/CodeScanner'
@@ -79,12 +80,10 @@ export default function ProductFormPage() {
   return (
     <div className="mx-auto max-w-full space-y-2">
       <Button variant="ghost" icon={RiArrowLeftLine} onClick={() => navigate('/app/products')}>Back</Button>
-      <div>
-        <h1 className="text-xl font-bold text-white">{isNew ? 'Add product' : 'Edit product'}</h1>
-        <p className="mt-0.5 text-sm text-slate-500">
-          Type the SKU or scan the barcode on the product. Stock is managed on Inventory after this is saved.
-        </p>
-      </div>
+      <PageHeader
+        title={isNew ? 'Add product' : 'Edit product'}
+        lede="Type the SKU or scan the barcode on the product. Stock is managed on Inventory after this is saved."
+      />
       {error && <ErrorState message={error} />}
       <form className="dashboard-card space-y-4 p-5" onSubmit={save}>
         <FormField label="Name" required>

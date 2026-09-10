@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import Button from '../../components/ui/Button'
+import PageHeader from '../../components/ui/PageHeader'
 import StatusBadge from '../../components/ui/StatusBadge'
 import { EmptyState, ErrorState, LoadingState } from '../../components/ui/States'
 import { ApiError, aiApi } from '../../lib/api'
@@ -62,12 +63,10 @@ export default function PlatformAiPage() {
 
   return (
     <div className="max-w-full space-y-5">
-      <div>
-        <h1 className="text-xl font-bold text-white">AI assistant</h1>
-        <p className="text-sm text-slate-500 mt-0.5">
-          Swap vendor and model names in environment variables. The assistant never confirms payments, invents stock, or chooses a tenant.
-        </p>
-      </div>
+      <PageHeader
+        title="AI assistant"
+        lede="Swap vendor and model names in environment variables. The assistant never confirms payments, invents stock, or chooses a tenant."
+      />
       {error && <ErrorState message={error} />}
       {status && (
         <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { RiArrowLeftLine, RiIdCardLine, RiPrinterLine } from 'react-icons/ri'
 import Button from '../../components/ui/Button'
+import PageHeader from '../../components/ui/PageHeader'
 import StatusBadge from '../../components/ui/StatusBadge'
 import StaffIdPreview from '../../components/ops/StaffIdPreview'
 import StaffCoveragePanel from '../../components/ops/StaffCoveragePanel'
@@ -235,36 +236,34 @@ export default function StaffDetailsPage() {
      
       {error && <ErrorState message={error} />}
 
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="flex items-center gap-4">
-          {photo ? (
+      <PageHeader
+        eyebrow="Staff record"
+        title={staff.name}
+        lede={`${dutyOf(staff)} · ${ROLE_LABEL[staff.role] || staff.role}`}
+        leading={
+          photo ? (
             <img src={photo} alt="" className="h-16 w-16 rounded-full object-cover border border-slate-700" />
           ) : (
-            <div className="flex h-16 w-16 items-center justify-center rounded-full bg-indigo-500/15 text-lg font-bold text-indigo-300">
+            <div className="flex h-16 w-16 items-center justify-center rounded-full bg-indigo-500/15 text-lg font-bold text-indigo-300" aria-hidden>
               {initials(staff.name)}
             </div>
-          )}
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-widest text-indigo-400">Staff record</p>
-            <h1 className="text-xl font-bold text-white">{staff.name}</h1>
-            <p className="mt-0.5 text-sm text-slate-500">
-              {dutyOf(staff)} · {ROLE_LABEL[staff.role] || staff.role}
-            </p>
-          </div>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <StatusBadge status={staff.status} />
-          <Button size="sm" variant="ghost" onClick={openEdit}>Edit</Button>
-          {activeCard?.status === 'active' ? (
-            <Button size="sm" variant="secondary" loading={busyId === 'card'} onClick={regenerateQr}>New QR</Button>
-          ) : (
-            <Button size="sm" icon={RiIdCardLine} loading={busyId === 'card'} onClick={() => { setBranchId(staff.branches?.[0]?.branch_id || branches[0]?.branch_id || ''); setIssueFor(true) }}>Issue card</Button>
-          )}
-          {sessionUser?.role === ROLES.OWNER && staff.status === 'active' && (
-            <Button size="sm" variant="danger" loading={busyId === 'status'} onClick={deactivate}>Deactivate</Button>
-          )}
-        </div>
-      </div>
+          )
+        }
+        actions={(
+          <>
+            <StatusBadge status={staff.status} />
+            <Button size="sm" variant="ghost" onClick={openEdit}>Edit</Button>
+            {activeCard?.status === 'active' ? (
+              <Button size="sm" variant="secondary" loading={busyId === 'card'} onClick={regenerateQr}>New QR</Button>
+            ) : (
+              <Button size="sm" icon={RiIdCardLine} loading={busyId === 'card'} onClick={() => { setBranchId(staff.branches?.[0]?.branch_id || branches[0]?.branch_id || ''); setIssueFor(true) }}>Issue card</Button>
+            )}
+            {sessionUser?.role === ROLES.OWNER && staff.status === 'active' && (
+              <Button size="sm" variant="danger" loading={busyId === 'status'} onClick={deactivate}>Deactivate</Button>
+            )}
+          </>
+        )}
+      />
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <article className="dashboard-card p-4">

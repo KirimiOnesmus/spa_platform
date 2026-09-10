@@ -6,6 +6,7 @@ import { appointmentsApi, attendanceApi, ordersApi, reportsApi } from '../../lib
 import { addDaysIso, formatDate, formatTime, greeting, publicBookingRef, todayIso, todayLabel, unwrapList } from '../../lib/owner'
 import StatusBadge from '../../components/ui/StatusBadge'
 import Button from '../../components/ui/Button'
+import PageHeader from '../../components/ui/PageHeader'
 import { ErrorState, LoadingState } from '../../components/ui/States'
 
 export default function ManagerDashboard() {
@@ -49,14 +50,13 @@ export default function ManagerDashboard() {
 
   return (
     <div className="mx-auto w-full max-w-[1440px] space-y-6">
-      <section className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-wider text-indigo-400">Manager</p>
-          <h1 className="text-[28px] font-bold text-white">{greeting()}, {user?.name?.split(' ')[0] || 'there'}.</h1>
-          <p className="mt-1 text-sm text-slate-500">Assigned branches</p>
-        </div>
-        <p className="text-sm text-slate-500">{todayLabel()}</p>
-      </section>
+      <PageHeader
+        size="dash"
+        eyebrow="Manager"
+        title={`${greeting()}, ${user?.name?.split(' ')[0] || 'there'}.`}
+        lede="Assigned branches"
+        actions={<p className="text-sm text-slate-500">{todayLabel()}</p>}
+      />
       {error && <ErrorState message={error} />}
       <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {[
@@ -67,7 +67,7 @@ export default function ManagerDashboard() {
         ].map((card) => (
           <article key={card.label} className="dashboard-card p-5">
             <p className="text-xs text-slate-500">{card.label}</p>
-            <p className="mt-3 text-2xl font-bold text-white">{card.value}</p>
+            <p className="stat-value mt-3">{card.value}</p>
           </article>
         ))}
       </section>

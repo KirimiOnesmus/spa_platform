@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { RiArrowLeftLine, RiCheckboxCircleLine } from 'react-icons/ri'
 import Button from '../../components/ui/Button'
+import PageHeader from '../../components/ui/PageHeader'
 import { FormField, Input, Select } from '../../components/ui/FormField'
 import { EmptyState, ErrorState, LoadingState } from '../../components/ui/States'
 import { ApiError, branchesApi, devicesApi } from '../../lib/api'
@@ -138,23 +139,13 @@ export default function DeviceConfigurePage() {
 
   return (
     <div className="mx-auto w-full max-w-full space-y-5">
-      <div className="flex items-start gap-3">
-        {/* <button
-          type="button"
-          aria-label="Back to scanners"
-          onClick={() => navigate(listPath)}
-          className="rounded-xl p-2 text-slate-500 hover:bg-slate-800 hover:text-slate-200"
-        >
-          <RiArrowLeftLine />
-        </button> */}
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-widest text-indigo-400">Scanner setup</p>
-          <h1 className="text-xl font-bold text-white">Configure a scanning device</h1>
-          <p className="mt-0.5 text-sm text-slate-500">
-            Bind a reader to one branch, load its credentials on the kiosk, then wait for the handshake.
-          </p>
-        </div>
-      </div>
+      <Button variant="ghost" icon={RiArrowLeftLine} onClick={() => navigate(listPath)}>
+        Back
+      </Button>
+      <PageHeader
+        title="Configure a scanning device"
+        lede="Bind a reader to one branch, load its credentials on the kiosk, then wait for the handshake."
+      />
 
       <Stepper current={step} />
       {error && <ErrorState message={error} />}

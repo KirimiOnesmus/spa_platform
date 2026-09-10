@@ -15,6 +15,7 @@ import {
 } from "react-icons/ri";
 
 import Button from "../../components/ui/Button";
+import PageHeader from "../../components/ui/PageHeader";
 import {
   FormField,
   Input,
@@ -63,7 +64,7 @@ function Metric({ label, value, icon: Icon }) {
         <Icon className="text-indigo-400" />
       </div>
 
-      <div className="text-2xl font-bold text-white mt-3">{value}</div>
+      <div className="stat-value mt-3">{value}</div>
     </div>
   );
 }
@@ -640,39 +641,28 @@ export default function PlatformPaymentsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
-        <div>
-          <p className="text-xs uppercase tracking-widest text-indigo-400">
-            Platform / Payments
-          </p>
-
-          <h1 className="text-2xl font-bold text-white mt-1">
-            Tenant payments
-          </h1>
-
-          <p className="text-sm text-slate-500 mt-1">
-            Merchant accounts, tills and paybills used by each tenant. Payment
-            secrets remain under System Admin control.
-          </p>
-        </div>
-
-        <div className="flex gap-2">
-          <Button
-            variant="secondary"
-            icon={RiRefreshLine}
-            onClick={loadAccounts}
-          >
-            Refresh
-          </Button>
-
-          <Button
-            icon={RiAddLine}
-            onClick={() => setModal({ type: "create" })}
-          >
-            Configure tenant account
-          </Button>
-        </div>
-      </div>
+      <PageHeader
+        eyebrow="Platform / Payments"
+        title="Tenant payments"
+        lede="Merchant accounts, tills and paybills used by each tenant. Payment secrets remain under System Admin control."
+        actions={(
+          <>
+            <Button
+              variant="secondary"
+              icon={RiRefreshLine}
+              onClick={loadAccounts}
+            >
+              Refresh
+            </Button>
+            <Button
+              icon={RiAddLine}
+              onClick={() => setModal({ type: "create" })}
+            >
+              Configure tenant account
+            </Button>
+          </>
+        )}
+      />
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <Metric
