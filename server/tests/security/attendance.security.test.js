@@ -208,6 +208,81 @@ describe('attendance security', () => {
     expect(audit.branch_id).toBe(ids.branchB);
   });
 
+  test('staff assigned to both branches can scan at the other branch scanner', async () => {
+    const staffC = generateId();
+    await db.query(
+      `INSERT INTO users (user_id, tenant_id, role, name, email, password_hash, status)
+       VALUES (?, ?, 'staff', 'Staff C', ?, ?, 'active')`,
+      [staffC, ids.tenantId, `staff-c-attsec-${staffC.slice(0, 8)}@test.internal`, await hashPassword(PASSWORD)],
+    );
+    await db.query(
+      `INSERT INTO user_branch_assignments (assignment_id, user_id, tenant_id, branch_id) VALUES (?, ?, ?, ?)`,
+      [generateId(), staffC, ids.tenantId, ids.branchA],
+    );
+    await db.query(
+      `INSERT INTO user_branch_assignments (assignment_id, user_id, tenant_id, branch_id) VALUES (?, ?, ?, ?)`,
+      [generateId(), staffC, ids.tenantId, ids.branchB],
+    );
+
+    const issued = await request(app)
+      .post(`/api/v1/staff/${staffC}/id-card/issue`)
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .send({ branchId: ids.branchA });
+    expect(issued.status).toBe(201);
+
+    const res = await request(app)
+      .post('/api/v1/attendance/scan')
+      .set(deviceHeaders(deviceB))
+      .send({ token: issued.body.data.qrToken });
+
+    expect(res.status).toBe(200);
+    expect(res.body.data.action).toBe('clock_in');
+  });
+
+  test('owner badge with no home branch clocks in at a branch scanner', async () => {
+    const issued = await request(app)
+      .post(`/api/v1/staff/${ids.ownerId}/id-card/issue`)
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .send({});
+    expect(issued.status).toBe(201);
+    expect(issued.body.data.branchId == null).toBe(true);
+
+    const res = await request(app)
+      .post('/api/v1/attendance/scan')
+      .set(deviceHeaders(deviceA))
+      .send({ token: issued.body.data.qrToken });
+
+    expect(res.status).toBe(200);
+    expect(res.body.data.action).toBe('clock_in');
+  });
+
+  test('dispatch officer badge clocks in at a branch they are not assigned to', async () => {
+    const dispatchId = generateId();
+    await db.query(
+      `INSERT INTO users (user_id, tenant_id, role, name, email, password_hash, status)
+       VALUES (?, ?, 'dispatch_officer', 'Dispatch Roamer', ?, ?, 'active')`,
+      [dispatchId, ids.tenantId, `dispatch-attsec-${dispatchId.slice(0, 8)}@test.internal`, await hashPassword(PASSWORD)],
+    );
+    await db.query(
+      `INSERT INTO user_branch_assignments (assignment_id, user_id, tenant_id, branch_id) VALUES (?, ?, ?, ?)`,
+      [generateId(), dispatchId, ids.tenantId, ids.branchA],
+    );
+
+    const issued = await request(app)
+      .post(`/api/v1/staff/${dispatchId}/id-card/issue`)
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .send({ branchId: ids.branchA });
+    expect(issued.status).toBe(201);
+
+    const res = await request(app)
+      .post('/api/v1/attendance/scan')
+      .set(deviceHeaders(deviceB))
+      .send({ token: issued.body.data.qrToken });
+
+    expect(res.status).toBe(200);
+    expect(res.body.data.action).toBe('clock_in');
+  });
+
   test('scan flood beyond ATTENDANCE_SCAN_PER_MINUTE is 429', async () => {
     const responses = [];
     for (let i = 0; i < LIMITS.ATTENDANCE_SCAN_PER_MINUTE + 1; i += 1) {

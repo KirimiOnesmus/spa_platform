@@ -4,7 +4,7 @@ import { RiArrowLeftLine, RiCameraLine } from 'react-icons/ri'
 import Button from '../../components/ui/Button'
 import { FormField, Input, Textarea } from '../../components/ui/FormField'
 import { ErrorState, LoadingState } from '../../components/ui/States'
-import CodeScanner from '../../components/ops/CodeScanner'
+import CodeScanner, { PRODUCT_SCAN_FORMATS } from '../../components/ops/CodeScanner'
 import { ApiError, inventoryApi } from '../../lib/api'
 
 const EMPTY = { name: '', sku: '', description: '', unitPrice: 0 }
@@ -119,6 +119,7 @@ export default function ProductFormPage() {
           <CodeScanner
             hideManual
             autoStart
+            formats={PRODUCT_SCAN_FORMATS}
             scanLabel="Point the camera at the SKU barcode"
             onCode={applySku}
           />

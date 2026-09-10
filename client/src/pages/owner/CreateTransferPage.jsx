@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { RiArrowLeftLine, RiDeleteBinLine } from 'react-icons/ri'
 import Button from '../../components/ui/Button'
 import { FormField, Select, Textarea } from '../../components/ui/FormField'
-import CodeScanner from '../../components/ops/CodeScanner'
+import CodeScanner, { PRODUCT_SCAN_FORMATS } from '../../components/ops/CodeScanner'
 import { ErrorState, LoadingState } from '../../components/ui/States'
 import { ApiError, branchesApi, inventoryApi } from '../../lib/api'
 import { unwrapList } from '../../lib/owner'
@@ -181,6 +181,7 @@ export default function CreateTransferPage() {
           <CodeScanner
             onCode={recordCode}
             disabled={busy}
+            formats={PRODUCT_SCAN_FORMATS}
             scanLabel="Scan a product to add it to this transfer"
           />
           {scanHint && <p className="text-sm text-slate-400">{scanHint}</p>}

@@ -41,8 +41,12 @@ async function listOrders(ctx) {
   const { ctxTenantId, ctxUserId, ctxUserBranches, ctxRole, ctxQuery } = ctx;
 
   const { branchId, status, orderType, page, limit } = ctxQuery;
-  const branchIds = resolveScopedBranchIds(branchId, ctxUserBranches);
   const assignedDispatchId = ctxRole === ROLES.DISPATCH_OFFICER ? ctxUserId : undefined;
+  // Dispatch officers collect and drop at every branch. Do not hide assigned
+  // orders just because the officer is not on that branch's assignment list.
+  const branchIds = ctxRole === ROLES.DISPATCH_OFFICER
+    ? null
+    : resolveScopedBranchIds(branchId, ctxUserBranches);
   const { rows, total } = await orderRepo.findByTenant(ctxTenantId, {
     branchIds, status, orderType, assignedDispatchId, page, limit,
   });

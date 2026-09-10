@@ -122,6 +122,14 @@ describe('staff ID + attendance flow', () => {
     expect(clockIn.body.data.shift.status).toBe('open');
     expect(clockIn.body.data.shift.user_id).toBe(ids.staffId);
 
+    const upperCase = await request(app)
+      .post('/api/v1/attendance/scan')
+      .set(deviceHeaders(device))
+      .send({ token: issued.qrToken.toUpperCase() });
+
+    expect(upperCase.status).toBe(200);
+    expect(upperCase.body.data.action).toBe('ignored');
+
     await db.query(
       `UPDATE staff_shifts SET clock_in_at = DATE_SUB(NOW(), INTERVAL ? SECOND)
         WHERE shift_id = ?`,

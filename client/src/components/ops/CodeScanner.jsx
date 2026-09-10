@@ -4,7 +4,9 @@ import Button from '../ui/Button'
 import { Input } from '../ui/FormField'
 
 const SCAN_COOLDOWN_MS = 1800
-const DETECT_FORMATS = ['qr_code', 'ean_13', 'ean_8', 'code_128', 'code_39', 'upc_a', 'upc_e', 'codabar', 'itf']
+/** Product / dispatch / transfer scans — keep barcodes. Attendance kiosk passes qr_code only. */
+export const PRODUCT_SCAN_FORMATS = ['qr_code', 'ean_13', 'ean_8', 'code_128', 'code_39', 'upc_a', 'upc_e', 'codabar', 'itf']
+const DETECT_FORMATS = PRODUCT_SCAN_FORMATS
 
 function canDetectBarcodes() {
   return typeof window !== 'undefined' && 'BarcodeDetector' in window
@@ -17,6 +19,7 @@ export default function CodeScanner({
   scanLabel = 'Scan product to add',
   autoStart = false,
   hideManual = false,
+  formats = DETECT_FORMATS,
 }) {
   const videoRef = useRef(null)
   const streamRef = useRef(null)
@@ -70,7 +73,7 @@ export default function CodeScanner({
       }
       if (canDetectBarcodes()) {
         try {
-          detectorRef.current = new window.BarcodeDetector({ formats: DETECT_FORMATS })
+          detectorRef.current = new window.BarcodeDetector({ formats })
         } catch {
           detectorRef.current = new window.BarcodeDetector()
         }

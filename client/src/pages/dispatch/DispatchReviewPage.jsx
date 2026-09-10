@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import Button from '../../components/ui/Button'
 import StatusBadge from '../../components/ui/StatusBadge'
 import { FormField, Input, Select, Textarea } from '../../components/ui/FormField'
-import CodeScanner from '../../components/ops/CodeScanner'
+import CodeScanner, { PRODUCT_SCAN_FORMATS } from '../../components/ops/CodeScanner'
 import { ErrorState, LoadingState } from '../../components/ui/States'
 import { ApiError, inventoryApi, ordersApi } from '../../lib/api'
 import { unwrapList } from '../../lib/owner'
@@ -140,6 +140,7 @@ export default function DispatchReviewPage() {
           <CodeScanner
             onCode={recordPickupCode}
             disabled={busy}
+            formats={PRODUCT_SCAN_FORMATS}
             scanLabel="Scan a product code for this order"
           />
           <div className="flex flex-wrap gap-2">

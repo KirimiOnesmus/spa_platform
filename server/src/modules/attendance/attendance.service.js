@@ -5,6 +5,7 @@ const qrTokenRepo = require('../../repositories/qrToken.repository');
 const shiftRepo   = require('../../repositories/shift.repository');
 const { hashToken } = require('../../utils/crypto');
 const { resolveScanAction, SCAN_ACTION } = require('../../utils/shiftToggle');
+const logger = require('../../utils/logger');
 const {
   ID_CARD_STATUS,
   USER_STATUS,
@@ -12,35 +13,72 @@ const {
   SHIFT_SOURCE,
   AUDIT_ACTION,
   LIMITS,
+  ROLES,
 } = require('../../config/constants');
 
 // Same wording for unknown, rotated, deactivated and cross-branch scans so a
 // reader at the door cannot tell which of those happened.
 const GENERIC_SCAN_REJECTED = 'Scan rejected';
+const HEX_TOKEN_RE = new RegExp(`^[0-9a-f]+$`, 'i');
 
 function hasBranchAccess(branchId, userBranches) {
   return userBranches === null || userBranches.includes(branchId);
 }
 
+function normalizeBadgeToken(raw) {
+  const value = String(raw || '').trim();
+  if (HEX_TOKEN_RE.test(value) && value.length === LIMITS.TOKEN_BYTES * 2) {
+    return value.toLowerCase();
+  }
+  return value;
+}
+
 function isUsableBadge(badge) {
   return Boolean(
     badge
-    && badge.is_active
+    && Number(badge.is_active)
     && badge.card_status === ID_CARD_STATUS.ACTIVE
     && badge.staff_status === USER_STATUS.ACTIVE,
   );
 }
 
+async function assignedBranchIds(userId, tenantId) {
+  const rows = await db.query(
+    `SELECT branch_id FROM user_branch_assignments WHERE user_id = ? AND tenant_id = ?`,
+    [userId, tenantId],
+  );
+  return rows.map((row) => row.branch_id);
+}
+
+function canScanAtDevice(badge, deviceBranchId, branchIds) {
+  // Owners and dispatch officers move between locations. Their badge must work
+  // on any active scanner in the tenant, not only the card's home branch.
+  if (badge.staff_role === ROLES.OWNER || badge.staff_role === ROLES.DISPATCH_OFFICER) return true;
+  if (!badge.card_branch_id && branchIds.length === 0) return true;
+  if (badge.card_branch_id === deviceBranchId) return true;
+  return branchIds.includes(deviceBranchId);
+}
+
+function rejectedScan(ctx, extra) {
+  logger.warn({
+    tenantId: ctx.ctxTenantId,
+    deviceId: ctx.ctxDevice.deviceId,
+    branchId: ctx.ctxDevice.branchId,
+    failureReason: extra.audit.failureReason,
+  }, 'Attendance scan rejected');
+  return extra;
+}
+
 async function scan(ctx) {
   const { ctxDevice, ctxTenantId, ctxBody } = ctx;
-  const rawToken = ctxBody?.token;
+  const rawToken = normalizeBadgeToken(ctxBody?.token);
 
   const badge = rawToken
     ? await qrTokenRepo.findActiveByTokenHash(hashToken(rawToken))
     : null;
 
   if (!isUsableBadge(badge) || badge.tenant_id !== ctxTenantId) {
-    return {
+    return rejectedScan(ctx, {
       success: false,
       reason:  'SCAN_REJECTED',
       audit: {
@@ -53,11 +91,12 @@ async function scan(ctx) {
         branchId:      ctxDevice.branchId,
         changes:       { deviceId: ctxDevice.deviceId },
       },
-    };
+    });
   }
 
-  if (badge.card_branch_id !== ctxDevice.branchId) {
-    return {
+  const branchIds = await assignedBranchIds(badge.user_id, ctxTenantId);
+  if (!canScanAtDevice(badge, ctxDevice.branchId, branchIds)) {
+    return rejectedScan(ctx, {
       success: false,
       reason:  'SCAN_REJECTED',
       audit: {
@@ -70,7 +109,7 @@ async function scan(ctx) {
         branchId:      ctxDevice.branchId,
         changes:       { deviceId: ctxDevice.deviceId, cardBranchId: badge.card_branch_id },
       },
-    };
+    });
   }
 
   const outcome = await db.withTransaction(async (conn) => {

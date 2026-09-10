@@ -144,6 +144,7 @@ export default function ScannerKioskPage() {
             onCode={onPairingCode}
             scanLabel="Scan the pairing code from the setup page"
             placeholder="Pairing payload"
+            formats={['qr_code']}
             autoStart
             hideManual
           />
@@ -186,6 +187,7 @@ export default function ScannerKioskPage() {
           onCode={onBadge}
           disabled={busy}
           autoStart
+          formats={['qr_code']}
           scanLabel="Scan a staff ID card to clock in or out"
           placeholder="Badge token"
         />
