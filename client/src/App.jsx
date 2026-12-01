@@ -34,6 +34,7 @@ import PackagesPage from './pages/owner/PackagesPage'
 import ProductsPage from './pages/owner/ProductsPage'
 import TransfersPage from './pages/owner/TransfersPage'
 import CreateTransferPage from './pages/owner/CreateTransferPage'
+import TransferDetailsPage from './pages/owner/TransferDetailsPage'
 import PaymentsPage from './pages/owner/PaymentsPage'
 import PromotionsPage from './pages/owner/PromotionsPage'
 import ReviewsPage from './pages/owner/ReviewsPage'
@@ -58,6 +59,7 @@ import ApiActivityPage from './pages/platform/ApiActivityPage'
 import SchedulePage from './pages/staff/SchedulePage'
 import StaffIdCardPage from './pages/staff/StaffIdCardPage'
 import StaffDashboard from './pages/staff/StaffDashboard'
+import MyReportsPage from './pages/staff/MyReportsPage'
 import ProfilePage from './pages/staff/ProfilePage'
 import DispatchReviewPage from './pages/dispatch/DispatchReviewPage'
 import InboxPage from './pages/InboxPage'
@@ -162,12 +164,14 @@ export default function App() {
         <Route path="/app/inventory" element={<AppShell roles={OWNER_MANAGER}><InventoryPage /></AppShell>} />
         <Route path="/app/transfers" element={<AppShell roles={[...OWNER_MANAGER, ROLES.DISPATCH]}><TransfersPage /></AppShell>} />
         <Route path="/app/transfers/new" element={<AppShell roles={[...OWNER_MANAGER, ROLES.DISPATCH]}><CreateTransferPage /></AppShell>} />
+        <Route path="/app/transfers/:transferId" element={<AppShell roles={[...OWNER_MANAGER, ROLES.DISPATCH]}><TransferDetailsPage /></AppShell>} />
         <Route path="/app/orders" element={<AppShell roles={OWNER_MANAGER}><OrdersPage /></AppShell>} />
         <Route path="/app/orders/:orderId" element={<AppShell roles={[...OWNER_MANAGER, ROLES.DISPATCH]}><OrderDetailsPage /></AppShell>} />
         <Route path="/app/payments" element={<AppShell roles={OWNER_MANAGER}><PaymentsPage /></AppShell>} />
         <Route path="/app/promotions" element={<AppShell roles={OWNER_ONLY}><PromotionsPage /></AppShell>} />
         <Route path="/app/reviews" element={<AppShell roles={OWNER_ONLY}><ReviewsPage /></AppShell>} />
-        <Route path="/app/analytics" element={<AppShell roles={OWNER_ONLY}><AnalyticsPage /></AppShell>} />
+        <Route path="/app/analytics" element={<AppShell roles={OWNER_MANAGER}><AnalyticsPage /></AppShell>} />
+        <Route path="/app/reports" element={<AppShell roles={[ROLES.DISPATCH, ROLES.STAFF]}><MyReportsPage /></AppShell>} />
         <Route path="/app/settings" element={<AppShell roles={OWNER_ONLY}><SettingsPage /></AppShell>} />
         <Route path="/app/inbox" element={<AppShell roles={TENANT_OPS}><InboxPage /></AppShell>} />
         <Route path="/app/dispatch" element={<AppShell roles={DISPATCH_ONLY}><DispatchReviewPage /></AppShell>} />

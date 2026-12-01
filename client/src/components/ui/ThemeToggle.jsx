@@ -1,22 +1,22 @@
-import { RiComputerLine, RiMoonLine, RiSunLine } from 'react-icons/ri'
+import { Contrast, Moon, Sun } from 'lucide-react'
 import { useTheme } from '../../stores/theme'
 
 const NEXT = {
-  light: { icon: RiMoonLine, label: 'Switch to dark theme' },
-  dark: { icon: RiComputerLine, label: 'Use system theme' },
-  system: { icon: RiSunLine, label: 'Switch to light theme' },
+  light: { label: 'Switch to warm dark theme' },
+  dark: { label: 'Switch to cool dark theme' },
+  'dark-cool': { label: 'Switch to light theme' },
 }
 
 const CURRENT = {
-  light: RiSunLine,
-  dark: RiMoonLine,
-  system: RiComputerLine,
+  light: Sun,
+  dark: Moon,
+  'dark-cool': Contrast,
 }
 
 export default function ThemeToggle({ className = '' }) {
   const { preference, cycleTheme } = useTheme()
-  const mode = NEXT[preference] ?? NEXT.system
-  const Icon = CURRENT[preference] ?? RiComputerLine
+  const mode = NEXT[preference] ?? NEXT.light
+  const Icon = CURRENT[preference] ?? Sun
 
   return (
     <button
@@ -31,7 +31,7 @@ export default function ThemeToggle({ className = '' }) {
         ${className}
       `}
     >
-      <Icon className="text-base" aria-hidden="true" />
+        <Icon size={17} strokeWidth={1.5} aria-hidden="true" />
     </button>
   )
 }

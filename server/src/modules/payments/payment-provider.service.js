@@ -154,9 +154,12 @@ async function handleMpesaCallback(callback) {
       await db.query(
         `UPDATE payments
             SET status = ?, gateway_ref = ?, gateway_response = ?,
-                confirmed_at = CASE WHEN ? = 1 THEN NOW() ELSE confirmed_at END, updated_at = NOW()
+                confirmed_at = CASE WHEN ? = 1 THEN COALESCE(confirmed_at, NOW()) ELSE confirmed_at END,
+                receipt_number = CASE WHEN ? = 1 THEN COALESCE(receipt_number, 'RCPT-' || TO_CHAR(NOW(), 'YYYYMMDD') || '-' || UPPER(REPLACE(payment_id, '-', ''))) ELSE receipt_number END,
+                receipt_issued_at = CASE WHEN ? = 1 THEN COALESCE(receipt_issued_at, NOW()) ELSE receipt_issued_at END,
+                updated_at = NOW()
           WHERE payment_id = ? AND tenant_id = ?`,
-        [success ? 'confirmed' : 'failed', metadata.MpesaReceiptNumber || stk.CheckoutRequestID, JSON.stringify(callback), success ? 1 : 0, attempt.payment_id, attempt.tenant_id],
+        [success ? 'confirmed' : 'failed', metadata.MpesaReceiptNumber || stk.CheckoutRequestID, JSON.stringify(callback), success ? 1 : 0, success ? 1 : 0, success ? 1 : 0, attempt.payment_id, attempt.tenant_id],
         conn,
       );
     }

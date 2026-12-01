@@ -1,14 +1,34 @@
 @import "tailwindcss";
 
+/* Semantic dashboard tokens shared by every workspace role. */
+@theme inline {
+  --color-bg-page: var(--bg-page);
+  --color-bg-surface: var(--bg-surface);
+  --color-bg-subtle: var(--bg-subtle);
+  --color-border-border: var(--border-subtle);
+  --color-text-primary: var(--text-primary);
+  --color-text-secondary: var(--text-secondary);
+  --color-bg-accent: var(--accent-bg);
+}
+
 :root {
-  --font-sans: 'Inter', system-ui, sans-serif;
+  --font-sans: 'Plus Jakarta Sans', system-ui, sans-serif;
   --font-mono: 'JetBrains Mono', monospace;
-  --font-display: 'Inter', system-ui, sans-serif;
+  --font-display: 'Cormorant Garamond', Georgia, serif;
 }
 
 
 :root {
   color-scheme: light;
+
+  --bg-page: #faf8f5;
+  --bg-surface: #ffffff;
+  --bg-subtle: #f4f1ea;
+  --border-subtle: #cfc4b8;
+  --text-primary: #2e2925;
+  --text-secondary: #6e655f;
+  --accent-bg: #2e2925;
+  --accent-text: #faf8f5;
 
   /* 60% neutrals — warm off-white, never pure white-on-black */
   --color-white:      #111827;
@@ -70,6 +90,15 @@
 html.dark {
   color-scheme: dark;
 
+  --bg-page: #1c1917;
+  --bg-surface: #292524;
+  --bg-subtle: #231f1d;
+  --border-subtle: #44403c;
+  --text-primary: #f5f2eb;
+  --text-secondary: #a8a29e;
+  --accent-bg: #f5f2eb;
+  --accent-text: #1c1917;
+
   /* Dark is a lowered-contrast surface set, not inverted black/white.
      Accent stays coral so brand identity does not flip to purple. */
   --color-white:      #f4f0ea;
@@ -126,6 +155,39 @@ html.dark {
   --skeleton-sheen: rgba(168, 154, 140, 0.12);
 }
 
+html[data-theme='dark-cool'] {
+  color-scheme: dark;
+  --bg-page: #18191a;
+  --bg-surface: #242526;
+  --bg-subtle: #1e1f20;
+  --border-subtle: #3a3b3c;
+  --text-primary: #e4e6eb;
+  --text-secondary: #b0b3b8;
+  --accent-bg: #e4e6eb;
+  --accent-text: #18191a;
+  --color-white:      #e4e6eb;
+  --color-slate-200:  #e4e6eb;
+  --color-slate-300:  #d4d7dc;
+  --color-slate-400:  #b0b3b8;
+  --color-slate-500:  #92969d;
+  --color-slate-600:  #73777e;
+  --color-slate-700:  #3a3b3c;
+  --color-slate-800:  #242526;
+  --color-slate-900:  #242526;
+  --color-slate-950:  #18191a;
+  --color-indigo-300: #e4e6eb;
+  --color-indigo-400: #d4d7dc;
+  --color-indigo-500: #b0b3b8;
+  --color-indigo-600: #3a3b3c;
+  --color-indigo-950: #242526;
+  --focus-ring: #b0b3b8;
+  --scrollbar-track: #18191a;
+  --scrollbar-thumb: #3a3b3c;
+  --scrollbar-thumb-hover: #55575a;
+  --skeleton-base: rgba(58, 59, 60, 0.55);
+  --skeleton-sheen: rgba(176, 179, 184, 0.12);
+}
+
 * {
   box-sizing: border-box;
 }
@@ -158,6 +220,10 @@ html, body, .theme-transition {
 :focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
+}
+
+:is(input, select, textarea):focus {
+  border-color: transparent !important;
 }
 
 .font-display {

@@ -1,111 +1,131 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import {
+  RiCalendarLine,
+  RiMapPinLine,
+  RiRefreshLine,
+  RiTimeLine,
+} from 'react-icons/ri'
 import StatusBadge from '../../components/ui/StatusBadge'
 import Button from '../../components/ui/Button'
 import PageHeader from '../../components/ui/PageHeader'
 import { ErrorState, LoadingState } from '../../components/ui/States'
 import { appointmentsApi } from '../../lib/api'
-import { formatClock, unwrapList } from '../../lib/owner'
+import { addDaysIso, formatDate, formatClock, todayIso, unwrapList } from '../../lib/owner'
 import ClockCard from '../../components/ops/ClockCard'
 
-function isoDate(d) {
-  return d.toISOString().slice(0, 10)
-}
-
-function addDays(base, count) {
-  const d = new Date(base)
-  d.setDate(d.getDate() + count)
-  return d
-}
+const RANGE_OPTIONS = [
+  { id: 'today', label: 'Today' },
+  { id: 'tomorrow', label: 'Tomorrow' },
+  { id: 'week', label: 'Next 7 days' },
+]
 
 export default function SchedulePage() {
   const navigate = useNavigate()
   const [range, setRange] = useState('today')
   const [rows, setRows] = useState([])
   const [loading, setLoading] = useState(true)
+  const [refreshing, setRefreshing] = useState(false)
   const [error, setError] = useState(null)
 
-  const window = useMemo(() => {
-    const today = new Date()
-    if (range === 'tomorrow') {
-      const day = isoDate(addDays(today, 1))
-      return { date: day }
-    }
-    if (range === 'week') {
-      return { from: isoDate(today), to: isoDate(addDays(today, 6)) }
-    }
-    return { date: isoDate(today) }
+  const query = useMemo(() => {
+    const today = todayIso()
+    if (range === 'tomorrow') return { date: addDaysIso(today, 1) }
+    if (range === 'week') return { from: today, to: addDaysIso(today, 6) }
+    return { date: today }
   }, [range])
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (silent = false) => {
+    if (silent) setRefreshing(true)
+    else setLoading(true)
     try {
-      const list = await appointmentsApi.list({ ...window, limit: 100 })
-      setRows(unwrapList(list))
+      const result = await appointmentsApi.list({ ...query, limit: 100 })
+      setRows(unwrapList(result).sort((left, right) => {
+        const byDate = String(left.scheduled_date || '').localeCompare(String(right.scheduled_date || ''))
+        return byDate || String(left.scheduled_time || '').localeCompare(String(right.scheduled_time || ''))
+      }))
       setError(null)
-    } catch (err) {
-      setError(err.message || 'Could not load schedule')
+    } catch (loadError) {
+      setError(loadError.message || 'Could not load schedule')
     } finally {
       setLoading(false)
+      setRefreshing(false)
     }
-  }, [window])
+  }, [query])
 
   useEffect(() => { load() }, [load])
 
-  const completed = rows.filter((r) => r.status === 'completed').length
-  const remaining = rows.filter((r) => !['completed', 'cancelled', 'no_show'].includes(r.status)).length
+  const completed = rows.filter((row) => row.status === 'completed').length
+  const remaining = rows.filter((row) => !['completed', 'cancelled', 'no_show'].includes(row.status)).length
+  const rangeDescription = range === 'today'
+    ? `Today's appointments · ${formatDate(todayIso())}`
+    : range === 'tomorrow'
+      ? `Tomorrow · ${formatDate(addDaysIso(todayIso(), 1))}`
+      : `${formatDate(query.from)} – ${formatDate(query.to)}`
 
   return (
-    <div className="space-y-5">
+    <div className="staff-page staff-schedule-page">
       <PageHeader
         title="My schedule"
-        lede="Today's work, tomorrow, or the rest of the week."
+        lede="Your assigned appointments, arranged by start time."
+        actions={<Button variant="secondary" icon={RiRefreshLine} loading={refreshing} onClick={() => load(true)}>Refresh</Button>}
       />
-      <div className="flex flex-wrap gap-2" role="tablist" aria-label="Schedule range">
-        {[
-          { id: 'today', label: 'Today' },
-          { id: 'tomorrow', label: 'Tomorrow' },
-          { id: 'week', label: 'This week' },
-        ].map((tab) => (
-          <button
-            key={tab.id}
-            type="button"
-            role="tab"
-            aria-selected={range === tab.id}
-            onClick={() => setRange(tab.id)}
-            className={`min-h-11 rounded-xl px-4 py-2 text-sm font-semibold transition-colors ${range === tab.id ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-slate-400 hover:text-slate-200'}`}
-          >
-            {tab.label}
-          </button>
-        ))}
-      </div>
-      <div className="grid grid-cols-3 gap-3">
-        <article className="dashboard-card p-4"><p className="text-xs text-slate-500">Booked</p><p className="stat-value mt-1">{rows.length}</p></article>
-        <article className="dashboard-card p-4"><p className="text-xs text-slate-500">Completed</p><p className="stat-value mt-1">{completed}</p></article>
-        <article className="dashboard-card p-4"><p className="text-xs text-slate-500">Remaining</p><p className="stat-value mt-1">{remaining}</p></article>
-      </div>
-      <ClockCard />
-      {error && <ErrorState message={error} />}
-      {loading ? <LoadingState label="Loading schedule…" /> : (
-        <div className="space-y-3">
-          {rows.length === 0 && <p className="text-sm text-slate-500">No appointments in this range.</p>}
-          {rows.map((row) => (
-            <article key={row.appointment_id} className="rounded-2xl border border-slate-800 bg-slate-900 px-5 py-4">
-              <p className="text-sm font-semibold text-white">{formatClock(row.scheduled_time)}</p>
-              <p className="mt-1 text-sm text-slate-200">{row.customer_name}</p>
-              <p className="text-sm text-slate-500">{row.service_name}</p>
-              <p className="mt-1 text-xs text-slate-500">
-                {formatClock(row.scheduled_time)}
-                {row.duration_minutes ? ` – ${row.duration_minutes} min` : ''}
-                {row.branch_name ? ` · ${row.branch_name}` : ''}
-              </p>
-              <div className="mt-3 flex items-center justify-between">
-                <StatusBadge status={row.status} />
-                <Button size="sm" variant="secondary" onClick={() => navigate(`/staff/appointments/${row.appointment_id}`)}>View</Button>
-              </div>
-            </article>
+
+      <div className="staff-schedule-toolbar">
+        <div className="staff-range-tabs" role="group" aria-label="Choose schedule range">
+          {RANGE_OPTIONS.map((option) => (
+            <button
+              key={option.id}
+              type="button"
+              aria-pressed={range === option.id}
+              className={`staff-range-button${range === option.id ? ' is-selected' : ''}`}
+              onClick={() => setRange(option.id)}
+            >
+              {option.label}
+            </button>
           ))}
         </div>
-      )}
+        <p className="staff-range-description"><RiCalendarLine aria-hidden="true" />{rangeDescription}</p>
+      </div>
+
+      <section className="staff-schedule-metrics" aria-label="Schedule summary">
+        <article className="dashboard-card staff-schedule-metric"><span>Booked</span><strong className="tabular-nums">{rows.length}</strong></article>
+        <article className="dashboard-card staff-schedule-metric"><span>Completed</span><strong className="tabular-nums">{completed}</strong></article>
+        <article className="dashboard-card staff-schedule-metric"><span>Remaining</span><strong className="tabular-nums">{remaining}</strong></article>
+      </section>
+
+      <div className="staff-schedule-content">
+        <section className="staff-appointments-list" aria-label="Appointments">
+          {error ? <ErrorState message={error} action={<Button size="sm" variant="secondary" icon={RiRefreshLine} onClick={() => load(true)}>Try again</Button>} /> : null}
+          {loading ? <LoadingState label="Loading schedule…" /> : rows.length ? rows.map((row) => (
+            <button
+              key={row.appointment_id}
+              type="button"
+              className="staff-appointment-card"
+              onClick={() => navigate(`/staff/appointments/${row.appointment_id}`)}
+            >
+              <span className="staff-appointment-time">
+                <RiTimeLine aria-hidden="true" />
+                <strong className="tabular-nums">{formatClock(row.scheduled_time)}</strong>
+                {row.duration_minutes ? <small>{row.duration_minutes} min</small> : null}
+              </span>
+              <span className="staff-appointment-info">
+                <strong>{row.customer_name || 'Customer'}</strong>
+                <span>{row.service_name || 'Service'}</span>
+                {row.branch_name ? <small><RiMapPinLine aria-hidden="true" />{row.branch_name}</small> : null}
+              </span>
+              <StatusBadge status={row.status} />
+            </button>
+          )) : (
+            <div className="staff-schedule-empty">
+              <RiCalendarLine aria-hidden="true" />
+              <strong>No appointments in this range</strong>
+              <span>When a booking is assigned to you, it will appear here.</span>
+            </div>
+          )}
+        </section>
+        <aside className="staff-clock-column" aria-label="Shift time tracking"><ClockCard /></aside>
+      </div>
     </div>
   )
 }

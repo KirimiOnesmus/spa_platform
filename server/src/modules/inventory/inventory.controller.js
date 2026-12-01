@@ -16,6 +16,10 @@ const FAILURE = {
   INVENTORY_CREATETRANSFER_SKU_4: (r) => response.badRequest(r.res, `No product found for code ${r.params.sku}`),
   INVENTORY_GETTRANSFER_FORBIDDEN_2: (r) => response.forbidden(r.res, 'Transfer is outside your branches'),
   INVENTORY_UPDATETRANSFERSTATUS_NOTFOUND_1: (r) => response.notFound(r.res, 'Transfer not found'),
+  INVENTORY_UPDATETRANSFERSTATUS_FORBIDDEN_2: (r) => response.forbidden(r.res, 'Only a dispatch officer can dispatch stock, and only a manager or owner can confirm receipt at an assigned branch'),
+  INVENTORY_TRANSFER_SCAN_UNKNOWN: (r) => response.badRequest(r.res, `Code ${r.params.code} is not part of this transfer`),
+  INVENTORY_TRANSFER_SCAN_MISMATCH: (r) => response.badRequest(r.res, 'Scan the exact product quantities listed on this transfer before dispatch'),
+  INVENTORY_TRANSFER_RECEIVED_EXCESS: (r) => response.badRequest(r.res, 'Received quantities cannot exceed the dispatched quantities'),
 };
 
 function sendFailure(res, result) {

@@ -65,7 +65,12 @@ async function findByTenant(tenantId, { activeOnly = true, page = 1, limit = 20 
               AND pa2.is_active = 1
               AND (pa2.branch_id = b.branch_id OR (pa2.branch_id IS NULL AND pa2.is_default = 1))
             ORDER BY (pa2.branch_id = b.branch_id) DESC,
-                     FIELD(pa2.verification_status, 'verified', 'unverified', 'rejected'),
+                     CASE pa2.verification_status
+                       WHEN 'verified' THEN 1
+                       WHEN 'unverified' THEN 2
+                       WHEN 'rejected' THEN 3
+                       ELSE 4
+                     END,
                      pa2.created_at DESC
             LIMIT 1
          )

@@ -1,5 +1,5 @@
 import { Children, cloneElement, isValidElement, useId, useRef, useState } from 'react'
-import { RiCheckLine, RiErrorWarningLine } from 'react-icons/ri'
+import { CircleAlert, CircleCheck } from 'lucide-react'
 import Button from './Button'
 import { readCoverImage } from '../../lib/owner'
 
@@ -7,7 +7,7 @@ const inputCls = `
   w-full min-h-11 px-3.5 py-2 rounded-xl
   bg-slate-900/60 border border-slate-700
   text-slate-200 text-sm placeholder:text-slate-600
-  focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/15
+  focus:border-transparent focus:ring-1 focus:ring-indigo-500/20
   outline-none transition-colors
 `
 
@@ -30,8 +30,8 @@ export function FormField({ label, required, error, success, hint, children, htm
         'aria-describedby': describedBy,
         className: [
           child.props.className || '',
-          error ? 'border-red-500/60 focus:border-red-500 focus:ring-red-500/15' : '',
-          !error && success ? 'border-emerald-500/50 focus:border-emerald-500 focus:ring-emerald-500/15' : '',
+          error ? 'border-red-500/60 focus:border-transparent focus:ring-red-500/20' : '',
+          !error && success ? 'border-emerald-500/50 focus:border-transparent focus:ring-emerald-500/20' : '',
         ].filter(Boolean).join(' '),
       })
     }
@@ -57,7 +57,7 @@ export function FormField({ label, required, error, success, hint, children, htm
           id={`${fieldId}-success`}
           className="flex items-start gap-1.5 text-sm text-emerald-400"
         >
-          <RiCheckLine className="mt-0.5 shrink-0 text-base" aria-hidden="true" />
+          <CircleCheck className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.5} aria-hidden="true" />
           <span>{success}</span>
         </p>
       )}
@@ -67,7 +67,7 @@ export function FormField({ label, required, error, success, hint, children, htm
           role="alert"
           className="flex items-start gap-1.5 text-sm text-red-400"
         >
-          <RiErrorWarningLine className="mt-0.5 shrink-0 text-base" aria-hidden="true" />
+          <CircleAlert className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.5} aria-hidden="true" />
           <span>{error}</span>
         </p>
       )}

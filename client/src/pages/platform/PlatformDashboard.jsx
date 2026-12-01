@@ -1,294 +1,379 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
-  RiBuildingLine, RiTeamLine, RiAppsLine, RiHeartPulseLine,
-  RiCheckboxCircleLine, RiCloseCircleLine, RiAlertLine, RiRefreshLine,
+  RiAlertLine,
+  RiArrowRightLine,
+  RiBuildingLine,
+  RiCheckboxCircleLine,
+  RiCloseCircleLine,
+  RiHeartPulseLine,
+  RiRefreshLine,
+  RiTeamLine,
+  RiAppsLine,
+  RiAddLine,
 } from 'react-icons/ri'
-import { useNavigate } from 'react-router-dom'
-import StatCard from '../../components/ui/StatCard'
-import PageHeader from '../../components/ui/PageHeader'
-import StatusBadge from '../../components/ui/StatusBadge'
-import { Table } from '../../components/ui/DataTable'
+import { Link, useNavigate } from 'react-router-dom'
 import Skeleton from '../../components/ui/Skeleton'
 import { reportsApi, platformApi } from '../../lib/api'
-
+import './PlatformDashboard.css'
 
 function fmtRelativeTime(value) {
   if (!value) return '—'
   const then = new Date(value).getTime()
   if (Number.isNaN(then)) return '—'
-  const diffMs = Date.now() - then
-  const mins = Math.floor(diffMs / 60000)
-  if (mins < 1)  return 'just now'
+  const mins = Math.floor((Date.now() - then) / 60000)
+  if (mins < 1) return 'just now'
   if (mins < 60) return `${mins} min ago`
   const hrs = Math.floor(mins / 60)
-  if (hrs < 24)  return `${hrs} hr ago`
+  if (hrs < 24) return `${hrs} hr ago`
   const days = Math.floor(hrs / 24)
   return `${days} day${days !== 1 ? 's' : ''} ago`
 }
 
 function titleCaseAction(action) {
   if (!action) return 'Activity'
-  return action.toLowerCase().split('_').map(w => w[0].toUpperCase() + w.slice(1)).join(' ')
+  return action.toLowerCase().split('_').map((word) => word[0].toUpperCase() + word.slice(1)).join(' ')
 }
 
+function resultRows(result) {
+  if (Array.isArray(result)) return result
+  if (Array.isArray(result?.data)) return result.data
+  if (Array.isArray(result?.data?.rows)) return result.data.rows
+  return []
+}
 
 function ErrorBanner({ message, onRetry }) {
   return (
-    <div className="flex items-center justify-between gap-3 rounded-xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-400">
-      <span className="flex items-center gap-2">
-        <RiAlertLine aria-hidden="true" />
-        {message}
-      </span>
-      {onRetry && (
-        <button
-          type="button"
-          onClick={onRetry}
-          className="flex shrink-0 items-center gap-1 text-xs font-semibold hover:text-red-300"
-        >
-          <RiRefreshLine aria-hidden="true" />
-          Retry
+    <div className="pd-error" role="alert">
+      <span className="pd-error-copy"><RiAlertLine aria-hidden="true" />{message}</span>
+      {onRetry ? (
+        <button type="button" className="pd-text-action" onClick={onRetry}>
+          <RiRefreshLine aria-hidden="true" /> Retry
         </button>
-      )}
+      ) : null}
     </div>
   )
 }
 
-function EmptyRow({ message }) {
-  return <div className="px-5 py-8 text-center text-sm text-slate-500">{message}</div>
-}
-
-function PlatformDashboardSkeleton() {
+function DashboardSkeleton() {
   return (
-    <div className="space-y-6" aria-busy="true" aria-label="Loading platform dashboard">
-      <div className="space-y-2">
-        <Skeleton className="h-3 w-28" />
-        <Skeleton className="h-7 w-64" />
-        <Skeleton className="h-4 w-48" />
+    <div className="platform-dashboard pd-loading" aria-busy="true" aria-label="Loading platform dashboard">
+      <div className="pd-header">
+        <Skeleton className="h-3 w-36" />
+        <Skeleton className="mt-3 h-9 w-72" />
+        <Skeleton className="mt-2 h-4 w-64" />
       </div>
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        {Array.from({ length: 4 }).map((_, i) => (
-          <div key={i} className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3">
-            <div className="flex items-center justify-between">
-              <Skeleton className="h-3 w-20" />
-              <Skeleton className="w-8 h-8" rounded="rounded-lg" />
-            </div>
-            <Skeleton className="h-6 w-16" />
+      <div className="pd-stat-grid">
+        {Array.from({ length: 4 }, (_, index) => (
+          <div className="pd-card pd-stat-card" key={index}>
+            <Skeleton className="h-3 w-24" />
+            <Skeleton className="mt-4 h-8 w-20" />
+            <Skeleton className="mt-2 h-3 w-28" />
           </div>
         ))}
       </div>
-      <div className="grid lg:grid-cols-3 gap-5">
-        <div className="lg:col-span-2 bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3">
-          {Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-10 w-full" />)}
-        </div>
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3">
-          {Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-8 w-full" />)}
-        </div>
+      <div className="pd-main-grid">
+        <div className="pd-card pd-chart-card"><Skeleton className="h-5 w-44" /><Skeleton className="mt-8 h-32 w-full" /></div>
+        <div className="pd-card pd-health-card"><Skeleton className="h-5 w-40" /><Skeleton className="mt-8 h-28 w-full" /></div>
       </div>
+      <div className="pd-card"><Skeleton className="h-5 w-48" /><Skeleton className="mt-5 h-44 w-full" /></div>
     </div>
+  )
+}
+
+function MetricCard({ label, value, detail, icon: Icon, tone = 'default' }) {
+  return (
+    <article className="pd-card pd-stat-card">
+      <div className="pd-stat-topline">
+        <p className="pd-section-label">{label}</p>
+        <span className={`pd-stat-icon pd-tone-${tone}`}><Icon aria-hidden="true" /></span>
+      </div>
+      <p className="pd-stat-value tabular-nums">{value}</p>
+      <p className="pd-stat-detail">{detail}</p>
+    </article>
+  )
+}
+
+function StatusPill({ status }) {
+  const normalized = String(status || 'unknown').toLowerCase()
+  return <span className={`pd-status pd-status-${normalized}`}>{normalized.replaceAll('_', ' ')}</span>
+}
+
+function TenantFootprint({ tenants, onTenantSelect }) {
+  const topTenants = useMemo(
+    () => [...tenants]
+      .sort((left, right) => Number(right.user_count || 0) - Number(left.user_count || 0))
+      .slice(0, 6),
+    [tenants],
+  )
+  const maxUsers = Math.max(1, ...topTenants.map((tenant) => Number(tenant.user_count || 0)))
+
+  return (
+    <section className="pd-card pd-chart-card" aria-labelledby="pd-footprint-title">
+      <div className="pd-card-heading">
+        <div>
+          <p className="pd-section-label">TENANT OVERVIEW</p>
+          <h2 id="pd-footprint-title" className="pd-card-title">Tenant footprint</h2>
+          <p className="pd-card-description">Active users across the largest tenant teams.</p>
+        </div>
+        <Link className="pd-icon-action" to="/platform/tenants" aria-label="View all tenants" title="View all tenants">
+          <RiArrowRightLine aria-hidden="true" />
+        </Link>
+      </div>
+
+      {topTenants.length ? (
+        <div className="pd-chart-list" aria-label="Active users by tenant">
+          {topTenants.map((tenant) => {
+            const users = Number(tenant.user_count || 0)
+            const width = users ? Math.max(4, (users / maxUsers) * 100) : 0
+            return (
+              <button className="pd-chart-row" key={tenant.tenant_id} type="button" onClick={() => onTenantSelect(tenant.tenant_id)} aria-label={`${tenant.tenant_name}: ${users.toLocaleString('en-KE')} active users. Open tenant details.`}>
+                <div className="pd-chart-label">
+                  <span className="pd-chart-tenant">{tenant.tenant_name}</span>
+                  <span className="pd-chart-value tabular-nums">{users.toLocaleString('en-KE')}</span>
+                </div>
+                <div className="pd-chart-track" aria-hidden="true">
+                  <span className="pd-chart-bar" style={{ width: `${width}%` }} />
+                </div>
+              </button>
+            )
+          })}
+        </div>
+      ) : (
+        <div className="pd-empty">Tenant data will appear here once a tenant is added.</div>
+      )}
+    </section>
+  )
+}
+
+function ServiceHealth({ healthChecks, healthPct, onDetails }) {
+  const healthyCount = healthChecks.filter((service) => service.ok).length
+
+  return (
+    <section className="pd-card pd-health-card" aria-labelledby="pd-health-title">
+      <div className="pd-card-heading">
+        <div>
+          <p className="pd-section-label">LIVE STATUS</p>
+          <h2 id="pd-health-title" className="pd-card-title">System health</h2>
+        </div>
+        <span className={`pd-health-score ${healthPct === 100 ? 'is-healthy' : 'is-warning'}`}>
+          {healthPct == null ? '—' : `${healthPct}%`}
+        </span>
+      </div>
+
+      <div className="pd-health-summary">
+        <span className={`pd-health-meter ${healthPct === 100 ? 'is-healthy' : 'is-warning'}`}>
+          <span style={{ width: `${healthPct ?? 0}%` }} />
+        </span>
+        <span className="pd-health-caption">
+          {healthChecks.length ? `${healthyCount} of ${healthChecks.length} services available` : 'Health data unavailable'}
+        </span>
+      </div>
+
+      <ul className="pd-service-list">
+        {healthChecks.map((service) => (
+          <li className="pd-service-row" key={service.service}>
+            <span className="pd-service-name">
+              {service.ok
+                ? <RiCheckboxCircleLine className="pd-service-icon is-healthy" aria-hidden="true" />
+                : <RiCloseCircleLine className="pd-service-icon is-down" aria-hidden="true" />}
+              {service.service}
+            </span>
+            <span className={`pd-service-latency tabular-nums ${service.ok ? 'is-healthy' : 'is-down'}`}>
+              {service.ok
+                ? service.latencyMs != null ? `${Math.round(service.latencyMs)} ms` : 'Available'
+                : 'Unavailable'}
+            </span>
+          </li>
+        ))}
+      </ul>
+
+      <button type="button" className="pd-inline-link" onClick={onDetails}>
+        Service details <RiArrowRightLine aria-hidden="true" />
+      </button>
+    </section>
+  )
+}
+
+function TenantPortfolio({ tenants }) {
+  return (
+    <section className="pd-card pd-portfolio-card" aria-labelledby="pd-portfolio-title">
+      <div className="pd-card-heading">
+        <div>
+          <p className="pd-section-label">PLATFORM ACCOUNTS</p>
+          <h2 id="pd-portfolio-title" className="pd-card-title">Tenant portfolio</h2>
+        </div>
+        <Link className="pd-inline-link" to="/platform/tenants">All tenants <RiArrowRightLine aria-hidden="true" /></Link>
+      </div>
+
+      {tenants.length ? (
+        <div className="pd-table-scroll">
+          <table className="pd-table">
+            <thead>
+              <tr>
+                <th scope="col">Tenant</th>
+                <th scope="col">Plan</th>
+                <th scope="col" className="pd-number-cell">Users</th>
+                <th scope="col" className="pd-number-cell">Branches</th>
+                <th scope="col" className="pd-number-cell">Appointments</th>
+                <th scope="col">Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {tenants.slice(0, 8).map((tenant) => (
+                <tr key={tenant.tenant_id}>
+                  <td>
+                    <Link className="pd-tenant-link" to={`/platform/tenants/${tenant.tenant_id}`}>
+                      <span className="pd-tenant-mark"><RiBuildingLine aria-hidden="true" /></span>
+                      <span className="pd-tenant-name">{tenant.tenant_name}</span>
+                    </Link>
+                  </td>
+                  <td><span className="pd-plan">{tenant.subscription_plan || 'Unassigned'}</span></td>
+                  <td className="pd-number-cell tabular-nums">{Number(tenant.user_count || 0).toLocaleString('en-KE')}</td>
+                  <td className="pd-number-cell tabular-nums">{Number(tenant.branch_count || 0).toLocaleString('en-KE')}</td>
+                  <td className="pd-number-cell tabular-nums">{Number(tenant.appointment_count || 0).toLocaleString('en-KE')}</td>
+                  <td><StatusPill status={tenant.status} /></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <div className="pd-empty">No tenants yet. Provision a tenant to begin.</div>
+      )}
+    </section>
+  )
+}
+
+function RecentAudit({ audit, onViewAll }) {
+  return (
+    <section className="pd-card pd-audit-card" aria-labelledby="pd-audit-title">
+      <div className="pd-card-heading">
+        <div>
+          <p className="pd-section-label">PLATFORM ACTIVITY</p>
+          <h2 id="pd-audit-title" className="pd-card-title">Recent audit events</h2>
+        </div>
+        <button type="button" className="pd-inline-link" onClick={onViewAll}>
+          View all <RiArrowRightLine aria-hidden="true" />
+        </button>
+      </div>
+
+      {audit.length ? (
+        <ul className="pd-audit-list">
+          {audit.slice(0, 6).map((event) => (
+            <li className="pd-audit-row" key={event.audit_id ?? event.id}>
+              <span className="pd-audit-icon"><RiAlertLine aria-hidden="true" /></span>
+              <span className="pd-audit-copy">
+                <span className="pd-audit-title">{titleCaseAction(event.action)}</span>
+                <span className="pd-audit-meta">
+                  {event.actor_name ?? event.actor_email ?? event.actor_role ?? 'System'}
+                  <span aria-hidden="true"> · </span>
+                  {event.target_type ?? '—'}{event.target_id ? ` #${event.target_id}` : ''}
+                </span>
+              </span>
+              <time className="pd-audit-time tabular-nums" dateTime={event.created_at || undefined}>
+                {fmtRelativeTime(event.created_at)}
+              </time>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <div className="pd-empty">No recent audit events.</div>
+      )}
+    </section>
   )
 }
 
 export default function PlatformDashboard() {
   const navigate = useNavigate()
   const [tenants, setTenants] = useState([])
-  const [health, setHealth]   = useState(null)
-  const [audit, setAudit]     = useState([])
+  const [health, setHealth] = useState(null)
+  const [audit, setAudit] = useState([])
   const [apiClientCount, setApiClientCount] = useState(null)
-
   const [loading, setLoading] = useState(true)
-  const [error, setError]     = useState(null)
+  const [error, setError] = useState(null)
 
   const load = useCallback(async () => {
     setLoading(true)
     setError(null)
     try {
-      const [tenantRows, healthData] = await Promise.all([
+      const [tenantResult, healthData] = await Promise.all([
         reportsApi.getPlatformTenants(),
         platformApi.getDetailedHealth(),
       ])
-      setTenants(Array.isArray(tenantRows) ? tenantRows : (tenantRows?.data ?? []))
+      setTenants(resultRows(tenantResult))
       setHealth(healthData)
 
       const [auditResult, apiClientsResult] = await Promise.allSettled([
         platformApi.listAuditLogs({ limit: 6, page: 1 }),
         platformApi.listApiClients(),
       ])
-
-      if (auditResult.status === 'fulfilled') {
-        const rows = Array.isArray(auditResult.value)
-          ? auditResult.value
-          : (auditResult.value?.data ?? [])
-        setAudit(rows)
-      } else {
-        setAudit([])
-      }
-
-      if (apiClientsResult.status === 'fulfilled') {
-        const rows = Array.isArray(apiClientsResult.value)
-          ? apiClientsResult.value
-          : (apiClientsResult.value?.data ?? [])
-        setApiClientCount(rows.length)
-      } else {
-        setApiClientCount(null)
-      }
-    } catch (err) {
-      setError(err.message ?? 'Failed to load platform dashboard')
+      setAudit(auditResult.status === 'fulfilled' ? resultRows(auditResult.value) : [])
+      setApiClientCount(apiClientsResult.status === 'fulfilled' ? resultRows(apiClientsResult.value).length : null)
+    } catch (loadError) {
+      setError(loadError.message ?? 'Failed to load platform dashboard')
     } finally {
       setLoading(false)
     }
   }, [])
 
+  // Fetch dashboard data asynchronously when the page opens.
+  // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { load() }, [load])
 
-  if (loading) return <PlatformDashboardSkeleton />
-
-
-  const activeTenants = tenants.filter(t => t.status === 'active').length
-  const totalUsers    = tenants.reduce((sum, t) => sum + Number(t.user_count ?? 0), 0)
-
+  const activeTenants = tenants.filter((tenant) => tenant.status === 'active').length
+  const totalUsers = tenants.reduce((sum, tenant) => sum + Number(tenant.user_count ?? 0), 0)
   const healthChecks = health
     ? [
-        { service: 'MySQL', ok: !!health.mysql?.ok, error: health.mysql?.error, latencyMs: health.mysql?.latencyMs },
-        { service: 'Redis', ok: !!health.redis?.ok, error: health.redis?.error, latencyMs: health.redis?.latencyMs },
-        {
-          service: 'Secondary store',
-          ok: !!health.secondaryStore?.ok,
-          error: health.secondaryStore?.error,
-          latencyMs: health.secondaryStore?.latencyMs,
-        },
+        { service: 'PostgreSQL', ...health.postgres },
+        { service: 'Redis', ...health.redis },
+        { service: 'Secondary store', ...health.secondaryStore },
       ]
     : []
-  const healthyCount = healthChecks.filter(h => h.ok).length
-  const healthPct    = healthChecks.length ? Math.round((healthyCount / healthChecks.length) * 100) : null
+  const healthyCount = healthChecks.filter((service) => service.ok).length
+  const healthPct = healthChecks.length ? Math.round((healthyCount / healthChecks.length) * 100) : null
 
-  const STATS = [
-    { label: 'Active Tenants', value: String(activeTenants), sub: `${tenants.length} total`, accent: 'indigo', icon: RiBuildingLine },
-    { label: 'Active Users',   value: totalUsers.toLocaleString('en-KE'), sub: 'All tenants', accent: 'violet', icon: RiTeamLine },
-    { label: 'API Clients',    value: apiClientCount != null ? String(apiClientCount) : '—', sub: 'Registered', accent: 'emerald', icon: RiAppsLine },
-    { label: 'System Health',  value: healthPct != null ? `${healthPct}%` : '—', sub: 'Core services', accent: healthPct === 100 ? 'emerald' : 'amber', icon: RiHeartPulseLine },
-  ]
+  if (loading) return <DashboardSkeleton />
 
   return (
-    <div className="space-y-6">
-      <PageHeader
-        eyebrow="System Admin"
-        eyebrowClassName="text-xs font-semibold uppercase tracking-widest text-rose-400"
-        title="Platform Dashboard"
-        lede={new Date().toLocaleDateString('en-KE', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
-      />
-
-      {error && <ErrorBanner message={error} onRetry={load} />}
-
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        {STATS.map(s => <StatCard key={s.label} {...s} />)}
-      </div>
-
-      <div className="grid lg:grid-cols-3 gap-5">
-  
-        <div className="lg:col-span-2 bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden">
-          <div className="px-5 py-4 border-b border-slate-800 flex items-center justify-between">
-            <h2 className="font-semibold text-white text-sm">Tenant Activity</h2>
-            <button
-              type="button"
-              onClick={() => navigate('/platform/tenants')}
-              className="text-xs font-semibold text-indigo-400 hover:text-indigo-300"
-            >
-              View all
-            </button>
-          </div>
-          {tenants.length === 0 ? (
-            <EmptyRow message="No tenants found." />
-          ) : (
-            <Table
-              cols={[
-                { key: 'tenant_name', label: 'Tenant', priority: 'primary', mobileSlot: 'title', render: (t) => <span className="font-medium text-slate-200">{t.tenant_name}</span> },
-                { key: 'status', label: 'Status', priority: 'primary', mobileSlot: 'status', render: (t) => <StatusBadge status={t.status} /> },
-                { key: 'subscription_plan', label: 'Plan', priority: 'secondary', mobileSlot: 'meta', render: (t) => (
-                  <span className="text-xs px-2 py-0.5 bg-slate-800 border border-slate-700 rounded-md text-slate-400 capitalize">{t.subscription_plan}</span>
-                ) },
-                { key: 'branch_count', label: 'Branches', priority: 'supporting', mobileSlot: 'expand' },
-                { key: 'user_count', label: 'Users', priority: 'supporting', mobileSlot: 'expand' },
-              ]}
-              rows={tenants.slice(0, 8).map((t) => ({ ...t, id: t.tenant_id }))}
-              onRowClick={(t) => navigate(`/platform/tenants/${t.tenant_id}`)}
-            />
-          )}
+    <main className="platform-dashboard">
+      <header className="pd-header">
+        <div>
+          <p className="pd-eyebrow">SUPERADMIN WORKSPACE</p>
+          <h1 className="pd-page-title">Platform overview</h1>
+          <p className="pd-page-description">
+            A clear view of tenants, platform activity and service health.
+          </p>
         </div>
-
-
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden">
-          <div className="px-5 py-4 border-b border-slate-800 flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <RiHeartPulseLine className="text-emerald-400" />
-              <h2 className="font-semibold text-white text-sm">Service Health</h2>
-            </div>
-            <button
-              type="button"
-              onClick={() => navigate('/platform/health')}
-              className="text-xs font-semibold text-indigo-400 hover:text-indigo-300"
-            >
-              Details
-            </button>
-          </div>
-          {healthChecks.length === 0 ? (
-            <EmptyRow message="Health data unavailable." />
-          ) : (
-            <div className="divide-y divide-slate-800">
-              {healthChecks.map(h => (
-                <div key={h.service} className="flex items-center justify-between gap-3 px-5 py-3.5">
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      {h.ok
-                        ? <RiCheckboxCircleLine className="text-emerald-400 text-sm shrink-0" />
-                        : <RiCloseCircleLine className="text-red-400 text-sm shrink-0" />}
-                      <span className="text-sm text-slate-300">{h.service}</span>
-                    </div>
-                    {!h.ok && h.error && (
-                      <p className="text-[11px] text-red-400/80 mt-1 truncate" title={h.error}>{h.error}</p>
-                    )}
-                  </div>
-                  <span className={`text-xs font-mono shrink-0 ${h.ok ? 'text-emerald-400' : 'text-red-400'}`}>
-                    {h.ok ? (h.latencyMs != null ? `${Math.round(h.latencyMs)} ms` : 'Active') : 'Unreachable'}
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
-
-      <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden">
-        <div className="px-5 py-4 border-b border-slate-800 flex items-center justify-between">
-          <h2 className="font-semibold text-white text-sm">Recent Audit Events</h2>
-          <button
-            type="button"
-            onClick={() => navigate('/platform/audit-logs')}
-            className="text-xs font-semibold text-indigo-400 hover:text-indigo-300"
-          >
-            View all
+        <div className="pd-header-actions">
+          <button type="button" className="pd-button pd-button-secondary" onClick={load} disabled={loading}>
+            <RiRefreshLine aria-hidden="true" /> Refresh
+          </button>
+          <button type="button" className="pd-button pd-button-primary" onClick={() => navigate('/platform/tenants/new')}>
+            <RiAddLine aria-hidden="true" /> Provision tenant
           </button>
         </div>
-        {audit.length === 0 ? (
-          <EmptyRow message="No recent audit events." />
-        ) : (
-          <div className="divide-y divide-slate-800">
-            {audit.map(a => (
-              <div key={a.audit_id ?? a.id} className="flex items-center gap-4 px-5 py-3.5 hover:bg-slate-800/40 transition-colors">
-                <div className="w-7 h-7 bg-amber-500/10 border border-amber-500/20 rounded-lg flex items-center justify-center shrink-0">
-                  <RiAlertLine className="text-amber-400 text-xs" />
-                </div>
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm font-medium text-slate-200">{titleCaseAction(a.action)}</p>
-                  <p className="text-xs text-slate-500 truncate">
-                    {a.actor_name ?? a.actor_email ?? a.actor_role ?? 'System'} · {a.target_type ?? '—'}{a.target_id ? ` #${a.target_id}` : ''}
-                  </p>
-                </div>
-                <span className="text-xs text-slate-600 shrink-0">{fmtRelativeTime(a.created_at)}</span>
-              </div>
-            ))}
-          </div>
-        )}
+      </header>
+
+      {error ? <ErrorBanner message={error} onRetry={load} /> : null}
+
+      <section className="pd-stat-grid" aria-label="Platform summary">
+        <MetricCard label="Active tenants" value={activeTenants.toLocaleString('en-KE')} detail={`${tenants.length.toLocaleString('en-KE')} total tenants`} icon={RiBuildingLine} />
+        <MetricCard label="Active users" value={totalUsers.toLocaleString('en-KE')} detail="Across all tenants" icon={RiTeamLine} tone="sage" />
+        <MetricCard label="API clients" value={apiClientCount == null ? '—' : apiClientCount.toLocaleString('en-KE')} detail="Registered integrations" icon={RiAppsLine} tone="blue" />
+        <MetricCard label="System health" value={healthPct == null ? '—' : `${healthPct}%`} detail={healthPct === 100 ? 'All core services available' : 'Core service availability'} icon={RiHeartPulseLine} tone={healthPct === 100 ? 'sage' : 'amber'} />
+      </section>
+
+      <div className="pd-main-grid">
+        <TenantFootprint tenants={tenants} onTenantSelect={(tenantId) => navigate(`/platform/tenants/${tenantId}`)} />
+        <ServiceHealth
+          healthChecks={healthChecks}
+          healthPct={healthPct}
+          onDetails={() => navigate('/platform/health')}
+        />
       </div>
-    </div>
+
+      <TenantPortfolio tenants={tenants} />
+      <RecentAudit audit={audit} onViewAll={() => navigate('/platform/audit-logs')} />
+    </main>
   )
 }

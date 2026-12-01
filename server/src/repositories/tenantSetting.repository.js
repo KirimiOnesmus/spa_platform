@@ -16,7 +16,7 @@ async function upsertValue(tenantId, key, value, userId = null) {
   await db.query(
     `INSERT INTO tenant_settings (setting_id, tenant_id, setting_key, setting_value, updated_by)
      VALUES (?, ?, ?, ?, ?)
-     ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value), updated_by = VALUES(updated_by)`,
+     ON CONFLICT (tenant_id, setting_key) WHERE branch_id IS NULL DO UPDATE SET setting_value = EXCLUDED.setting_value, updated_by = EXCLUDED.updated_by`,
     [generateId(), tenantId, key, String(value), userId],
   );
 }

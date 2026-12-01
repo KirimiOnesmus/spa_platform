@@ -1,13 +1,23 @@
 'use strict';
 
 const nodemailer = require('nodemailer');
+const { createHash } = require('crypto');
 const logger     = require('../utils/logger');
 
 
 const transportCache = new Map();
 
 function getTransport(credentials) {
-  const cacheKey = `${credentials.host}:${credentials.user}`;
+  // Credentials can be tenant-specific. Include the effective auth settings
+  // in a one-way cache key so identical SMTP usernames with rotated/different
+  // passwords never reuse another tenant's authenticated connection pool.
+  const cacheKey = createHash('sha256').update(JSON.stringify([
+    credentials.host,
+    credentials.port ?? 587,
+    credentials.secure ?? false,
+    credentials.user,
+    credentials.password,
+  ])).digest('hex');
   if (transportCache.has(cacheKey)) return transportCache.get(cacheKey);
 
   const transport = nodemailer.createTransport({

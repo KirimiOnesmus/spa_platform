@@ -1,6 +1,15 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { RiCalendarLine, RiShoppingBag3Line, RiTeamLine, RiTimeLine } from 'react-icons/ri'
+import {
+  RiArrowRightLine,
+  RiCalendarLine,
+  RiCheckboxCircleLine,
+  RiMapPinLine,
+  RiRefreshLine,
+  RiShoppingBag3Line,
+  RiTeamLine,
+  RiTimeLine,
+} from 'react-icons/ri'
 import { useSession } from '../../stores/session'
 import { appointmentsApi, attendanceApi, ordersApi, reportsApi } from '../../lib/api'
 import { addDaysIso, formatDate, formatTime, greeting, publicBookingRef, todayIso, todayLabel, unwrapList } from '../../lib/owner'
@@ -8,6 +17,21 @@ import StatusBadge from '../../components/ui/StatusBadge'
 import Button from '../../components/ui/Button'
 import PageHeader from '../../components/ui/PageHeader'
 import { ErrorState, LoadingState } from '../../components/ui/States'
+import InteractiveTrendChart from '../../components/ui/InteractiveTrendChart'
+import { buildDailyCountSeries } from '../../lib/chartData'
+
+function DashboardCardHeader({ icon: Icon, title, count, action, onAction }) {
+  return (
+    <div className="manager-card-header">
+      <div className="manager-card-heading">
+        <Icon aria-hidden="true" />
+        <h2>{title}</h2>
+        {count != null ? <span className="manager-card-count tabular-nums">{count}</span> : null}
+      </div>
+      {action ? <button type="button" className="manager-card-action" onClick={onAction}>{action}<RiArrowRightLine aria-hidden="true" /></button> : null}
+    </div>
+  )
+}
 
 export default function ManagerDashboard() {
   const { user } = useSession()
@@ -18,10 +42,13 @@ export default function ManagerDashboard() {
   const [orders, setOrders] = useState([])
   const [error, setError] = useState(null)
   const [loading, setLoading] = useState(true)
+  const [refreshing, setRefreshing] = useState(false)
 
-  const load = useCallback(async () => {
-    const today = todayIso()
+  const load = useCallback(async (silent = false) => {
+    if (silent) setRefreshing(true)
+    else setLoading(true)
     try {
+      const today = todayIso()
       const [kpi, floorRows, appts, orderRows] = await Promise.all([
         reportsApi.getDashboard(),
         attendanceApi.floor(),
@@ -33,94 +60,134 @@ export default function ManagerDashboard() {
       setAppointments(unwrapList(appts))
       setOrders(unwrapList(orderRows))
       setError(null)
-    } catch (err) {
-      setError(err.message || 'Could not load manager dashboard')
+    } catch (loadError) {
+      setError(loadError.message || 'Could not load manager dashboard')
     } finally {
       setLoading(false)
+      setRefreshing(false)
     }
   }, [])
 
+  // Fetch dashboard data asynchronously when the page opens.
+  // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { load() }, [load])
 
-  if (loading) return <LoadingState label="Loading your branches…" />
-
   const ops = kpis?.operations || kpis || {}
-  const ready = orders.filter((o) => ['confirmed', 'preparing', 'ready_for_pickup'].includes(o.status))
-  const onBreak = floor.filter((s) => s.onBreak)
+  const readyOrders = useMemo(() => orders.filter((order) => ['confirmed', 'preparing', 'ready_for_pickup'].includes(order.status)), [orders])
+  const onBreak = floor.filter((staff) => staff.onBreak)
+  const appointmentsToday = ops.appointmentsToday ?? appointments.filter((appointment) => String(appointment.scheduled_date || '').slice(0, 10) === todayIso()).length
+  const appointmentsChart = buildDailyCountSeries({ rows: appointments, startDate: todayIso(), days: 7, dateAccessor: (row) => row.scheduled_date })
+  const upcomingAppointments = useMemo(() => [...appointments]
+    .sort((left, right) => {
+      const dateOrder = String(left.scheduled_date || '').localeCompare(String(right.scheduled_date || ''))
+      if (dateOrder) return dateOrder
+      return String(left.scheduled_time || '').localeCompare(String(right.scheduled_time || ''))
+    })
+    .slice(0, 8), [appointments])
+
+  if (loading) return <LoadingState label="Loading your shift overview…" />
+
+  const metrics = [
+    { label: 'Appointments today', value: appointmentsToday, icon: RiCalendarLine, hint: 'Scheduled across your branches' },
+    { label: 'Staff on the floor', value: floor.length, icon: RiTeamLine, hint: `${onBreak.length} currently on break` },
+    { label: 'Orders to release', value: readyOrders.length, icon: RiShoppingBag3Line, hint: 'Ready for collection or dispatch' },
+  ]
 
   return (
-    <div className="mx-auto w-full max-w-[1440px] space-y-6">
+    <div className="owner-dashboard manager-dashboard mx-auto w-full max-w-[1440px]">
       <PageHeader
         size="dash"
-        eyebrow="Manager"
+        eyebrow="MANAGER WORKSPACE"
         title={`${greeting()}, ${user?.name?.split(' ')[0] || 'there'}.`}
-        lede="Assigned branches"
-        actions={<p className="text-sm text-slate-500">{todayLabel()}</p>}
+        lede={`Your shift overview · ${todayLabel()}`}
+        actions={<Button variant="secondary" icon={RiRefreshLine} loading={refreshing} onClick={() => load(true)}>Refresh</Button>}
       />
-      {error && <ErrorState message={error} />}
-      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {[
-          { label: 'Appointments today', value: ops.appointmentsToday ?? appointments.length, icon: RiCalendarLine },
-          { label: 'Staff clocked in', value: floor.length, icon: RiTeamLine },
-          { label: 'On break', value: onBreak.length, icon: RiTimeLine },
-          { label: 'Orders to release', value: ready.length, icon: RiShoppingBag3Line },
-        ].map((card) => (
-          <article key={card.label} className="dashboard-card p-5">
-            <p className="text-xs text-slate-500">{card.label}</p>
-            <p className="stat-value mt-3">{card.value}</p>
+
+      {error ? <ErrorState message={error} action={<Button size="sm" variant="secondary" icon={RiRefreshLine} onClick={() => load(true)}>Try again</Button>} /> : null}
+
+      <section className="manager-metric-grid" aria-label="Today's operations">
+        {metrics.map(({ label, value, icon: Icon, hint }) => (
+          <article key={label} className="dashboard-card manager-metric p-5">
+            <div className="manager-metric-topline">
+              <p>{label}</p>
+              <span className="manager-metric-icon"><Icon aria-hidden="true" /></span>
+            </div>
+            <p className="manager-metric-value tabular-nums">{Number(value || 0).toLocaleString('en-KE')}</p>
+            <p className="manager-metric-hint">{hint}</p>
           </article>
         ))}
       </section>
-      <section className="grid gap-5 xl:grid-cols-2">
-        <article className="dashboard-card overflow-hidden">
-          <div className="border-b border-slate-800 px-5 py-4"><h2 className="font-semibold text-white">Who is on the floor</h2></div>
-          {floor.length === 0 && <p className="px-5 py-6 text-sm text-slate-500">No one is clocked in yet.</p>}
-          {floor.map((row) => (
-            <div key={row.userId} className="flex items-center justify-between border-b border-slate-800 px-5 py-3 last:border-0">
-              <div>
-                <p className="text-sm text-slate-200">{row.name}</p>
-                <p className="text-xs text-slate-500">{row.branchName} · {row.jobTitle || row.role}</p>
-              </div>
-              <StatusBadge status={row.onBreak ? 'busy' : 'open'} />
+
+      <InteractiveTrendChart
+        title="Appointment flow"
+        description="Appointments scheduled each day · next seven days"
+        data={appointmentsChart}
+        valueFormatter={(value) => `${value} ${value === 1 ? 'appointment' : 'appointments'}`}
+      />
+
+      <section className="manager-dashboard-grid" aria-label="Shift operations">
+        <article className="dashboard-card manager-panel manager-appointments-panel">
+          <DashboardCardHeader icon={RiCalendarLine} title="Upcoming appointments" count={appointments.length} action="All appointments" onAction={() => navigate('/app/appointments')} />
+          {upcomingAppointments.length ? (
+            <div className="manager-list">
+              {upcomingAppointments.map((row) => (
+                <button key={row.appointment_id} type="button" className="manager-list-row" onClick={() => navigate(`/app/appointments/${row.appointment_id}`)}>
+                  <span className="manager-time-block">
+                    <strong className="tabular-nums">{formatTime(row.scheduled_time ?? row.start_time ?? row.startTime)}</strong>
+                    <small>{formatDate(row.scheduled_date)}</small>
+                  </span>
+                  <span className="manager-appointment-copy">
+                    <strong>{row.customer_name || 'Customer'}</strong>
+                    <small>{publicBookingRef(row.appointment_id)} · {row.service_name || 'Service'} · {row.staff_name || 'Unassigned'}</small>
+                  </span>
+                  <StatusBadge status={row.status || 'scheduled'} />
+                </button>
+              ))}
             </div>
-          ))}
-        </article>
-        <article className="dashboard-card overflow-hidden">
-          <div className="flex items-center justify-between border-b border-slate-800 px-5 py-4">
-            <h2 className="font-semibold text-white">Upcoming appointments</h2>
-            <Button size="sm" variant="ghost" onClick={() => navigate('/app/appointments')}>View all</Button>
+          ) : (
+            <div className="manager-empty"><RiCalendarLine aria-hidden="true" /><strong>No upcoming appointments</strong><span>New bookings for the next 30 days will appear here.</span></div>
+          )}
+          <div className="manager-panel-footer">
+            <span><RiCheckboxCircleLine aria-hidden="true" /> {appointmentsToday} scheduled today</span>
+            <span><RiTimeLine aria-hidden="true" /> Next 30 days</span>
           </div>
-          {appointments.length === 0 && <p className="px-5 py-6 text-sm text-slate-500">No upcoming appointments in the next 30 days.</p>}
-          {appointments.slice(0, 8).map((row) => (
-            <button
-              key={row.appointment_id}
-              type="button"
-              className="flex w-full items-center justify-between border-b border-slate-800 px-5 py-3 text-left last:border-0"
-              onClick={() => navigate(`/app/appointments/${row.appointment_id}`)}
-            >
-              <div className="min-w-0">
-                <p className="truncate text-sm text-slate-200">{row.customer_name}</p>
-                <p className="truncate text-xs text-slate-500">
-                  {publicBookingRef(row.appointment_id)} · {formatDate(row.scheduled_date)} {formatTime(row.scheduled_time)} · {row.staff_name || 'Unassigned'}
-                </p>
+        </article>
+
+        <div className="manager-side-stack">
+          <article className="dashboard-card manager-panel">
+            <DashboardCardHeader icon={RiTeamLine} title="Team on the floor" count={floor.length} action="Staff" onAction={() => navigate('/app/staff')} />
+            {floor.length ? (
+              <div className="manager-list manager-compact-list">
+                {floor.slice(0, 5).map((row) => (
+                  <div key={row.userId} className="manager-staff-row">
+                    <span className="manager-person-mark">{String(row.name || 'S').split(/\s+/).map((part) => part[0]).slice(0, 2).join('').toUpperCase()}</span>
+                    <span className="manager-person-copy"><strong>{row.name}</strong><small><RiMapPinLine aria-hidden="true" /> {row.branchName || 'Branch'} · {row.jobTitle || row.role}</small></span>
+                    <StatusBadge status={row.onBreak ? 'busy' : 'open'} />
+                  </div>
+                ))}
               </div>
-              <StatusBadge status={row.status} />
-            </button>
-          ))}
-        </article>
-        <article className="dashboard-card overflow-hidden">
-          <div className="flex items-center justify-between border-b border-slate-800 px-5 py-4">
-            <h2 className="font-semibold text-white">Release from 3:30pm EAT</h2>
-            <Button size="sm" variant="ghost" onClick={() => navigate('/app/orders')}>Orders</Button>
-          </div>
-          {ready.length === 0 && <p className="px-5 py-6 text-sm text-slate-500">No orders waiting for dispatch.</p>}
-          {ready.slice(0, 6).map((row) => (
-            <button key={row.order_id} type="button" className="flex w-full items-center justify-between border-b border-slate-800 px-5 py-3 text-left last:border-0" onClick={() => navigate(`/app/orders/${row.order_id}`)}>
-              <span className="text-sm text-slate-200">{row.customer_name}</span>
-              <StatusBadge status={row.status} />
-            </button>
-          ))}
-        </article>
+            ) : (
+              <div className="manager-empty manager-empty-compact"><RiTeamLine aria-hidden="true" /><strong>No one is clocked in</strong><span>Staff attendance will appear when the team starts their shift.</span></div>
+            )}
+            {floor.length > 5 ? <button type="button" className="manager-more-link" onClick={() => navigate('/app/attendance')}>View all {floor.length} staff <RiArrowRightLine aria-hidden="true" /></button> : null}
+          </article>
+
+          <article className="dashboard-card manager-panel">
+            <DashboardCardHeader icon={RiShoppingBag3Line} title="Orders to release" count={readyOrders.length} action="Orders" onAction={() => navigate('/app/orders')} />
+            {readyOrders.length ? (
+              <div className="manager-list manager-compact-list">
+                {readyOrders.slice(0, 4).map((row) => (
+                  <button key={row.order_id} type="button" className="manager-order-row" onClick={() => navigate(`/app/orders/${row.order_id}`)}>
+                    <span className="manager-order-copy"><strong>{row.customer_name || row.order_number || 'Order'}</strong><small>{row.order_number || 'Order'} · {row.status.replaceAll('_', ' ')}</small></span>
+                    <RiArrowRightLine aria-hidden="true" />
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <div className="manager-empty manager-empty-compact"><RiCheckboxCircleLine aria-hidden="true" /><strong>All caught up</strong><span>No orders are waiting for release.</span></div>
+            )}
+          </article>
+        </div>
       </section>
     </div>
   )

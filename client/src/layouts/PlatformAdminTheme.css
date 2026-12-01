@@ -1,0 +1,244 @@
+/* A shared theme bridge for platform pages that still use the legacy palette utilities. */
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) {
+  --admin-page: #faf8f5;
+  --admin-surface: #fff;
+  --admin-subtle: #f4f1ea;
+  --admin-border: #cfc4b8;
+  --admin-text: #2e2925;
+  --admin-muted: #6e655f;
+  --admin-accent: #2e2925;
+  --admin-accent-text: #faf8f5;
+  --admin-accent-soft: #f0ece6;
+  --admin-good: #3f6551;
+  --admin-good-soft: #eaf2ec;
+  --admin-warn: #986522;
+  --admin-warn-soft: #f7f0e2;
+  --admin-danger: #a33e38;
+  --admin-danger-soft: #f8e9e7;
+  --admin-info: #49667d;
+  --admin-info-soft: #e9eff3;
+  --color-white: #2e2925;
+  --color-slate-950: #faf8f5;
+  --color-slate-900: #fff;
+  --color-slate-800: #cfc4b8;
+  --color-slate-700: #cfc4b8;
+  --color-slate-600: #6e655f;
+  --color-slate-500: #6e655f;
+  --color-slate-400: #6e655f;
+  --color-slate-300: #514943;
+  --color-slate-200: #2e2925;
+  --color-indigo-300: #2e2925;
+  --color-indigo-400: #2e2925;
+  --color-indigo-500: #2e2925;
+  --color-indigo-600: #2e2925;
+  --focus-ring: #2e2925;
+}
+
+html[data-theme='dark'] .management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) {
+  --admin-page: #1c1917;
+  --admin-surface: #292524;
+  --admin-subtle: #231f1d;
+  --admin-border: #44403c;
+  --admin-text: #f5f2eb;
+  --admin-muted: #a8a29e;
+  --admin-accent: #f5f2eb;
+  --admin-accent-text: #1c1917;
+  --admin-accent-soft: #37312d;
+  --admin-good: #91c5a0;
+  --admin-good-soft: #23342a;
+  --admin-warn: #d7b270;
+  --admin-warn-soft: #3a3020;
+  --admin-danger: #e39a94;
+  --admin-danger-soft: #3d2624;
+  --admin-info: #9eb8ca;
+  --admin-info-soft: #26323a;
+  --color-white: #f5f2eb;
+  --color-slate-950: #1c1917;
+  --color-slate-900: #292524;
+  --color-slate-800: #44403c;
+  --color-slate-700: #44403c;
+  --color-slate-600: #a8a29e;
+  --color-slate-500: #a8a29e;
+  --color-slate-400: #a8a29e;
+  --color-slate-300: #d2ccc4;
+  --color-slate-200: #f5f2eb;
+  --color-indigo-300: #f5f2eb;
+  --color-indigo-400: #f5f2eb;
+  --color-indigo-500: #f5f2eb;
+  --color-indigo-600: #f5f2eb;
+  --focus-ring: #f5f2eb;
+}
+
+html[data-theme='dark-cool'] .management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) {
+  --admin-page: #18191a;
+  --admin-surface: #242526;
+  --admin-subtle: #1e1f20;
+  --admin-border: #3a3b3c;
+  --admin-text: #e4e6eb;
+  --admin-muted: #b0b3b8;
+  --admin-accent: #e4e6eb;
+  --admin-accent-text: #18191a;
+  --admin-accent-soft: #343638;
+  --admin-good: #8fc5a2;
+  --admin-good-soft: #24332a;
+  --admin-warn: #d5b573;
+  --admin-warn-soft: #393020;
+  --admin-danger: #e29a94;
+  --admin-danger-soft: #3c2725;
+  --admin-info: #9eb9cd;
+  --admin-info-soft: #26333d;
+  --color-white: #e4e6eb;
+  --color-slate-950: #18191a;
+  --color-slate-900: #242526;
+  --color-slate-800: #3a3b3c;
+  --color-slate-700: #3a3b3c;
+  --color-slate-600: #b0b3b8;
+  --color-slate-500: #b0b3b8;
+  --color-slate-400: #b0b3b8;
+  --color-slate-300: #c9cbd0;
+  --color-slate-200: #e4e6eb;
+  --color-indigo-300: #e4e6eb;
+  --color-indigo-400: #e4e6eb;
+  --color-indigo-500: #e4e6eb;
+  --color-indigo-600: #e4e6eb;
+  --focus-ring: #e4e6eb;
+}
+
+/* Surface, divider and text conversions cover tables, dialogs, settings and API tools. */
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class~='bg-slate-950'],
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class~='bg-slate-950/30'],
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class~='bg-slate-950/40'],
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class~='bg-slate-950/50'],
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class~='bg-slate-950/60'],
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class~='bg-slate-950/70'],
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class~='dark:bg-slate-950/70'] { background-color: var(--admin-page) !important; }
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class~='bg-slate-900'],
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class~='bg-slate-900/60'],
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class~='bg-slate-900/70'],
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class~='bg-slate-900/95'] { background-color: var(--admin-surface) !important; }
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class~='bg-slate-800'],
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class~='bg-slate-800/30'],
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class~='bg-slate-800/60'] { background-color: var(--admin-subtle) !important; }
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class~='hover:bg-slate-800/30']:hover,
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class~='hover:bg-slate-800/40']:hover,
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class~='hover:bg-slate-800/60']:hover { background-color: var(--admin-subtle) !important; }
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class~='border-slate-800'],
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class~='border-slate-800/80'],
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class~='border-slate-700'],
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class~='dark:border-slate-700'],
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class~='divide-slate-800'] { border-color: var(--admin-border) !important; }
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class~='text-white'],
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class~='dark:text-white'],
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class~='text-slate-100'],
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class~='text-slate-200'],
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class~='text-slate-300'],
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class~='dark:text-slate-200'],
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class~='dark:text-slate-300'] { color: var(--admin-text) !important; }
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class~='text-slate-400'],
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class~='text-slate-500'],
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class~='text-slate-600'],
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class~='dark:text-slate-400'],
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class~='dark:text-slate-500'],
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class~='dark:text-slate-600'] { color: var(--admin-muted) !important; }
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class~='text-black'],
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class~='dark:text-black'] { color: var(--admin-text) !important; }
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class~='text-black/40'],
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class~='text-black/50'],
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class~='text-black/60'],
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class~='text-black/70'] { color: var(--admin-muted) !important; }
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class~='bg-white'],
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class~='dark:bg-slate-900'] { background-color: var(--admin-surface) !important; }
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class~='bg-gray-50'],
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class~='bg-gray-100'],
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class~='dark:bg-gray-900'] { background-color: var(--admin-subtle) !important; }
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class~='border-black/20'],
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class~='dark:border-slate-700'] { border-color: var(--admin-border) !important; }
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class~='text-[#fff]'] { color: var(--admin-accent-text) !important; }
+
+/* The indigo utilities were the old admin accent; map them to the spec's neutral action color. */
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class~='bg-indigo-600'],
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class~='bg-indigo-500'] { background-color: var(--admin-accent) !important; }
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class~='hover:bg-indigo-500']:hover { background-color: var(--admin-accent) !important; }
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class~='text-indigo-300'],
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class~='text-indigo-400'],
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class~='text-indigo-700'],
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class~='dark:text-indigo-300'] { color: var(--admin-accent) !important; }
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class~='hover:text-indigo-300']:hover,
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class~='hover:text-indigo-400']:hover { color: var(--admin-accent) !important; }
+/* Selected and primary actions use the inverse of the mapped accent surface. */
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) button[class~='bg-indigo-600'],
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) button[class~='bg-indigo-500'],
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) button[aria-selected='true'],
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) button[aria-pressed='true'] {
+  color: var(--admin-accent-text) !important;
+}
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class~='bg-indigo-500/10'],
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class~='bg-indigo-500/5'],
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class~='bg-indigo-600/15'],
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class~='bg-indigo-50'] { background-color: var(--admin-accent-soft) !important; }
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class~='hover:bg-indigo-500/10']:hover { background-color: var(--admin-accent-soft) !important; }
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class~='border-indigo-500'],
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class~='border-indigo-200'],
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class~='border-indigo-500/20'],
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class~='border-indigo-500/40'],
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class~='border-indigo-500/70'],
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class~='border-indigo-400'] { border-color: color-mix(in srgb, var(--admin-accent) 25%, var(--admin-border)) !important; }
+
+/* Retain clear semantic colors for healthy, warning and error states in every theme. */
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class~='text-emerald-400'],
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class~='text-emerald-300'],
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class~='text-emerald-700'] { color: var(--admin-good) !important; }
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class~='border-emerald-300'],
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class~='border-emerald-500/20'] { border-color: color-mix(in srgb, var(--admin-good) 28%, var(--admin-border)) !important; }
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class~='bg-emerald-500/10'],
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class~='bg-emerald-500/5'],
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class~='bg-emerald-50'] { background-color: var(--admin-good-soft) !important; }
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class~='hover:bg-emerald-500/10']:hover { background-color: var(--admin-good-soft) !important; }
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class~='text-amber-100'],
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class~='text-amber-200'],
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class~='text-amber-200/60'],
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class~='text-amber-200/80'],
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class~='text-amber-200/90'],
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class~='text-amber-300'],
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class~='text-amber-400'] { color: var(--admin-warn) !important; }
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class~='bg-amber-500/10'],
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class~='bg-amber-500/5'] { background-color: var(--admin-warn-soft) !important; }
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class~='border-amber-500/20'],
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class~='border-amber-500/30'] { border-color: color-mix(in srgb, var(--admin-warn) 28%, var(--admin-border)) !important; }
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class~='text-red-200'],
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class~='text-red-300'],
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class~='text-red-400'],
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class~='text-red-700'] { color: var(--admin-danger) !important; }
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class~='bg-red-500/10'],
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class~='bg-red-500/5'],
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class~='bg-red-50'] { background-color: var(--admin-danger-soft) !important; }
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class~='border-red-300'],
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class~='border-red-500/20'] { border-color: color-mix(in srgb, var(--admin-danger) 28%, var(--admin-border)) !important; }
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class~='text-rose-300'],
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class~='text-violet-300'],
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class~='text-violet-400'] { color: var(--admin-info) !important; }
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class~='bg-rose-500/10'],
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class~='bg-violet-500/10'] { background-color: var(--admin-info-soft) !important; }
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class~='border-rose-500/20'],
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class~='border-violet-500/20'] { border-color: color-mix(in srgb, var(--admin-info) 28%, var(--admin-border)) !important; }
+
+/* Lower all old modal elevations to the spec's restrained shadow-sm treatment. */
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class*='shadow-2xl'],
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class*='shadow-xl'],
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) [class*='shadow-lg'] { box-shadow: 0 1px 2px rgb(46 41 37 / 8%) !important; }
+
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) .page-title,
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) .dash-greeting { color: var(--admin-text) !important; font-family: 'Cormorant Garamond', Georgia, serif; }
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) .page-lede { color: var(--admin-muted) !important; }
+
+/* Form controls use a thin ring with no focused border. */
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) input:focus,
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) select:focus,
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) textarea:focus {
+  border-color: transparent !important;
+  outline: none !important;
+  box-shadow: 0 0 0 1px var(--admin-accent) !important;
+}
+
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) a:focus-visible,
+.management-layout:is([data-role='SYSTEM_ADMIN'], [data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) button:focus-visible { outline: 2px solid var(--admin-accent) !important; outline-offset: 2px; }

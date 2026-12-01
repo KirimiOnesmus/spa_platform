@@ -131,7 +131,7 @@ async function saveSmsCredentials(ctx) {
   await db.query(
     `INSERT INTO tenant_settings (setting_id, tenant_id, setting_key, setting_value, updated_by)
      VALUES (?, ?, 'sms_credentials', ?, ?)
-     ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value), updated_by = VALUES(updated_by)`,
+     ON CONFLICT (tenant_id, setting_key) WHERE branch_id IS NULL DO UPDATE SET setting_value = EXCLUDED.setting_value, updated_by = EXCLUDED.updated_by`,
     [generateId(), ctxTenantId, encrypted, ctxUserId],
   );
 
@@ -146,7 +146,7 @@ async function saveEmailCredentials(ctx) {
   await db.query(
     `INSERT INTO tenant_settings (setting_id, tenant_id, setting_key, setting_value, updated_by)
      VALUES (?, ?, 'email_credentials', ?, ?)
-     ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value), updated_by = VALUES(updated_by)`,
+     ON CONFLICT (tenant_id, setting_key) WHERE branch_id IS NULL DO UPDATE SET setting_value = EXCLUDED.setting_value, updated_by = EXCLUDED.updated_by`,
     [generateId(), ctxTenantId, encrypted, ctxUserId],
   );
 
@@ -181,10 +181,10 @@ async function listInbox(ctx) {
   const page = Number(ctxQuery.page || 1);
   const limit = Number(ctxQuery.limit || 30);
   const offset = (page - 1) * limit;
-  const params = [ctxUserId, ctxTenantId, ctxTenantId];
+  const params = [ctxUserId, ctxTenantId, ctxTenantId, ctxTenantId];
   const where = `
     WHERE (
-      (m.audience = 'user' AND m.recipient_user_id = ?)
+      (m.audience = 'user' AND m.recipient_user_id = ? AND m.tenant_id = ?)
       OR (m.audience = 'tenant' AND m.tenant_id = ?)
       OR (m.audience = 'platform' AND (m.tenant_id IS NULL OR m.tenant_id = ?))
     )`;
@@ -214,13 +214,21 @@ async function listInbox(ctx) {
 }
 
 async function markInboxRead(ctx) {
-  const { ctxUserId, ctxParams } = ctx;
-  await db.query(
+  const { ctxTenantId, ctxUserId, ctxParams } = ctx;
+  const result = await db.query(
     `INSERT INTO inbox_reads (message_id, user_id, read_at)
-     VALUES (?, ?, NOW())
-     ON DUPLICATE KEY UPDATE read_at = VALUES(read_at)`,
-    [ctxParams.messageId, ctxUserId],
+     SELECT m.message_id, ?, NOW()
+       FROM inbox_messages m
+      WHERE m.message_id = ?
+        AND (
+          (m.audience = 'user' AND m.recipient_user_id = ? AND m.tenant_id = ?)
+          OR (m.audience = 'tenant' AND m.tenant_id = ?)
+          OR (m.audience = 'platform' AND (m.tenant_id IS NULL OR m.tenant_id = ?))
+        )
+     ON CONFLICT (message_id, user_id) DO UPDATE SET read_at = EXCLUDED.read_at`,
+    [ctxUserId, ctxParams.messageId, ctxUserId, ctxTenantId, ctxTenantId, ctxTenantId],
   );
+  if (result.affectedRows === 0) return { success: false, reason: 'NOTIFICATIONS_INBOX_NOTFOUND' };
   return { success: true, data: { messageId: ctxParams.messageId, read: true } };
 }
 
@@ -248,6 +256,13 @@ async function composeInbox(ctx) {
   }
   if (audience === 'user' && !ctxBody.recipientUserId) {
     return { success: false, reason: 'INBOX_BAD_RECIPIENT' };
+  }
+  if (audience === 'user') {
+    const recipient = await db.queryOne(
+      `SELECT user_id FROM users WHERE user_id = ? AND tenant_id = ?`,
+      [ctxBody.recipientUserId, ctxTenantId],
+    );
+    if (!recipient) return { success: false, reason: 'INBOX_BAD_RECIPIENT' };
   }
 
   const messageId = generateId();

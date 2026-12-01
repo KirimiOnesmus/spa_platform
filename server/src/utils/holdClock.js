@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * booking_holds.expires_at is a MySQL DATETIME stored in UTC (session timezone +00:00).
+ * booking_holds.expires_at is stored as a PostgreSQL timestamptz instant.
  * A naive "YYYY-MM-DD HH:mm:ss" string must be read as UTC, not as Nairobi local time,
  * or a 10-minute hold looks expired immediately (UTC+3).
  */

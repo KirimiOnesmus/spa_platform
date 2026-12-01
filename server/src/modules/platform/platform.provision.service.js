@@ -224,7 +224,7 @@ async function provisionTenant(body, actingUserId) {
     throw err;
   }
 
-  // Secondary-store writes happen only after the MySQL transaction commits.
+  // Secondary-store writes happen only after the PostgreSQL transaction commits.
   for (const write of mirrorWrites) enqueueWrite(write);
 
   return {

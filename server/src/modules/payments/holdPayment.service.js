@@ -252,6 +252,7 @@ async function onHoldPaymentSettled({ paymentId, tenantId }) {
         paymentMethod: payment.payment_method,
         paymentPurpose: payment.payment_purpose,
         gatewayRef: payment.gateway_ref,
+        receiptNumber: payment.receipt_number,
       }, tenantId).catch(() => {});
     }
     return { ok: true, skipped: true };
@@ -328,6 +329,7 @@ async function onHoldPaymentSettled({ paymentId, tenantId }) {
         paymentMethod: payment.payment_method,
         paymentPurpose: payment.payment_purpose,
         gatewayRef: payment.gateway_ref,
+        receiptNumber: payment.receipt_number,
       }, tenantId).catch(() => {});
     }).catch(() => {});
   }

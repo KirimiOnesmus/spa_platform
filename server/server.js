@@ -19,7 +19,7 @@ async function start() {
   try {
     await checkConnection();
   } catch (err) {
-    logger.fatal({ err }, 'MySQL connection failed — cannot start');
+    logger.fatal({ err }, 'PostgreSQL connection failed — cannot start');
     process.exit(1);
   }
 
@@ -66,7 +66,7 @@ async function gracefulShutdown(exitCode = 0) {
 
   
   await Promise.allSettled([
-    closePool().catch((err) => logger.error({ err }, 'MySQL pool close error')),
+    closePool().catch((err) => logger.error({ err }, 'PostgreSQL pool close error')),
     closeRedis().catch((err) => logger.error({ err }, 'Redis close error')),
     closeQueue().catch((err) => logger.error({ err }, 'Queue close error')),
     closeTransports(),

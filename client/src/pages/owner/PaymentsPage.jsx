@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { RiAddLine, RiBankCardLine } from 'react-icons/ri'
+import { RiAddLine, RiBankCardLine, RiPrinterLine } from 'react-icons/ri'
 import { TableShell, Table } from '../../components/ui/DataTable'
 import StatusBadge from '../../components/ui/StatusBadge'
 import Button from '../../components/ui/Button'
@@ -27,6 +27,7 @@ export default function PaymentsPage() {
   const [form, setForm] = useState(null)
   const [busy, setBusy] = useState(false)
   const [exceptions, setExceptions] = useState([])
+  const [receipt, setReceipt] = useState(null)
 
   const load = useCallback(async () => {
     try {
@@ -86,6 +87,18 @@ export default function PaymentsPage() {
   }
 
   const refs = form?.referenceType === 'order' ? orders : appointments
+  async function openReceipt(paymentId) {
+    setBusy(true)
+    try {
+      const result = await paymentsApi.receipt(paymentId)
+      setReceipt(result?.data ?? result)
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not load the payment receipt')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const cols = [
     { key: 'method', label: 'Method', priority: 'primary', mobileSlot: 'title', render: (r) => r.payment_method },
     { key: 'amount', label: 'Amount', priority: 'primary', mobileSlot: 'value', align: 'right', render: (r) => <span className="text-emerald-400">{money(r.amount)}</span> },
@@ -94,6 +107,7 @@ export default function PaymentsPage() {
     { key: 'id', label: 'Payment', priority: 'supporting', mobileSlot: 'expand', render: (r) => <span className="font-mono text-xs">{String(r.payment_id).slice(0, 8)}</span> },
     { key: 'ref', label: 'For', priority: 'supporting', mobileSlot: 'expand', render: (r) => `${r.reference_type}` },
     { key: 'branch', label: 'Branch', priority: 'supporting', mobileSlot: 'expand', render: (r) => r.branch_name || '—' },
+    { key: 'receipt', label: 'Receipt', priority: 'primary', mobileSlot: 'expand', render: (r) => r.receipt_number ? <Button size="sm" variant="secondary" icon={RiPrinterLine} loading={busy} onClick={() => openReceipt(r.payment_id)}>View receipt</Button> : <span className="text-xs text-slate-500">Available after confirmation</span> },
   ]
 
   if (loading) return <LoadingState label="Loading payments…" />
@@ -221,6 +235,57 @@ export default function PaymentsPage() {
           </form>
         </Modal>
       )}
+      {receipt && <PaymentReceiptModal receipt={receipt} onClose={() => setReceipt(null)} />}
+    </div>
+  )
+}
+
+function PaymentReceiptModal({ receipt, onClose }) {
+  const issuedAt = receipt.receipt_issued_at
+    ? new Date(receipt.receipt_issued_at).toLocaleString('en-KE', { dateStyle: 'medium', timeStyle: 'short' })
+    : '—'
+  return (
+    <div className="fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto bg-slate-950/80 p-4 print:static print:block print:bg-white print:p-0">
+      <style>{`@media print { body * { visibility: hidden !important; } #payment-receipt-print, #payment-receipt-print * { visibility: visible !important; } #payment-receipt-print { position: fixed; inset: 0; width: 100%; margin: 0; padding: 36px; border: 0; border-radius: 0; background: #fff; color: #0f172a; box-shadow: none; } .receipt-actions { display: none !important; } }`}</style>
+      <section id="payment-receipt-print" className="w-full max-w-xl rounded-2xl border border-slate-700 bg-slate-900 p-6 text-slate-100 print:max-w-none">
+        <div className="flex items-start justify-between gap-4 border-b border-dashed border-slate-600 pb-5">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-indigo-300">Payment receipt</p>
+            <h2 className="mt-2 text-xl font-semibold">{receipt.business_name}</h2>
+            {receipt.branch_name && <p className="mt-1 text-sm text-slate-400">{receipt.branch_name}</p>}
+          </div>
+          <div className="text-right">
+            <p className="text-xs text-slate-500">Receipt number</p>
+            <p className="mt-1 break-all font-mono text-xs text-white">{receipt.receipt_number}</p>
+          </div>
+        </div>
+        <dl className="grid grid-cols-2 gap-x-5 gap-y-4 py-5 text-sm">
+          <ReceiptField label="Issued" value={issuedAt} />
+          <ReceiptField label="Customer" value={receipt.customer_name || 'Walk-in customer'} />
+          <ReceiptField label="For" value={receipt.item_description || receipt.reference_type} />
+          <ReceiptField label="Payment method" value={String(receipt.payment_method || '').toUpperCase()} />
+          <ReceiptField label="Purpose" value={receipt.payment_purpose} />
+          <ReceiptField label="Reference" value={receipt.gateway_ref || String(receipt.reference_id || '').slice(0, 12).toUpperCase()} />
+        </dl>
+        <div className="flex items-center justify-between border-y border-dashed border-slate-600 py-5">
+          <span className="text-sm font-medium text-slate-300">Amount paid</span>
+          <strong className="text-2xl text-emerald-300">{money(receipt.amount)} {receipt.currency}</strong>
+        </div>
+        <p className="py-5 text-center text-xs text-slate-500">Thank you for your payment.</p>
+        <div className="receipt-actions flex justify-end gap-2">
+          <Button variant="secondary" onClick={onClose}>Close</Button>
+          <Button icon={RiPrinterLine} onClick={() => window.print()}>Print receipt</Button>
+        </div>
+      </section>
+    </div>
+  )
+}
+
+function ReceiptField({ label, value }) {
+  return (
+    <div className="min-w-0">
+      <dt className="text-xs text-slate-500">{label}</dt>
+      <dd className="mt-1 break-words font-medium capitalize text-slate-200">{value || '—'}</dd>
     </div>
   )
 }

@@ -53,10 +53,10 @@ async function updatePublicConfig(tenantId, { greeting, tone, publicDescription 
   await db.query(
     `INSERT INTO ai_tenant_config (tenant_id, ai_enabled, greeting, tone, public_description)
      VALUES (?, 1, ?, ?, ?)
-     ON DUPLICATE KEY UPDATE
-       greeting = VALUES(greeting),
-       tone = VALUES(tone),
-       public_description = VALUES(public_description)`,
+     ON CONFLICT (tenant_id) DO UPDATE SET
+       greeting = EXCLUDED.greeting,
+       tone = EXCLUDED.tone,
+       public_description = EXCLUDED.public_description`,
     [tenantId, greeting || null, tone || null, publicDescription || null],
   );
   return getTenantConfig(tenantId);

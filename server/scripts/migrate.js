@@ -1,134 +1,102 @@
 'use strict';
 
-
-
 require('dotenv').config();
 
-function applyMysqlUrl(raw) {
-  if (!raw) return;
-  const url = new URL(raw);
-  process.env.MYSQL_HOST = process.env.MYSQL_HOST || url.hostname;
-  process.env.MYSQL_PORT = process.env.MYSQL_PORT || url.port || '3306';
-  if (url.username) process.env.MYSQL_USER = process.env.MYSQL_USER || decodeURIComponent(url.username);
-  if (url.password) process.env.MYSQL_PASSWORD = process.env.MYSQL_PASSWORD || decodeURIComponent(url.password);
-  const database = url.pathname.replace(/^\//, '');
-  if (database) process.env.MYSQL_DATABASE = process.env.MYSQL_DATABASE || database;
-}
-
-applyMysqlUrl(process.env.MYSQL_URL);
-const { applyMysqlSslFromUrl, mysqlSslFromEnv } = require('../src/config/mysqlSsl');
-applyMysqlSslFromUrl(process.env.MYSQL_URL);
-
-const fs   = require('fs');
+const fs = require('fs');
 const path = require('path');
-const mysql = require('mysql2/promise');
+const crypto = require('crypto');
+const { Client } = require('pg');
 
 const MIGRATIONS_DIR = path.join(__dirname, '..', 'migrations');
 
-async function getConnection() {
-  return mysql.createConnection({
-    host:     process.env.MYSQL_HOST,
-    port:     parseInt(process.env.MYSQL_PORT, 10) || 3306,
-    database: process.env.MYSQL_DATABASE,
-    user:     process.env.MYSQL_USER,
-    password: process.env.MYSQL_PASSWORD || '',
-    ...(function sslOpts() {
-      const ssl = mysqlSslFromEnv();
-      return ssl ? { ssl } : {};
-    }()),
-    multipleStatements: true, 
-  });
+function connectionConfig() {
+  const rawUrl = process.env.DATABASE_URL || process.env.POSTGRES_URL;
+  const url = rawUrl ? new URL(rawUrl) : null;
+  return {
+    connectionString: rawUrl || undefined,
+    host: process.env.PGHOST || url?.hostname,
+    port: Number(process.env.PGPORT || url?.port || 5432),
+    database: process.env.PGDATABASE || decodeURIComponent(url?.pathname.slice(1) || ''),
+    user: process.env.PGUSER || decodeURIComponent(url?.username || ''),
+    password: process.env.PGPASSWORD || decodeURIComponent(url?.password || ''),
+    ssl: (process.env.PGSSLMODE || url?.searchParams.get('sslmode')) && (process.env.PGSSLMODE || url?.searchParams.get('sslmode')) !== 'disable'
+      ? {
+        ...(process.env.PGSSL_CA ? { ca: process.env.PGSSL_CA.replace(/\\n/g, '\n') } : {}),
+        rejectUnauthorized: process.env.PGSSL_REJECT_UNAUTHORIZED !== 'false',
+      }
+      : undefined,
+  };
 }
 
-async function ensureMigrationsTable(conn) {
-  await conn.execute(`
+async function ensureMigrationsTable(client) {
+  await client.query(`
     CREATE TABLE IF NOT EXISTS schema_migrations (
-      migration_name VARCHAR(255) NOT NULL,
-      applied_at     TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
-      checksum       VARCHAR(64)  NOT NULL,
-      CONSTRAINT pk_schema_migrations PRIMARY KEY (migration_name)
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+      migration_name VARCHAR(255) PRIMARY KEY,
+      applied_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      checksum VARCHAR(64) NOT NULL
+    )
   `);
 }
 
-async function getAppliedMigrations(conn) {
-  const [rows] = await conn.execute(
-    'SELECT migration_name FROM schema_migrations ORDER BY migration_name ASC',
-  );
-  return new Set(rows.map((r) => r.migration_name));
+async function getAppliedMigrations(client) {
+  const { rows } = await client.query('SELECT migration_name FROM schema_migrations ORDER BY migration_name ASC');
+  return new Set(rows.map((row) => row.migration_name));
 }
 
 function getMigrationFiles() {
-  // Only top-level *.sql files. Historical 001–046 live in migrations/legacy/
-  // and are not applied. Fresh databases use 001_schema.sql as the baseline.
-  return fs
-    .readdirSync(MIGRATIONS_DIR)
-    .filter((f) => f.endsWith('.sql'))
+  // The baseline is the complete squashed PostgreSQL schema. Historical MySQL
+  // follow-up migrations 002 and 003 are already incorporated in that baseline.
+  return fs.readdirSync(MIGRATIONS_DIR)
+    .filter((file) => file.endsWith('.sql') && !['002_ai_assistant.sql', '003_branch_public_profile.sql'].includes(file))
     .sort();
 }
 
 function checksum(content) {
-  const crypto = require('crypto');
-  return crypto.createHash('sha256').update(content).digest('hex').substring(0, 16);
+  return crypto.createHash('sha256').update(content).digest('hex').slice(0, 16);
 }
 
-async function applyMigration(conn, filename) {
-  const filePath = path.join(MIGRATIONS_DIR, filename);
-  const sql = fs.readFileSync(filePath, 'utf8');
-  const cs = checksum(sql);
-
+async function applyMigration(client, filename) {
+  const sql = fs.readFileSync(path.join(MIGRATIONS_DIR, filename), 'utf8');
   console.log(`  → Applying: ${filename}`);
-
-  await conn.beginTransaction();
+  await client.query('BEGIN');
   try {
-    await conn.query(sql);
-    await conn.execute(
-      'INSERT INTO schema_migrations (migration_name, checksum) VALUES (?, ?)',
-      [filename, cs],
+    await client.query(sql);
+    await client.query(
+      'INSERT INTO schema_migrations (migration_name, checksum) VALUES ($1, $2)',
+      [filename, checksum(sql)],
     );
-    await conn.commit();
+    await client.query('COMMIT');
     console.log(`  Applied:  ${filename}`);
   } catch (err) {
-    await conn.rollback();
-    console.error(`  Failed:   ${filename}`);
-    console.error(`    ${err.message}`);
+    await client.query('ROLLBACK');
+    const line = err.position ? sql.slice(0, Number(err.position) - 1).split('\n').length : null;
+    console.error(`  Failed:   ${filename}${line ? `:${line}` : ''}\n    ${err.message}`);
     throw err;
   }
 }
 
 async function run() {
-  const showStatus = process.argv.includes('--status');
-  const conn = await getConnection();
-
+  const client = new Client(connectionConfig());
+  await client.connect();
   try {
-    await ensureMigrationsTable(conn);
-    const applied = await getAppliedMigrations(conn);
-    const files   = getMigrationFiles();
-
-    if (showStatus) {
+    await ensureMigrationsTable(client);
+    const applied = await getAppliedMigrations(client);
+    const files = getMigrationFiles();
+    if (process.argv.includes('--status')) {
       console.log('\nMigration Status:\n');
-      files.forEach((f) => {
-        const status = applied.has(f) ? ' applied' : 'pending';
-        console.log(`  ${status}  ${f}`);
-      });
-      console.log();
+      files.forEach((file) => console.log(`  ${applied.has(file) ? 'applied' : 'pending'}  ${file}`));
       return;
     }
-
-    const pending = files.filter((f) => !applied.has(f));
-
-    if (pending.length === 0) {
+    const pending = files.filter((file) => !applied.has(file));
+    if (!pending.length) {
       console.log('All migrations are up to date.');
       return;
     }
-
     console.log(`\nApplying ${pending.length} migration(s):\n`);
-    for (const file of pending) {
-      await applyMigration(conn, file);
-    }
+    for (const file of pending) await applyMigration(client, file);
     console.log('\nAll migrations applied successfully.\n');
   } finally {
-    await conn.end();
+    await client.end();
   }
 }
 

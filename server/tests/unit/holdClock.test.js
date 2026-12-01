@@ -3,7 +3,7 @@
 const { holdExpiryMs, isHoldLive } = require('../../src/utils/holdClock');
 
 describe('hold clock', () => {
-  test('reads a naive MySQL DATETIME as UTC, not Nairobi local time', () => {
+  test('reads a PostgreSQL timestamp as UTC, not Nairobi local time', () => {
     const now = Date.parse('2026-09-02T13:00:00Z');
     const storedUtc = '2026-09-02 13:10:00';
     expect(holdExpiryMs(storedUtc)).toBe(Date.parse('2026-09-02T13:10:00Z'));

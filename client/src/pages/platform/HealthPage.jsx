@@ -9,7 +9,7 @@ import PageHeader from '../../components/ui/PageHeader'
 import Skeleton from '../../components/ui/Skeleton'
 
 const SERVICE_META = {
-  mysql: { name: 'MySQL', description: 'Primary application database', icon: RiGlobalLine },
+  postgres: { name: 'PostgreSQL', description: 'Primary application database', icon: RiGlobalLine },
   redis: { name: 'Redis', description: 'Cache, sessions, rate limits and queues', icon: RiServerLine },
   secondaryStore: { name: 'Secondary store', description: 'MongoDB document mirror via store-proxy', icon: RiServerLine },
 }

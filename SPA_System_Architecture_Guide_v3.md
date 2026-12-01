@@ -113,9 +113,9 @@ Customer actions are handled through:
 
 System Admin is above tenant owners and is responsible for platform-wide technical administration, including **setting up payment infrastructure for tenants**. Payment credentials and secrets never belong in the public frontend and are never exposed to tenant users.
 
-### 2.6 MySQL is the source of truth
+### 2.6 PostgreSQL is the source of truth
 
-MySQL remains the primary database. MongoDB is retained only as an emergency fallback/write-ahead journal if that strategy is kept during implementation.
+PostgreSQL remains the primary database. MongoDB is retained only as an emergency fallback/write-ahead journal if that strategy is kept during implementation.
 
 ---
 
@@ -394,7 +394,7 @@ Service Layer
   ↓
 Tenant-scoped Repository / Query
   ↓
-MySQL
+PostgreSQL
 ```
 
 ### Tenant resolution options
@@ -875,7 +875,7 @@ shortfall recorded as stock movement
 
 ### Concurrency
 
-MySQL transactions and row-level locking prevent two simultaneous orders from overselling the last unit. Restocks are atomic increments.
+PostgreSQL transactions and row-level locking prevent two simultaneous orders from overselling the last unit. Restocks are atomic increments.
 
 ---
 
@@ -912,7 +912,7 @@ CREATE TABLE appointments (
 
 ### Booking conflict rule
 
-A staff member cannot have overlapping appointments in the same tenant. MySQL transaction/locking logic performs the final conflict check.
+A staff member cannot have overlapping appointments in the same tenant. PostgreSQL transaction/locking logic performs the final conflict check.
 
 A global customer can technically book two different businesses at the same time because they are independent tenants. The platform may optionally warn the customer, but it must **not automatically reject** the booking merely because another tenant has an appointment at that time.
 
@@ -1129,7 +1129,7 @@ The server maps the public client key to a tenant. Do not use a secret administr
 server/
 ├── src/
 │   ├── config/
-│   │   ├── mysql.js
+│   │   ├── postgres.js
 │   │   ├── mongodb.js
 │   │   ├── redis.js
 │   │   └── index.js
@@ -1145,7 +1145,7 @@ server/
 │   │   ├── webhookVerifier.js
 │   │   └── errorHandler.js
 │   │
-│   ├── models/mysql/
+│   ├── models/postgres/
 │   │   ├── Tenant.js
 │   │   ├── TenantDomain.js
 │   │   ├── TenantApiClient.js
@@ -1304,7 +1304,7 @@ Staff
 
 - Node.js 20 LTS
 - Express.js
-- `mysql2/promise`
+- `pg`
 - Redis + BullMQ
 - Socket.IO
 - JWT/session authentication for internal users
@@ -1318,7 +1318,7 @@ Staff
 
 ### Database
 
-- MySQL 8 as primary source of truth.
+- PostgreSQL 8 as primary source of truth.
 - MongoDB Atlas only if the fallback journal remains part of the final implementation.
 - Redis for ephemeral queue/cache/session workloads.
 
@@ -1346,7 +1346,7 @@ Cloudflare / DNS
       ↓
 API Server
       ├── Node.js / Express
-      ├── MySQL
+      ├── PostgreSQL
       ├── Redis
       └── file storage
              
@@ -1397,7 +1397,7 @@ System Admin, Owner and Manager should use strong authentication; TOTP 2FA shoul
 
 ## 24. Backup, Resilience & Audit
 
-### MySQL
+### PostgreSQL
 
 - Nightly full backups.
 - Off-site backup copies.
@@ -1406,7 +1406,7 @@ System Admin, Owner and Manager should use strong authentication; TOTP 2FA shoul
 
 ### Redis
 
-Redis is not the source of truth. If it fails, jobs can be reconstructed from durable MySQL state where practical.
+Redis is not the source of truth. If it fails, jobs can be reconstructed from durable PostgreSQL state where practical.
 
 ### MongoDB fallback
 
@@ -1436,7 +1436,7 @@ Audit sensitive actions:
 
 Build first:
 
-- MySQL schema.
+- PostgreSQL schema.
 - Tenants.
 - Branches.
 - Global customer identity.
@@ -1660,7 +1660,7 @@ The final model is:
 9. **The customer portal remains removed.**
 10. **Customer CRM, ratings, verification and promotional capabilities remain.**
 11. **Barcode verification remains a core e-commerce trust feature.**
-12. **MySQL remains the primary source of truth.**
+12. **PostgreSQL remains the primary source of truth.**
 
 This architecture gives SPA System the complete management system it needs today while leaving a clean path to onboard other beauty businesses tomorrow without rewriting the backend.
 

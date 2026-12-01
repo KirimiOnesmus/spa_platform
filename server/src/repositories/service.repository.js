@@ -186,7 +186,7 @@ async function assignToBranch({
   await db.query(
     `INSERT INTO branch_services (branch_service_id, branch_id, tenant_id, service_id, custom_price, custom_duration)
      VALUES (?, ?, ?, ?, ?, ?)
-     ON DUPLICATE KEY UPDATE custom_price = VALUES(custom_price), custom_duration = VALUES(custom_duration), is_available = 1`,
+     ON CONFLICT (branch_id, service_id) DO UPDATE SET custom_price = EXCLUDED.custom_price, custom_duration = EXCLUDED.custom_duration, is_available = 1`,
     [
       id,
       branchId,

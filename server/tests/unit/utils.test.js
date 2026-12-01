@@ -8,11 +8,11 @@ describe('crypto utility', () => {
     process.env.NODE_ENV            = 'test';
     process.env.FIELD_ENCRYPTION_KEY = 'a'.repeat(64);
   
-    process.env.MYSQL_HOST          = 'localhost';
-    process.env.MYSQL_PORT          = '3306';
-    process.env.MYSQL_DATABASE      = 'test';
-    process.env.MYSQL_USER          = 'test';
-    process.env.MYSQL_PASSWORD      = 'test';
+    process.env.PGHOST          = 'localhost';
+    process.env.PGPORT          = '5432';
+    process.env.PGDATABASE      = 'test';
+    process.env.PGUSER          = 'test';
+    process.env.PGPASSWORD      = 'test';
     process.env.MONGODB_URI         = 'mongodb://localhost/test';
     process.env.REDIS_HOST          = 'localhost';
     process.env.REDIS_PORT          = '6379';

@@ -1,0 +1,65 @@
+.dispatch-dashboard {
+  display: grid;
+  gap: 22px;
+  color: var(--admin-text);
+  font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+}
+
+.dispatch-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 13px;
+}
+
+.dispatch-metric {
+  display: grid;
+  min-height: 132px;
+  align-content: space-between;
+  gap: 8px;
+  padding: 16px 18px;
+}
+
+.dispatch-metric-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.dispatch-metric-top span { color: var(--admin-muted); font-size: 10px; font-weight: 700; letter-spacing: .035em; }
+.dispatch-metric-top svg { color: var(--admin-accent); font-size: 16px; }
+.dispatch-metric > strong { color: var(--admin-text); font-family: 'Cormorant Garamond', Georgia, serif; font-size: 34px; font-weight: 600; line-height: 1; }
+.dispatch-metric > p { margin: 0; color: var(--admin-muted); font-size: 10px; line-height: 1.4; }
+
+.dispatch-action-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 22px 24px;
+  border: 1px solid var(--admin-border);
+  border-radius: 12px;
+  background: var(--admin-surface);
+}
+
+.dispatch-action-copy { display: flex; align-items: flex-start; gap: 14px; min-width: 0; }
+.dispatch-action-icon { display: grid; width: 40px; height: 40px; flex: 0 0 auto; place-items: center; border: 1px solid var(--admin-border); border-radius: 10px; background: var(--admin-subtle); color: var(--admin-accent); font-size: 18px; }
+.dispatch-action-copy p { margin: 0; color: var(--admin-muted); font-size: 9px; font-weight: 700; letter-spacing: .14em; }
+.dispatch-action-copy h2 { margin: 4px 0 3px; color: var(--admin-text); font-family: 'Cormorant Garamond', Georgia, serif; font-size: 23px; font-weight: 600; line-height: 1.15; }
+.dispatch-action-copy div > span { color: var(--admin-muted); font-size: 11px; line-height: 1.5; }
+.dispatch-action-buttons { display: flex; flex: 0 0 auto; flex-wrap: wrap; gap: 8px; }
+
+.dispatch-dashboard > article.dashboard-card:last-child > div:first-child { background: var(--admin-subtle); border-color: var(--admin-border); }
+.dispatch-dashboard > article.dashboard-card:last-child > button { color: var(--admin-text); transition: background-color 140ms ease; }
+.dispatch-dashboard > article.dashboard-card:last-child > button:hover { background: var(--admin-subtle); }
+
+@media (max-width: 900px) {
+  .dispatch-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dispatch-action-card { align-items: flex-start; flex-direction: column; }
+}
+
+@media (max-width: 520px) {
+  .dispatch-dashboard { gap: 17px; }
+  .dispatch-metrics { gap: 9px; }
+  .dispatch-metric { min-height: 120px; padding: 13px; }
+  .dispatch-metric-top span { font-size: 9px; }
+  .dispatch-metric > strong { font-size: 30px; }
+  .dispatch-action-card { padding: 17px; }
+  .dispatch-action-copy h2 { font-size: 21px; }
+  .dispatch-action-buttons { width: 100%; }
+  .dispatch-action-buttons > button { flex: 1; }
+}

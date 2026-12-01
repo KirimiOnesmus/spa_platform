@@ -1,13 +1,23 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import {
+  RiArrowRightLine,
+  RiCalendarLine,
+  RiCheckboxCircleLine,
+  RiRefreshLine,
+  RiTimeLine,
+  RiUserLine,
+} from 'react-icons/ri'
 import { useSession } from '../../stores/session'
 import ClockCard from '../../components/ops/ClockCard'
 import StatusBadge from '../../components/ui/StatusBadge'
 import Button from '../../components/ui/Button'
 import PageHeader from '../../components/ui/PageHeader'
 import { ErrorState, LoadingState } from '../../components/ui/States'
+import InteractiveTrendChart from '../../components/ui/InteractiveTrendChart'
 import { appointmentsApi } from '../../lib/api'
-import { formatClock, greeting, todayLabel, unwrapList } from '../../lib/owner'
+import { addDaysIso, formatClock, greeting, todayIso, todayLabel, unwrapList } from '../../lib/owner'
+import { buildDailyCountSeries } from '../../lib/chartData'
 
 export default function StaffDashboard() {
   const { user } = useSession()
@@ -16,17 +26,18 @@ export default function StaffDashboard() {
   const [week, setWeek] = useState([])
   const [month, setMonth] = useState([])
   const [loading, setLoading] = useState(true)
+  const [refreshing, setRefreshing] = useState(false)
   const [error, setError] = useState(null)
-  const today = new Date().toISOString().slice(0, 10)
+  const today = todayIso()
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (silent = false) => {
+    if (silent) setRefreshing(true)
+    else setLoading(true)
     const monthStart = `${today.slice(0, 8)}01`
-    const weekStart = new Date()
-    weekStart.setDate(weekStart.getDate() - 6)
     try {
       const [dayRes, weekRes, monthRes] = await Promise.all([
         appointmentsApi.list({ date: today, limit: 50 }),
-        appointmentsApi.list({ from: weekStart.toISOString().slice(0, 10), to: today, limit: 100 }),
+        appointmentsApi.list({ from: addDaysIso(today, -6), to: today, limit: 100 }),
         appointmentsApi.list({ from: monthStart, to: today, limit: 200 }),
       ])
       setRows(unwrapList(dayRes))
@@ -37,9 +48,12 @@ export default function StaffDashboard() {
       setError(err.message || 'Could not load your overview')
     } finally {
       setLoading(false)
+      setRefreshing(false)
     }
   }, [today])
 
+  // Fetch dashboard data asynchronously when the page opens.
+  // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { load() }, [load])
 
   const stats = useMemo(() => {
@@ -49,84 +63,85 @@ export default function StaffDashboard() {
   }, [rows, week, month])
 
   const next = useMemo(() => {
+    const currentTime = new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Africa/Nairobi',
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    }).format(new Date())
     return rows
       .filter((r) => !['completed', 'cancelled', 'no_show'].includes(r.status))
+      .filter((r) => !r.scheduled_time || String(r.scheduled_time).slice(0, 5) >= currentTime)
       .sort((a, b) => String(a.scheduled_time).localeCompare(String(b.scheduled_time)))[0] || null
   }, [rows])
+  const weekChart = buildDailyCountSeries({ rows: week, startDate: addDaysIso(today, -6), days: 7, dateAccessor: (row) => row.scheduled_date })
 
   if (loading) return <LoadingState label="Loading your day…" />
 
+  const metrics = [
+    { label: "Today's appointments", value: stats.day, icon: RiCalendarLine },
+    { label: 'Completed', value: stats.completed, icon: RiCheckboxCircleLine },
+    { label: 'Remaining', value: stats.remaining, icon: RiTimeLine },
+    { label: 'Last 7 days', value: stats.week, icon: RiCalendarLine },
+    { label: 'This month', value: stats.month, icon: RiUserLine },
+  ]
+
   return (
-    <div className="mx-auto w-full max-w-[1200px] space-y-6">
+    <div className="staff-page staff-dashboard">
       <PageHeader
         size="dash"
+        eyebrow="STAFF WORKSPACE"
         title={`${greeting()}, ${user?.name?.split(' ')[0] || 'there'}.`}
-        lede={user?.tenant?.name || 'Your branch'}
-        actions={<p className="text-sm text-slate-500">{todayLabel()}</p>}
+        lede={`${user?.tenant?.name || 'Your branch'} · ${todayLabel()}`}
+        actions={<Button variant="secondary" icon={RiRefreshLine} loading={refreshing} onClick={() => load(true)}>Refresh</Button>}
       />
-      {error && <ErrorState message={error} />}
+      {error && <ErrorState message={error} action={<Button size="sm" variant="secondary" icon={RiRefreshLine} onClick={() => load(true)}>Try again</Button>} />}
 
-      <section className="grid gap-4 sm:grid-cols-3">
-        <article className="dashboard-card p-5">
-          <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">Today's appointments</p>
-          <p className="stat-value-lg mt-3">{stats.day}</p>
-        </article>
-        <article className="dashboard-card p-5">
-          <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">Completed</p>
-          <p className="stat-value-lg mt-3">{stats.completed}</p>
-        </article>
-        <article className="dashboard-card p-5">
-          <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">Remaining</p>
-          <p className="stat-value-lg mt-3">{stats.remaining}</p>
+      <section className="staff-metric-grid" aria-label="Appointment summary">
+        {metrics.map(({ label, value, icon: Icon }) => (
+          <article key={label} className="dashboard-card staff-metric">
+            <div className="staff-metric-heading"><span>{label}</span><Icon aria-hidden="true" /></div>
+            <strong className="tabular-nums">{value}</strong>
+          </article>
+        ))}
+      </section>
+
+      <InteractiveTrendChart
+        title="Weekly appointment progress"
+        description="Your scheduled appointments by day · last seven days"
+        data={weekChart}
+        valueFormatter={(value) => `${value} ${value === 1 ? 'appointment' : 'appointments'}`}
+      />
+
+      <section className="staff-focus-grid" aria-label="Shift tools">
+        <ClockCard />
+        <article className="dashboard-card staff-next-appointment">
+          <div className="staff-next-heading"><span>UP NEXT</span><RiTimeLine aria-hidden="true" /></div>
+          {next ? (
+            <>
+              <p className="staff-next-time tabular-nums">{formatClock(next.scheduled_time)}</p>
+              <p className="staff-next-customer">{next.customer_name || 'Customer'}</p>
+              <p className="staff-next-service">{next.service_name || 'Service'}{next.duration_minutes ? ` · ${next.duration_minutes} minutes` : ''}</p>
+              <Button size="sm" variant="secondary" icon={RiArrowRightLine} onClick={() => navigate(`/staff/appointments/${next.appointment_id}`)}>View appointment</Button>
+            </>
+          ) : (
+            <div className="staff-next-empty"><RiCheckboxCircleLine aria-hidden="true" /><strong>You're up to date</strong><span>No remaining appointments are scheduled today.</span></div>
+          )}
         </article>
       </section>
 
-      <section className="grid gap-4 sm:grid-cols-2">
-        <article className="dashboard-card p-5">
-          <p className="text-xs text-slate-500">This week</p>
-          <p className="stat-value mt-2">{stats.week}</p>
-        </article>
-        <article className="dashboard-card p-5">
-          <p className="text-xs text-slate-500">This month</p>
-          <p className="stat-value mt-2">{stats.month}</p>
-        </article>
-      </section>
-
-      <ClockCard />
-
-      {next && (
-        <article className="dashboard-card p-5">
-          <p className="text-xs font-semibold uppercase tracking-wider text-indigo-400">Next appointment</p>
-          <p className="mt-3 text-lg font-bold text-white">{formatClock(next.scheduled_time)}</p>
-          <p className="mt-1 text-sm text-slate-200">{next.customer_name}</p>
-          <p className="text-sm text-slate-500">{next.service_name}{next.duration_minutes ? ` · ${next.duration_minutes} minutes` : ''}</p>
-          <div className="mt-4">
-            <Button onClick={() => navigate(`/staff/appointments/${next.appointment_id}`)}>View appointment</Button>
-          </div>
-        </article>
-      )}
-
-      <article className="dashboard-card overflow-hidden">
-        <div className="border-b border-slate-800 px-5 py-4">
-          <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-400">Today's schedule</h2>
-        </div>
-        {rows.length === 0 && <p className="px-5 py-6 text-sm text-slate-500">No appointments assigned today.</p>}
-        {rows.map((row) => (
-          <button
-            key={row.appointment_id}
-            type="button"
-            className="grid w-full grid-cols-[88px_minmax(0,1fr)_auto] items-center gap-3 border-b border-slate-800 px-5 py-3 text-left last:border-0 hover:bg-slate-800/30"
-            onClick={() => navigate(`/staff/appointments/${row.appointment_id}`)}
-          >
-            <p className="text-sm font-semibold text-slate-200">{formatClock(row.scheduled_time)}</p>
-            <div className="min-w-0">
-              <p className="truncate text-sm text-white">{row.customer_name}</p>
-              <p className="truncate text-xs text-slate-500">{row.service_name}</p>
-            </div>
+      <section className="dashboard-card staff-today-panel" aria-labelledby="staff-today-title">
+        <div className="staff-panel-heading"><div><p>SHIFT PLAN</p><h2 id="staff-today-title">Today's schedule</h2></div><span className="staff-schedule-count tabular-nums">{rows.length} appointments</span></div>
+        {rows.length ? rows.map((row) => (
+          <button key={row.appointment_id} type="button" className="staff-today-row" onClick={() => navigate(`/staff/appointments/${row.appointment_id}`)}>
+            <span className="staff-today-time tabular-nums">{formatClock(row.scheduled_time)}</span>
+            <span className="staff-today-copy"><strong>{row.customer_name || 'Customer'}</strong><small>{row.service_name || 'Service'}</small></span>
             <StatusBadge status={row.status} />
           </button>
-        ))}
-      </article>
+        )) : error ? null : (
+          <div className="staff-next-empty"><RiCalendarLine aria-hidden="true" /><strong>No appointments assigned today</strong><span>Your schedule is clear for today.</span></div>
+        )}
+      </section>
     </div>
   )
 }

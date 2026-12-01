@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { RiAddLine, RiCalendarLine, RiDownloadLine, RiTimeLine } from 'react-icons/ri'
 import { TableShell, Table } from '../../components/ui/DataTable'
 import StatusBadge from '../../components/ui/StatusBadge'
@@ -7,6 +7,7 @@ import Button from '../../components/ui/Button'
 import PageHeader from '../../components/ui/PageHeader'
 import { EmptyState, ErrorState, LoadingState } from '../../components/ui/States'
 import { FormField, Input, Select, Textarea } from '../../components/ui/FormField'
+import Drawer from '../../components/ui/Drawer'
 import Modal from '../../components/ui/Modal'
 import { ApiError, appointmentsApi, bookingHoldsApi, branchesApi, servicesApi } from '../../lib/api'
 import { formatDate, formatTime, initials, money, nowTime, printHtml, publicBookingRef, todayIso, addDaysIso, unwrapList, useAutoRefresh } from '../../lib/owner'
@@ -26,6 +27,7 @@ const EMPTY_APPT = {
 
 export default function AppointmentsPage() {
   const navigate = useNavigate()
+  const [searchParams, setSearchParams] = useSearchParams()
   const [rows, setRows] = useState([])
   const [branches, setBranches] = useState([])
   const [loading, setLoading] = useState(true)
@@ -70,6 +72,14 @@ export default function AppointmentsPage() {
 
   useEffect(() => { load() }, [load])
   useAutoRefresh(load, 8000)
+
+  useEffect(() => {
+    if (searchParams.get('create') !== '1' || branches.length === 0) return
+    openCreate()
+    const next = new URLSearchParams(searchParams)
+    next.delete('create')
+    setSearchParams(next, { replace: true })
+  }, [searchParams, setSearchParams, branches.length])
 
   const availabilityBranch = form?.branchId || availBranch
 
@@ -304,9 +314,9 @@ export default function AppointmentsPage() {
       </TableShell>
 
       {form && (
-        <Modal title={form.bookingSource === 'online' ? 'Online M-Pesa booking' : form.bookingSource === 'phone' ? 'Phone appointment' : 'Walk-in appointment'} eyebrow="Book" wide onClose={() => setForm(null)}>
+        <Drawer title={form.bookingSource === 'online' ? 'Online M-Pesa booking' : form.bookingSource === 'phone' ? 'Phone appointment' : 'Walk-in appointment'} eyebrow="New appointment" onClose={() => setForm(null)}>
           <form className="space-y-4" onSubmit={save}>
-            <div className="grid md:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-3">
               <FormField label="Source">
                 <Select value={form.bookingSource} onChange={(e) => setForm({ ...form, bookingSource: e.target.value })}>
                   <option value="walk_in">Walk-in</option>
@@ -346,7 +356,7 @@ export default function AppointmentsPage() {
               <Button type="submit" loading={busy}>{form.bookingSource === 'online' ? 'Hold slot and send STK' : 'Save appointment'}</Button>
             </div>
           </form>
-        </Modal>
+        </Drawer>
       )}
 
       {stkNotice && (

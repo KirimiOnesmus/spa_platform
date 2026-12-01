@@ -8,6 +8,7 @@ const FAILURE = {
   NOTIFICATIONS_CREATETEMPLATE_CONFLICT_1: (r) => response.conflict(r.res, 'A template for this key, channel and language already exists'),
   NOTIFICATIONS_UPDATETEMPLATE_NOTFOUND_1: (r) => response.notFound(r.res, 'Template not found'),
   NOTIFICATIONS_UPDATETEMPLATE_FORBIDDEN_2: (r) => response.forbidden(r.res, 'System templates cannot be modified. Create a tenant override instead.'),
+  NOTIFICATIONS_INBOX_NOTFOUND: (r) => response.notFound(r.res, 'Inbox message not found'),
   INBOX_FORBIDDEN: (r) => response.forbidden(r.res, 'You cannot send this notice'),
   INBOX_BAD_RECIPIENT: (r) => response.badRequest(r.res, 'Select who should receive this message'),
 };

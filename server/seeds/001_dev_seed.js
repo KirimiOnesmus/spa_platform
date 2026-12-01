@@ -176,9 +176,9 @@ async function upsertUser({ userId, tenantId, role, name, email, passwordHash })
   await db.query(
     `INSERT INTO users (user_id, tenant_id, role, name, email, password_hash, status)
      VALUES (?, ?, ?, ?, ?, ?, 'active')
-     ON DUPLICATE KEY UPDATE
-       name = VALUES(name),
-       password_hash = VALUES(password_hash),
+     ON CONFLICT (email) DO UPDATE SET
+       name = EXCLUDED.name,
+       password_hash = EXCLUDED.password_hash,
        status = 'active'`,
     [userId, tenantId, role, name, email, passwordHash],
   );
@@ -189,15 +189,15 @@ async function upsertTenant({ tenantId, name, slug, status, subscriptionPlan, de
   await db.query(
     `INSERT INTO tenants (tenant_id, name, slug, status, subscription_plan, default_timezone)
      VALUES (?, ?, ?, ?, ?, ?)
-     ON DUPLICATE KEY UPDATE
-       name = VALUES(name), status = VALUES(status)`,
+     ON CONFLICT (tenant_id) DO UPDATE SET
+       name = EXCLUDED.name, status = EXCLUDED.status`,
     [tenantId, name, slug, status, subscriptionPlan, defaultTimezone],
   );
   await db.query(
     `UPDATE tenants t
-        JOIN subscription_plans p ON p.name = t.subscription_plan
-       SET t.plan_id = p.plan_id
-     WHERE t.tenant_id = ?`,
+        SET plan_id = p.plan_id
+       FROM subscription_plans p
+     WHERE p.name = t.subscription_plan AND t.tenant_id = ?`,
     [tenantId],
   ).catch(() => {});
   logger.info({ name }, 'Tenant seeded');
@@ -207,7 +207,7 @@ async function upsertBranch({ branchId, tenantId, name, locationType, address, t
   await db.query(
     `INSERT INTO branches (branch_id, tenant_id, name, location_type, address, timezone)
      VALUES (?, ?, ?, ?, ?, ?)
-     ON DUPLICATE KEY UPDATE name = VALUES(name)`,
+     ON CONFLICT (branch_id) DO UPDATE SET name = EXCLUDED.name`,
     [branchId, tenantId, name, locationType, address ?? null, timezone],
   );
   logger.info({ name }, 'Branch seeded');

@@ -45,3 +45,5 @@ Thumbs.db
 # Build
 dist/
 build/
+test/
+seeds/

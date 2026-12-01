@@ -82,7 +82,7 @@ export default function InboxPage({ platform = false }) {
   if (loading) return <LoadingState label="Loading inbox…" />
 
   return (
-    <div className="mx-auto max-w-full space-5">
+    <div className="mx-auto max-w-full space-y-5">
       <PageHeader
         title={platform ? 'System notices' : 'Inbox'}
         lede={`${unread} unread`}

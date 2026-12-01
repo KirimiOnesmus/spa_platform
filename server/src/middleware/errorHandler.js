@@ -46,10 +46,10 @@ function errorHandler(err, req, res, next) {
   }
 
  
-  if (err.code?.startsWith('ER_') || err.sqlState) {
-    logger.error({ err, requestId }, 'MySQL error');
+  if (err.code?.startsWith('ER_') || /^[0-9A-Z]{5}$/.test(err.code || '') || err.sqlState) {
+    logger.error({ err, requestId }, 'Database error');
 
-    if (err.code === 'ER_DUP_ENTRY') {
+    if (err.code === 'ER_DUP_ENTRY' || err.code === '23505') {
       return error(res, {
         status:  HTTP.CONFLICT,
         code:    'DUPLICATE_ENTRY',
@@ -57,7 +57,7 @@ function errorHandler(err, req, res, next) {
       });
     }
 
-    if (err.code === 'ER_DATA_TOO_LONG') {
+    if (err.code === 'ER_DATA_TOO_LONG' || err.code === '22001') {
       return error(res, {
         status:  HTTP.UNPROCESSABLE_ENTITY,
         code:    'VALIDATION_ERROR',

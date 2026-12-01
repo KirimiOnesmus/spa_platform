@@ -72,14 +72,8 @@ const createTransferBody = Joi.object({
 const updateTransferStatusParams = Joi.object({ transferId: schemas.uuidParam });
 
 const updateTransferStatusBody = Joi.object({
-    status: Joi.string().valid('dispatched','partially_received','received','discrepancy_flagged','closed').required(),
-    receivedItems: Joi.when('status', {
-      is: Joi.valid('received','partially_received'),
-      then: Joi.array().items(Joi.object({
-        itemId:           Joi.string().uuid().required(),
-        quantityReceived: Joi.number().integer().min(0).required(),
-      })).optional(),
-    }),
+    status: Joi.string().valid('dispatched', 'received').required(),
+    scannedCodes: Joi.array().items(Joi.string().trim().min(1).max(100)).max(10000).required(),
   });
 
 module.exports = {

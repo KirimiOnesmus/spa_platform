@@ -88,11 +88,11 @@ const SMS_TEMPLATES = [
   // ── Payments ─────────────────────────────────────────────────────────────────
   {
     key:  'payment.received',
-    body: 'Payment received: {{amount}} via {{payment_method}}. Ref: {{reference}}. Thank you, {{recipient_name}}!',
+    body: 'Payment received: {{amount}} via {{payment_method}}. Receipt: {{receipt_number}}. Ref: {{reference}}. Thank you, {{recipient_name}}!',
   },
   {
     key:  'payment.deposit_received',
-    body: 'Deposit of {{amount}} received via {{payment_method}}. Ref: {{reference}}. Your booking is secured!',
+    body: 'Deposit of {{amount}} received via {{payment_method}}. Receipt: {{receipt_number}}. Ref: {{reference}}. Your booking is secured!',
   },
   {
     key:  'payment.refunded',

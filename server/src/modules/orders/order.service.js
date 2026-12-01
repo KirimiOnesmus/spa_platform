@@ -28,13 +28,16 @@ function isReleaseWindowOpen() {
 }
 
 function codesMatchItems(codes, items) {
-  const expected = items
-    .map((item) => String(item.sku || item.product_id).trim().toLowerCase())
-    .filter(Boolean)
-    .sort();
-  const got = [...codes].map((c) => String(c).trim().toLowerCase()).sort();
-  if (got.length < expected.length) return false;
-  return expected.every((sku) => got.includes(sku));
+  const expected = new Map(items.map((item) => [
+    String(item.sku || item.product_id).trim().toLowerCase(), Number(item.quantity || 1),
+  ]));
+  const got = new Map();
+  for (const rawCode of codes) {
+    const code = String(rawCode).trim().toLowerCase();
+    if (!expected.has(code)) return false;
+    got.set(code, (got.get(code) || 0) + 1);
+  }
+  return got.size === expected.size && [...expected].every(([code, count]) => got.get(code) === count);
 }
 
 async function listOrders(ctx) {
