@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { RiAddLine, RiScissorsLine } from 'react-icons/ri'
-import { TableShell, Table } from '../../components/ui/DataTable'
+import { TableShell } from '../../components/ui/DataTable'
 import StatusBadge from '../../components/ui/StatusBadge'
 import Button from '../../components/ui/Button'
 import PageHeader from '../../components/ui/PageHeader'
@@ -35,15 +35,6 @@ export default function ServicesPage() {
     return rows.filter((r) => [r.name, r.category_name].some((v) => String(v || '').toLowerCase().includes(q)))
   }, [rows, search])
 
-  const cols = [
-    { key: 'image', label: '', priority: 'supporting', mobileSlot: 'expand', render: (r) => r.image_url ? <img src={r.image_url} alt="" className="h-10 w-14 rounded-lg object-cover" /> : <span className="h-10 w-14 rounded-lg bg-slate-800 inline-block" /> },
-    { key: 'name', label: 'Service', priority: 'primary', mobileSlot: 'title', render: (r) => <span className="font-medium text-slate-200">{r.name}</span> },
-    { key: 'price', label: 'Price', priority: 'primary', mobileSlot: 'value', align: 'right', render: (r) => <span className="text-emerald-400">{money(r.base_price)}</span> },
-    { key: 'status', label: 'Status', priority: 'primary', mobileSlot: 'status', render: (r) => <StatusBadge status={r.is_active ? 'Active' : 'Inactive'} /> },
-    { key: 'duration', label: 'Duration', priority: 'secondary', mobileSlot: 'meta', render: (r) => `${r.duration_minutes} min` },
-    { key: 'category', label: 'Category', priority: 'secondary', mobileSlot: 'expand', render: (r) => r.category_name || '—' },
-  ]
-
   if (loading) return <LoadingState label="Loading services…" />
 
   return (
@@ -58,7 +49,37 @@ export default function ServicesPage() {
         {filtered.length === 0 ? (
           <EmptyState icon={RiScissorsLine} title="No services found." />
         ) : (
-          <Table cols={cols} rows={filtered} onRowClick={(r) => navigate(`/app/services/${r.service_id}`)} />
+          <div className="grid grid-cols-1 gap-4 p-4 md:grid-cols-2 md:p-5">
+            {filtered.map((service) => (
+              <button
+                key={service.service_id}
+                type="button"
+                onClick={() => navigate(`/app/services/${service.service_id}`)}
+                className="group overflow-hidden rounded-xl border border-slate-800 bg-slate-900 text-left transition-colors hover:border-slate-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]"
+              >
+                <div className="flex min-h-28 items-center gap-4 border-b border-slate-800 bg-slate-950/30 p-4">
+                  {service.image_url ? (
+                    <img src={service.image_url} alt="" className="h-20 w-24 shrink-0 rounded-lg object-cover" />
+                  ) : (
+                    <span className="grid h-20 w-24 shrink-0 place-items-center rounded-lg border border-slate-800 bg-slate-950 text-slate-500">
+                      <RiScissorsLine className="text-xl" aria-hidden="true" />
+                    </span>
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <span className="inline-flex max-w-full truncate rounded-full border border-slate-700 bg-slate-800 px-2.5 py-1 text-[10px] font-semibold text-slate-400">
+                      {service.category_name || 'Treatment'}
+                    </span>
+                    <h2 className="mt-2 truncate font-display text-xl font-semibold text-white group-hover:text-emerald-300">{service.name}</h2>
+                  </div>
+                  <StatusBadge status={service.is_active ? 'Active' : 'Inactive'} />
+                </div>
+                <div className="flex items-center justify-between gap-3 px-4 py-3">
+                  <span className="text-xs text-slate-500">{service.duration_minutes} min</span>
+                  <span className="tabular-nums text-sm font-semibold text-slate-200">{money(service.base_price)}</span>
+                </div>
+              </button>
+            ))}
+          </div>
         )}
       </TableShell>
     </div>

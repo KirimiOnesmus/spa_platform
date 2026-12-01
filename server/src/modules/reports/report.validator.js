@@ -9,9 +9,18 @@ const dateRangeQuery = Joi.object({
   granularity: Joi.string().valid('daily','weekly','monthly').default('daily'),
   format:      Joi.string().valid('json','csv').default('json'),
   limit:       Joi.number().integer().min(1).max(100).default(20),
-});
+}).custom((value, helpers) => {
+  if (value.from && value.to && value.from > value.to) {
+    return helpers.error('dateRange.order');
+  }
+  return value;
+}).messages({ 'dateRange.order': 'The from date must be on or before the to date' });
 
 const getDashboardQuery = Joi.object({ branchId: Joi.string().uuid().optional() });
+
+const getMyReportQuery = dateRangeQuery.keys({
+  status: Joi.string().trim().max(30).optional(),
+});
 
 const getRevenueSummaryQuery = dateRangeQuery;
 
@@ -53,6 +62,7 @@ const getPlatformTenantsQuery = Joi.object({
 
 module.exports = {
   getDashboardQuery,
+  getMyReportQuery,
   getRevenueSummaryQuery,
   getRevenueTrendQuery,
   getRevenueByServiceQuery,

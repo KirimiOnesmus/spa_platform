@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { RiArrowRightLine, RiBarcodeLine, RiBox3Line, RiTruckLine } from 'react-icons/ri'
 import Button from '../../components/ui/Button'
 import PageHeader from '../../components/ui/PageHeader'
 import StatusBadge from '../../components/ui/StatusBadge'
@@ -19,6 +20,7 @@ export default function DispatchReviewPage() {
   const [error, setError] = useState(null)
   const [scan, setScan] = useState(null)
   const [codes, setCodes] = useState([])
+  const [scanHint, setScanHint] = useState('')
   const [handoff, setHandoff] = useState(null)
   const [busy, setBusy] = useState(false)
 
@@ -38,16 +40,58 @@ export default function DispatchReviewPage() {
     }
   }, [])
 
+  // Data loading is an external effect; its async completion updates the view.
+  // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { load() }, [load])
 
-  function recordPickupCode(code) {
-    const value = code.trim()
-    if (!value) return
-    setCodes((prev) => (prev.includes(value) ? prev : [...prev, value]))
+  const scanItems = scan?.items || []
+  const scannedCounts = useMemo(() => codes.reduce((counts, code) => {
+    const normalized = String(code).trim().toLowerCase()
+    counts[normalized] = (counts[normalized] || 0) + 1
+    return counts
+  }, {}), [codes])
+  const expectedQty = scanItems.reduce((sum, item) => sum + Number(item.quantity || 1), 0)
+  const pickupReady = scanItems.length > 0 && scanItems.every((item) =>
+    (scannedCounts[String(item.sku || item.product_id).trim().toLowerCase()] || 0) === Number(item.quantity || 1),
+  ) && codes.length === expectedQty
+
+  async function beginPickup(row) {
+    setBusy(true)
+    setError(null)
+    try {
+      const order = await ordersApi.get(row.order_id)
+      setScan(order)
+      setCodes([])
+      setScanHint('')
+      setHandoff(null)
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not load order items')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  function recordPickupCode(raw) {
+    const value = raw.trim()
+    if (!value || !scan) return
+    const item = scanItems.find((line) => String(line.sku || line.product_id).trim().toLowerCase() === value.toLowerCase())
+    if (!item) {
+      setScanHint(`${value} is not on this order.`)
+      return
+    }
+    const key = String(item.sku || item.product_id).trim().toLowerCase()
+    const count = scannedCounts[key] || 0
+    if (count >= Number(item.quantity || 1)) {
+      setScanHint(`All ${item.quantity || 1} ${item.product_name || item.name} units are scanned.`)
+      return
+    }
+    setCodes((prev) => [...prev, value])
+    setScanHint(`${item.product_name || item.name} scanned.`)
   }
 
   async function submitScan(event) {
     event.preventDefault()
+    if (!pickupReady) return
     setBusy(true)
     try {
       await ordersApi.pickupScan(scan.order_id, { codes })
@@ -76,115 +120,77 @@ export default function DispatchReviewPage() {
     }
   }
 
-  if (loading) return <LoadingState label="Loading review & dispatch…" />
+  if (loading) return <LoadingState label="Loading dispatch queue…" />
 
   const pickup = orders.filter((o) => o.status === 'out_for_delivery')
   const drafts = transfers.filter((t) => t.status === 'draft')
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="Scan & dispatch"
-        lede="Scan items at the branch, then record the courier after drop-off. Draft stock transfers can be dispatched from here."
-      />
+      <PageHeader title="Scan & dispatch" lede="Verify assigned order items before courier handoff, and scan each stock transfer against its manifest before it leaves." />
       {error && <ErrorState message={error} />}
+
+      <div className="grid gap-3 sm:grid-cols-3">
+        <div className="dashboard-card flex items-center gap-3 p-4"><span className="rounded-xl bg-indigo-500/10 p-2.5 text-indigo-300"><RiBarcodeLine /></span><div><p className="text-xs text-slate-500">Orders to verify</p><p className="text-xl font-semibold text-white">{pickup.filter((o) => !o.pickup_verified_at).length}</p></div></div>
+        <div className="dashboard-card flex items-center gap-3 p-4"><span className="rounded-xl bg-amber-500/10 p-2.5 text-amber-300"><RiBox3Line /></span><div><p className="text-xs text-slate-500">Transfers to dispatch</p><p className="text-xl font-semibold text-white">{drafts.length}</p></div></div>
+        <div className="dashboard-card flex items-center gap-3 p-4"><span className="rounded-xl bg-emerald-500/10 p-2.5 text-emerald-300"><RiTruckLine /></span><div><p className="text-xs text-slate-500">Orders awaiting courier</p><p className="text-xl font-semibold text-white">{pickup.filter((o) => o.pickup_verified_at).length}</p></div></div>
+      </div>
+
       <section className="dashboard-card overflow-hidden">
-        <div className="border-b border-slate-800 px-5 py-4"><h2 className="font-semibold text-white">Assigned orders</h2></div>
+        <div className="border-b border-slate-800 px-5 py-4"><h2 className="font-semibold text-white">Assigned order pickups</h2><p className="mt-1 text-sm text-slate-500">Scan the complete product quantities on each order before recording its courier.</p></div>
         {pickup.length === 0 && <p className="px-5 py-6 text-sm text-slate-500">No orders assigned for pickup.</p>}
         {pickup.map((row) => (
-          <div key={row.order_id} className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 px-5 py-3 last:border-0">
-            <button type="button" className="text-left" onClick={() => navigate(`/app/orders/${row.order_id}`)}>
-              <p className="text-sm text-slate-200">{row.customer_name}</p>
-              <p className="text-xs text-slate-500">{row.branch_name}</p>
+          <div key={row.order_id} className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 px-5 py-4 last:border-0">
+            <button type="button" className="min-w-48 text-left" onClick={() => navigate(`/app/orders/${row.order_id}`)}>
+              <p className="font-medium text-slate-200">{row.customer_name || `Order ${String(row.order_id).slice(0, 8)}`}</p>
+              <p className="mt-1 flex items-center gap-1 text-xs text-slate-500">{row.branch_name} <RiArrowRightLine /> {row.item_count || 'Order details'}</p>
             </button>
-            <div className="flex items-center gap-2">
-              <StatusBadge status={row.status} />
-              {!row.pickup_verified_at && (
-                <Button size="sm" onClick={() => { setScan(row); setCodes([]); setHandoff(null) }}>
-                  Scan pickup
-                </Button>
-              )}
-              {row.pickup_verified_at && (
-                <Button size="sm" onClick={() => { setHandoff({ ...row, courierName: 'Sendy', otherCourier: '', notes: '' }); setScan(null) }}>
-                  Record courier
-                </Button>
-              )}
+            <div className="flex items-center gap-2"><StatusBadge status={row.status} />
+              {!row.pickup_verified_at
+                ? <Button size="sm" onClick={() => beginPickup(row)} loading={busy}>Scan order</Button>
+                : <Button size="sm" onClick={() => { setHandoff({ ...row, courierName: 'Sendy', otherCourier: '', notes: '' }); setScan(null) }}>Courier handoff</Button>}
             </div>
           </div>
         ))}
       </section>
+
       <section className="dashboard-card overflow-hidden">
-        <div className="border-b border-slate-800 px-5 py-4"><h2 className="font-semibold text-white">Draft transfers</h2></div>
+        <div className="border-b border-slate-800 px-5 py-4"><h2 className="font-semibold text-white">Stock transfers awaiting dispatch</h2><p className="mt-1 text-sm text-slate-500">Review the products and quantities, then verify every unit at scan-out.</p></div>
         {drafts.length === 0 && <p className="px-5 py-6 text-sm text-slate-500">No draft transfers waiting to leave.</p>}
         {drafts.map((row) => (
-          <div key={row.transfer_id} className="flex items-center justify-between px-5 py-3">
-            <span className="text-sm text-slate-200">{row.from_branch_name} → {row.to_branch_name}</span>
-            <Button size="sm" onClick={async () => {
-              try {
-                await inventoryApi.updateTransferStatus(row.transfer_id, { status: 'dispatched' })
-                await load()
-              } catch (err) {
-                setError(err instanceof ApiError ? err.message : 'Could not dispatch transfer')
-              }
-            }}>Dispatch</Button>
+          <div key={row.transfer_id} className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 px-5 py-4 last:border-0">
+            <div className="min-w-48 flex-1">
+              <p className="font-medium text-slate-200">{row.from_branch_name || 'Warehouse'} <span className="text-slate-500">to</span> {row.to_branch_name}</p>
+              <p className="mt-1 text-sm text-slate-400">{row.item_summary || 'Manifest unavailable'} <span className="text-slate-500">· {row.item_count || 0} units</span></p>
+            </div>
+            <Button size="sm" onClick={() => navigate(`/app/transfers/${row.transfer_id}`)}>Review manifest</Button>
           </div>
         ))}
       </section>
 
-      {scan && (
-        <section className="dashboard-card space-y-4 p-5">
-          <div>
-            <p className="text-xs uppercase tracking-widest text-indigo-400">Verify items</p>
-            <h2 className="mt-1 text-lg font-semibold text-white">Scan pickup</h2>
-            <p className="mt-1 text-sm text-slate-500">Scan or type each product code before leaving {scan.branch_name}.</p>
-          </div>
-          <CodeScanner
-            onCode={recordPickupCode}
-            disabled={busy}
-            formats={PRODUCT_SCAN_FORMATS}
-            scanLabel="Scan a product code for this order"
-          />
-          <div className="flex flex-wrap gap-2">
-            {codes.map((c) => (
-              <span key={c} className="rounded-lg bg-slate-800 px-2 py-1 text-xs text-slate-300">{c}</span>
-            ))}
-          </div>
-          <form className="flex justify-end gap-2" onSubmit={submitScan}>
-            <Button type="button" variant="ghost" onClick={() => setScan(null)}>Cancel</Button>
-            <Button type="submit" loading={busy} disabled={!codes.length}>Confirm pickup</Button>
-          </form>
-        </section>
-      )}
+      {scan && <section className="dashboard-card space-y-4 p-5">
+        <div><p className="text-xs font-medium uppercase tracking-wide text-indigo-400">Order scan verification</p><h2 className="mt-1 text-lg font-semibold text-white">{scan.customer_name || `Order ${String(scan.order_id).slice(0, 8)}`}</h2><p className="mt-1 text-sm text-slate-500">Scan every unit in the order before pickup can be confirmed.</p></div>
+        <div className="divide-y divide-slate-800 rounded-xl border border-slate-800">
+          {scanItems.map((item) => {
+            const key = String(item.sku || item.product_id).trim().toLowerCase()
+            return <div key={item.item_id} className="flex items-center justify-between gap-3 px-4 py-3"><div><p className="text-sm font-medium text-slate-200">{item.product_name || item.name}</p><p className="font-mono text-xs text-slate-500">{item.sku || item.product_id}</p></div><p className="text-sm text-slate-300">{scannedCounts[key] || 0} / {item.quantity || 1}</p></div>
+          })}
+        </div>
+        <CodeScanner onCode={recordPickupCode} disabled={busy} formats={PRODUCT_SCAN_FORMATS} scanLabel="Scan an order product barcode" />
+        {scanHint && <p className="text-sm text-slate-400" aria-live="polite">{scanHint}</p>}
+        <form className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-800 pt-4" onSubmit={submitScan}>
+          <p className="text-sm text-slate-400">{codes.length} of {expectedQty} units verified</p>
+          <div className="flex gap-2"><Button type="button" variant="ghost" onClick={() => { setScan(null); setCodes([]) }}>Cancel</Button><Button type="submit" loading={busy} disabled={!pickupReady}>Confirm pickup</Button></div>
+        </form>
+      </section>}
 
-      {handoff && (
-        <section className="dashboard-card p-5">
-          <form className="space-y-4" onSubmit={submitHandoff}>
-            <div>
-              <p className="text-xs uppercase tracking-widest text-indigo-400">In transit</p>
-              <h2 className="mt-1 text-lg font-semibold text-white">Courier handoff</h2>
-            </div>
-            <FormField label="Courier">
-              <Select value={handoff.courierName} onChange={(e) => setHandoff({ ...handoff, courierName: e.target.value })}>
-                {COURIERS.map((c) => <option key={c} value={c}>{c}</option>)}
-              </Select>
-            </FormField>
-            {handoff.courierName === 'Other' && (
-              <FormField label="Courier name">
-                <Input
-                  value={handoff.otherCourier}
-                  onChange={(e) => setHandoff({ ...handoff, otherCourier: e.target.value })}
-                  required
-                />
-              </FormField>
-            )}
-            <FormField label="Notes"><Textarea value={handoff.notes} onChange={(e) => setHandoff({ ...handoff, notes: e.target.value })} /></FormField>
-            <div className="flex justify-end gap-2">
-              <Button type="button" variant="ghost" onClick={() => setHandoff(null)}>Cancel</Button>
-              <Button type="submit" loading={busy}>Mark in transit</Button>
-            </div>
-          </form>
-        </section>
-      )}
+      {handoff && <section className="dashboard-card p-5"><form className="space-y-4" onSubmit={submitHandoff}>
+        <div><p className="text-xs font-medium uppercase tracking-wide text-emerald-400">Verified pickup</p><h2 className="mt-1 text-lg font-semibold text-white">Courier handoff</h2></div>
+        <FormField label="Courier"><Select value={handoff.courierName} onChange={(e) => setHandoff({ ...handoff, courierName: e.target.value })}>{COURIERS.map((courier) => <option key={courier} value={courier}>{courier}</option>)}</Select></FormField>
+        {handoff.courierName === 'Other' && <FormField label="Courier name"><Input value={handoff.otherCourier} onChange={(e) => setHandoff({ ...handoff, otherCourier: e.target.value })} required /></FormField>}
+        <FormField label="Handoff notes"><Textarea value={handoff.notes} onChange={(e) => setHandoff({ ...handoff, notes: e.target.value })} placeholder="Optional" /></FormField>
+        <div className="flex justify-end gap-2"><Button type="button" variant="ghost" onClick={() => setHandoff(null)}>Cancel</Button><Button type="submit" loading={busy}>Record courier handoff</Button></div>
+      </form></section>}
     </div>
   )
 }

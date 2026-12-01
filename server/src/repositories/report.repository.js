@@ -5,24 +5,29 @@ const { applyInFilter } = require("../utils/branchAccess");
 
 
 
-function buildBaseFilters(tenantId, { branchId, from, to } = {}) {
+function buildBaseFilters(tenantId, { branchId, branchIds, from, to } = {}) {
   const conditions = ["tenant_id = ?"];
   const params = [tenantId];
 
-  if (branchId) {
-    conditions.push("branch_id = ?");
-    params.push(branchId);
-  }
+  addBranchFilter(conditions, params, 'branch_id', { branchId, branchIds });
   if (from) {
-    conditions.push("DATE(created_at) >= ?");
+    conditions.push("created_at::date >= ?");
     params.push(from);
   }
   if (to) {
-    conditions.push("DATE(created_at) <= ?");
+    conditions.push("created_at::date <= ?");
     params.push(to);
   }
 
   return { conditions, params };
+}
+
+function addBranchFilter(conditions, params, column, { branchId, branchIds } = {}) {
+  if (branchIds !== undefined) applyInFilter(conditions, params, column, branchIds);
+  else if (branchId) {
+    conditions.push(`${column} = ?`);
+    params.push(branchId);
+  }
 }
 
 async function getRevenueSummary(tenantId, { branchId, from, to }) {
@@ -67,15 +72,15 @@ async function getRevenueTrend(
 
   const dateFormat =
     {
-      hourly: "%Y-%m-%d %H:00",
-      daily: "%Y-%m-%d",
-      weekly: "%Y-%u",
-      monthly: "%Y-%m",
-    }[granularity] ?? "%Y-%m-%d";
+      hourly: "YYYY-MM-DD HH24:00",
+      daily: "YYYY-MM-DD",
+      weekly: "IYYY-IW",
+      monthly: "YYYY-MM",
+    }[granularity] ?? "YYYY-MM-DD";
 
   return db.query(
     `SELECT
-       DATE_FORMAT(created_at, ?) AS period,
+       TO_CHAR(created_at AT TIME ZONE 'Africa/Nairobi', ?) AS period,
        COUNT(*)                   AS payment_count,
        COALESCE(SUM(amount), 0)  AS revenue
      FROM payments ${where}
@@ -85,19 +90,16 @@ async function getRevenueTrend(
   );
 }
 
-async function getRevenueByService(tenantId, { branchId, from, to }) {
+async function getRevenueByService(tenantId, { branchId, branchIds, from, to }) {
   const apptConditions = ["a.tenant_id = ?"];
   const apptParams = [tenantId];
-  if (branchId) {
-    apptConditions.push("a.branch_id = ?");
-    apptParams.push(branchId);
-  }
+  addBranchFilter(apptConditions, apptParams, 'a.branch_id', { branchId, branchIds });
   if (from) {
-    apptConditions.push("DATE(a.completed_at) >= ?");
+    apptConditions.push("a.completed_at::date >= ?");
     apptParams.push(from);
   }
   if (to) {
-    apptConditions.push("DATE(a.completed_at) <= ?");
+    apptConditions.push("a.completed_at::date <= ?");
     apptParams.push(to);
   }
 
@@ -110,8 +112,8 @@ async function getRevenueByService(tenantId, { branchId, from, to }) {
        COALESCE(SUM(a.price), 0)       AS total_revenue,
        COALESCE(AVG(a.price), 0)       AS avg_price
      FROM appointments a
-     JOIN services s             ON s.service_id  = a.service_id
-     LEFT JOIN service_categories sc ON sc.category_id = s.category_id
+     JOIN services s             ON s.service_id  = a.service_id AND s.tenant_id = a.tenant_id
+     LEFT JOIN service_categories sc ON sc.category_id = s.category_id AND sc.tenant_id = s.tenant_id
      WHERE ${apptConditions.join(" AND ")} AND a.status = 'completed'
      GROUP BY s.service_id, s.name, sc.name
      ORDER BY total_revenue DESC`,
@@ -119,7 +121,12 @@ async function getRevenueByService(tenantId, { branchId, from, to }) {
   );
 }
 
-async function getRevenueByBranch(tenantId, { from, to }) {
+async function getRevenueByBranch(tenantId, { branchId, branchIds, from, to }) {
+  const conditions = ["p.tenant_id = ?", "p.status = 'confirmed'"];
+  const params = [tenantId];
+  addBranchFilter(conditions, params, 'p.branch_id', { branchId, branchIds });
+  if (from) { conditions.push('p.created_at::date >= ?'); params.push(from); }
+  if (to) { conditions.push('p.created_at::date <= ?'); params.push(to); }
   return db.query(
     `SELECT
        b.branch_id,
@@ -128,27 +135,21 @@ async function getRevenueByBranch(tenantId, { from, to }) {
        COALESCE(SUM(p.amount), 0)      AS total_revenue
      FROM payments p
      JOIN branches b ON b.branch_id = p.branch_id
-     WHERE p.tenant_id = ?
-       AND p.status    = 'confirmed'
-       AND (? IS NULL OR DATE(p.created_at) >= ?)
-       AND (? IS NULL OR DATE(p.created_at) <= ?)
+     WHERE ${conditions.join(' AND ')}
      GROUP BY b.branch_id, b.name
      ORDER BY total_revenue DESC`,
-    [tenantId, from ?? null, from ?? null, to ?? null, to ?? null],
+    params,
   );
 }
 
 
 async function getAppointmentSummary(
   tenantId,
-  { branchId, staffId, from, to },
+  { branchId, branchIds, staffId, from, to },
 ) {
   const conditions = ["tenant_id = ?"];
   const params = [tenantId];
-  if (branchId) {
-    conditions.push("branch_id = ?");
-    params.push(branchId);
-  }
+  addBranchFilter(conditions, params, 'branch_id', { branchId, branchIds });
   if (staffId) {
     conditions.push("staff_id  = ?");
     params.push(staffId);
@@ -191,14 +192,11 @@ async function getAppointmentSummary(
 
 async function getAppointmentTrend(
   tenantId,
-  { branchId, from, to, granularity = "daily" },
+  { branchId, branchIds, from, to, granularity = "daily" },
 ) {
   const conditions = ["tenant_id = ?"];
   const params = [tenantId];
-  if (branchId) {
-    conditions.push("branch_id     = ?");
-    params.push(branchId);
-  }
+  addBranchFilter(conditions, params, 'branch_id', { branchId, branchIds });
   if (from) {
     conditions.push("scheduled_date >= ?");
     params.push(from);
@@ -210,14 +208,14 @@ async function getAppointmentTrend(
 
   const dateFormat =
     {
-      daily: "%Y-%m-%d",
-      weekly: "%Y-%u",
-      monthly: "%Y-%m",
-    }[granularity] ?? "%Y-%m-%d";
+      daily: "YYYY-MM-DD",
+      weekly: "IYYY-IW",
+      monthly: "YYYY-MM",
+    }[granularity] ?? "YYYY-MM-DD";
 
   return db.query(
     `SELECT
-       DATE_FORMAT(scheduled_date, ?) AS period,
+       TO_CHAR(scheduled_date, ?) AS period,
        COUNT(*)                       AS total,
        SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END) AS completed,
        SUM(CASE WHEN status = 'cancelled' THEN 1 ELSE 0 END) AS cancelled,
@@ -230,13 +228,10 @@ async function getAppointmentTrend(
   );
 }
 
-async function getPeakHours(tenantId, { branchId, from, to }) {
+async function getPeakHours(tenantId, { branchId, branchIds, from, to }) {
   const conditions = ["a.tenant_id = ?", "a.status = 'completed'"];
   const params = [tenantId];
-  if (branchId) {
-    conditions.push("a.branch_id     = ?");
-    params.push(branchId);
-  }
+  addBranchFilter(conditions, params, 'a.branch_id', { branchId, branchIds });
   if (from) {
     conditions.push("a.scheduled_date >= ?");
     params.push(from);
@@ -248,9 +243,9 @@ async function getPeakHours(tenantId, { branchId, from, to }) {
 
   return db.query(
     `SELECT
-       HOUR(a.scheduled_time)          AS hour_of_day,
-       DAYOFWEEK(a.scheduled_date)     AS day_of_week,
-       DAYNAME(a.scheduled_date)       AS day_name,
+       EXTRACT(HOUR FROM a.scheduled_time) AS hour_of_day,
+       EXTRACT(DOW FROM a.scheduled_date) AS day_of_week,
+       TO_CHAR(a.scheduled_date, 'FMDay') AS day_name,
        COUNT(*)                        AS appointment_count,
        COALESCE(AVG(a.price), 0)       AS avg_revenue
      FROM appointments a
@@ -262,13 +257,10 @@ async function getPeakHours(tenantId, { branchId, from, to }) {
 }
 
 
-async function getStaffPerformance(tenantId, { branchId, from, to }) {
+async function getStaffPerformance(tenantId, { branchId, branchIds, from, to }) {
   const conditions = ["a.tenant_id = ?", "a.staff_id IS NOT NULL"];
   const params = [tenantId];
-  if (branchId) {
-    conditions.push("a.branch_id     = ?");
-    params.push(branchId);
-  }
+  addBranchFilter(conditions, params, 'a.branch_id', { branchId, branchIds });
   if (from) {
     conditions.push("a.scheduled_date >= ?");
     params.push(from);
@@ -297,7 +289,7 @@ async function getStaffPerformance(tenantId, { branchId, from, to }) {
        COUNT(r.rating_id)                                                          AS rating_count
      FROM appointments a
      JOIN users u               ON u.user_id    = a.staff_id
-     LEFT JOIN ratings r        ON r.reference_id = a.appointment_id
+     LEFT JOIN ratings r        ON r.tenant_id = a.tenant_id AND r.reference_id = a.appointment_id
                                AND r.rating_type  = 'service'
      WHERE ${conditions.join(" AND ")}
      GROUP BY u.user_id, u.name, u.role
@@ -307,7 +299,21 @@ async function getStaffPerformance(tenantId, { branchId, from, to }) {
 }
 
 
-async function getCustomerSummary(tenantId, { branchId, from, to }) {
+async function getCustomerSummary(tenantId, { branchId, branchIds, from, to }) {
+  const customerApptConditions = ["tenant_id = ?", "status = 'completed'"];
+  const customerApptParams = [tenantId];
+  addBranchFilter(customerApptConditions, customerApptParams, 'branch_id', { branchId, branchIds });
+  const hasBranchScope = (branchIds !== undefined && branchIds !== null) || Boolean(branchId);
+  const customerScope = !hasBranchScope
+    ? ''
+    : `AND tc.tenant_customer_id IN (
+         SELECT DISTINCT a.tenant_customer_id FROM appointments a
+          WHERE a.tenant_id = ? AND a.tenant_customer_id IS NOT NULL
+            ${branchIds !== undefined && branchIds !== null
+              ? branchIds.length ? `AND a.branch_id IN (${branchIds.map(() => '?').join(',')})` : 'AND 1 = 0'
+              : 'AND a.branch_id = ?'}
+       )`;
+  const customerScopeParams = branchIds !== undefined && branchIds !== null ? branchIds : branchId ? [branchId] : [];
   const [summary] = await db.query(
     `SELECT
        COUNT(DISTINCT tc.tenant_customer_id)                          AS total_customers,
@@ -316,39 +322,38 @@ async function getCustomerSummary(tenantId, { branchId, from, to }) {
              THEN tc.tenant_customer_id END)                           AS active_customers,
        ROUND(AVG(customer_appts.appt_count), 2)                       AS avg_appointments_per_customer
      FROM tenant_customers tc
-     LEFT JOIN appointments a ON a.tenant_customer_id = tc.tenant_customer_id
+     LEFT JOIN appointments a ON a.tenant_customer_id = tc.tenant_customer_id AND a.tenant_id = tc.tenant_id
                              AND a.status = 'completed'
-                             AND (? IS NULL OR DATE(a.scheduled_date) >= ?)
-                             AND (? IS NULL OR DATE(a.scheduled_date) <= ?)
+                             AND (CAST(? AS DATE) IS NULL OR a.scheduled_date >= ?)
+                             AND (CAST(? AS DATE) IS NULL OR a.scheduled_date <= ?)
      LEFT JOIN (
        SELECT tenant_customer_id, COUNT(*) AS appt_count
        FROM appointments
-       WHERE tenant_id = ? AND status = 'completed'
+       WHERE ${customerApptConditions.join(' AND ')}
        GROUP BY tenant_customer_id
      ) customer_appts ON customer_appts.tenant_customer_id = tc.tenant_customer_id
      WHERE tc.tenant_id = ?
-       AND tc.status    = 'active'`,
+       AND tc.status    = 'active'
+       ${customerScope}`,
     [
       from ?? "1970-01-01",
       from ?? null,
       from ?? null,
       to ?? null,
       to ?? null,
+      ...customerApptParams,
       tenantId,
-      tenantId,
+      ...(customerScope ? [tenantId, ...customerScopeParams] : []),
     ],
   );
 
   return summary;
 }
 
-async function getTopCustomers(tenantId, { branchId, from, to, limit = 20 }) {
+async function getTopCustomers(tenantId, { branchId, branchIds, from, to, limit = 20 }) {
   const conditions = ["a.tenant_id = ?", "a.status = 'completed'"];
   const params = [tenantId];
-  if (branchId) {
-    conditions.push("a.branch_id     = ?");
-    params.push(branchId);
-  }
+  addBranchFilter(conditions, params, 'a.branch_id', { branchId, branchIds });
   if (from) {
     conditions.push("a.scheduled_date >= ?");
     params.push(from);
@@ -380,7 +385,15 @@ async function getTopCustomers(tenantId, { branchId, from, to, limit = 20 }) {
   );
 }
 
-async function getRetentionRate(tenantId, { from, to }) {
+async function getRetentionRate(tenantId, { branchId, branchIds, from, to }) {
+  const periodConditions = ["tenant_id = ?", "status = 'completed'"];
+  const periodParams = [tenantId];
+  addBranchFilter(periodConditions, periodParams, 'branch_id', { branchId, branchIds });
+  if (from) { periodConditions.push('scheduled_date >= ?'); periodParams.push(from); }
+  if (to) { periodConditions.push('scheduled_date <= ?'); periodParams.push(to); }
+  const returningConditions = ["tenant_id = ?", "status = 'completed'"];
+  const returningParams = [tenantId];
+  addBranchFilter(returningConditions, returningParams, 'branch_id', { branchId, branchIds });
   const [result] = await db.query(
     `SELECT
        COUNT(DISTINCT returning_customers.tenant_customer_id) AS returning_customers,
@@ -393,18 +406,16 @@ async function getRetentionRate(tenantId, { from, to }) {
      FROM (
        SELECT DISTINCT tenant_customer_id
        FROM appointments
-       WHERE tenant_id = ? AND status = 'completed'
-         AND (? IS NULL OR scheduled_date >= ?)
-         AND (? IS NULL OR scheduled_date <= ?)
+       WHERE ${periodConditions.join(' AND ')}
      ) all_customers
      LEFT JOIN (
        SELECT tenant_customer_id
        FROM appointments
-       WHERE tenant_id = ? AND status = 'completed'
+       WHERE ${returningConditions.join(' AND ')}
        GROUP BY tenant_customer_id
        HAVING COUNT(*) > 1
      ) returning_customers ON returning_customers.tenant_customer_id = all_customers.tenant_customer_id`,
-    [tenantId, from ?? null, from ?? null, to ?? null, to ?? null, tenantId],
+    [...periodParams, ...returningParams],
   );
 
   return result;
@@ -429,19 +440,16 @@ async function getInventorySummary(tenantId) {
   return summary;
 }
 
-async function getInventoryMovementSummary(tenantId, { branchId, from, to }) {
+async function getInventoryMovementSummary(tenantId, { branchId, branchIds, from, to }) {
   const conditions = ["sm.tenant_id = ?"];
   const params = [tenantId];
-  if (branchId) {
-    conditions.push("sm.branch_id    = ?");
-    params.push(branchId);
-  }
+  addBranchFilter(conditions, params, 'sm.branch_id', { branchId, branchIds });
   if (from) {
-    conditions.push("DATE(sm.created_at) >= ?");
+    conditions.push("sm.created_at::date >= ?");
     params.push(from);
   }
   if (to) {
-    conditions.push("DATE(sm.created_at) <= ?");
+    conditions.push("sm.created_at::date <= ?");
     params.push(to);
   }
 
@@ -462,20 +470,17 @@ async function getInventoryMovementSummary(tenantId, { branchId, from, to }) {
 
 async function getTopSellingProducts(
   tenantId,
-  { branchId, from, to, limit = 20 },
+  { branchId, branchIds, from, to, limit = 20 },
 ) {
   const conditions = ["sm.tenant_id = ?", "sm.movement_type = 'sale'"];
   const params = [tenantId];
-  if (branchId) {
-    conditions.push("sm.branch_id    = ?");
-    params.push(branchId);
-  }
+  addBranchFilter(conditions, params, 'sm.branch_id', { branchId, branchIds });
   if (from) {
-    conditions.push("DATE(sm.created_at) >= ?");
+    conditions.push("sm.created_at::date >= ?");
     params.push(from);
   }
   if (to) {
-    conditions.push("DATE(sm.created_at) <= ?");
+    conditions.push("sm.created_at::date <= ?");
     params.push(to);
   }
 
@@ -501,15 +506,24 @@ async function getTopSellingProducts(
 }
 
 
-async function getRatingsSummary(tenantId, { branchId, from, to }) {
+async function getRatingsSummary(tenantId, { branchId, branchIds, from, to }) {
   const conditions = ["r.tenant_id = ?"];
   const params = [tenantId];
+  if ((branchIds !== undefined && branchIds !== null) || branchId) {
+    const appointmentConditions = [
+      'a.tenant_id = r.tenant_id',
+      'a.appointment_id = r.reference_id',
+      "r.rating_type = 'service'",
+    ];
+    addBranchFilter(appointmentConditions, params, 'a.branch_id', { branchId, branchIds });
+    conditions.push(`EXISTS (SELECT 1 FROM appointments a WHERE ${appointmentConditions.join(' AND ')})`);
+  }
   if (from) {
-    conditions.push("DATE(r.created_at) >= ?");
+    conditions.push("r.created_at::date >= ?");
     params.push(from);
   }
   if (to) {
-    conditions.push("DATE(r.created_at) <= ?");
+    conditions.push("r.created_at::date <= ?");
     params.push(to);
   }
 
@@ -531,7 +545,15 @@ async function getRatingsSummary(tenantId, { branchId, from, to }) {
   return summary;
 }
 
-async function getServiceRatings(tenantId, { from, to, limit = 20 }) {
+async function getServiceRatings(tenantId, { branchId, branchIds, from, to, limit = 20 }) {
+  const conditions = ["r.tenant_id = ?"];
+  const params = [tenantId];
+  if ((branchIds !== undefined && branchIds !== null) || branchId) {
+    conditions.push("a.tenant_id = r.tenant_id");
+    addBranchFilter(conditions, params, 'a.branch_id', { branchId, branchIds });
+  }
+  if (from) { conditions.push('r.created_at::date >= ?'); params.push(from); }
+  if (to) { conditions.push('r.created_at::date <= ?'); params.push(to); }
   return db.query(
     `SELECT
        s.service_id,
@@ -540,15 +562,13 @@ async function getServiceRatings(tenantId, { from, to, limit = 20 }) {
        ROUND(AVG(r.score), 2)        AS avg_score,
        SUM(CASE WHEN r.score >= 4 THEN 1 ELSE 0 END) AS positive_ratings
      FROM ratings r
-     JOIN appointments a ON a.appointment_id = r.reference_id AND r.rating_type = 'service'
-     JOIN services s     ON s.service_id     = a.service_id
-     WHERE r.tenant_id = ?
-       AND (? IS NULL OR DATE(r.created_at) >= ?)
-       AND (? IS NULL OR DATE(r.created_at) <= ?)
+     JOIN appointments a ON a.appointment_id = r.reference_id AND a.tenant_id = r.tenant_id AND r.rating_type = 'service'
+     JOIN services s     ON s.service_id     = a.service_id AND s.tenant_id = a.tenant_id
+     WHERE ${conditions.join(' AND ')}
      GROUP BY s.service_id, s.name
      ORDER BY avg_score DESC, rating_count DESC
      LIMIT ?`,
-    [tenantId, from ?? null, from ?? null, to ?? null, to ?? null, limit],
+    [...params, limit],
   );
 }
 
@@ -585,7 +605,7 @@ async function getDashboardKPIs(tenantId, { branchId, branchIds } = {}) {
     db.queryOne(
       `SELECT COALESCE(SUM(amount), 0) AS revenue FROM payments
         WHERE tenant_id = ? AND status = 'confirmed'
-          AND DATE(created_at) >= ? ${branchFilter}`,
+          AND created_at::date >= ? ${branchFilter}`,
       [tenantId, monthStart, ...branchParams],
     ),
 
@@ -593,7 +613,7 @@ async function getDashboardKPIs(tenantId, { branchId, branchIds } = {}) {
     db.queryOne(
       `SELECT COALESCE(SUM(amount), 0) AS revenue FROM payments
         WHERE tenant_id = ? AND status = 'confirmed'
-          AND DATE(created_at) BETWEEN ? AND ? ${branchFilter}`,
+          AND created_at::date BETWEEN ? AND ? ${branchFilter}`,
       [tenantId, prevMonthStart, prevMonthEnd, ...branchParams],
     ),
 
@@ -616,7 +636,7 @@ async function getDashboardKPIs(tenantId, { branchId, branchIds } = {}) {
 
     db.queryOne(
       `SELECT ROUND(AVG(score), 2) AS avg_score FROM ratings
-        WHERE tenant_id = ? AND DATE(created_at) >= ?`,
+        WHERE tenant_id = ? AND created_at::date >= ?`,
       [tenantId, monthStart],
     ),
   ]);
@@ -650,6 +670,132 @@ async function getDashboardKPIs(tenantId, { branchId, branchIds } = {}) {
   };
 }
 
+async function getMyReport(tenantId, userId, role, filters = {}) {
+  const { branchId, branchIds, from, to, status, limit = 200 } = filters;
+  const safeLimit = Math.min(Math.max(Number(limit) || 200, 1), 500);
+
+  if (role === 'staff') {
+    const appointmentConditions = ['a.tenant_id = ?', 'a.staff_id = ?'];
+    const appointmentParams = [tenantId, userId];
+    addBranchFilter(appointmentConditions, appointmentParams, 'a.branch_id', { branchId, branchIds });
+    if (from) { appointmentConditions.push('a.scheduled_date >= ?'); appointmentParams.push(from); }
+    if (to) { appointmentConditions.push('a.scheduled_date <= ?'); appointmentParams.push(to); }
+    if (status) { appointmentConditions.push('a.status = ?'); appointmentParams.push(status); }
+
+    const shiftConditions = ['sh.tenant_id = ?', 'sh.user_id = ?'];
+    const shiftParams = [tenantId, userId];
+    addBranchFilter(shiftConditions, shiftParams, 'sh.branch_id', { branchId, branchIds });
+    if (from) { shiftConditions.push('sh.clock_in_at::date >= ?'); shiftParams.push(from); }
+    if (to) { shiftConditions.push('sh.clock_in_at::date <= ?'); shiftParams.push(to); }
+
+    const [appointments, shifts] = await Promise.all([
+      db.query(
+        `SELECT 'Appointment' AS activity_type, a.scheduled_date::text AS activity_date,
+                a.scheduled_time::text AS start_time, NULL::text AS end_time,
+                a.duration_minutes, a.status, b.name AS branch_name,
+                s.name AS description
+           FROM appointments a
+           JOIN services s ON s.service_id = a.service_id AND s.tenant_id = a.tenant_id
+           JOIN branches b ON b.branch_id = a.branch_id AND b.tenant_id = a.tenant_id
+          WHERE ${appointmentConditions.join(' AND ')}
+          ORDER BY a.scheduled_date DESC, a.scheduled_time DESC
+          LIMIT ?`,
+        [...appointmentParams, safeLimit],
+      ),
+      db.query(
+        `SELECT 'Attendance' AS activity_type, sh.clock_in_at::date::text AS activity_date,
+                TO_CHAR(sh.clock_in_at, 'HH24:MI') AS start_time,
+                CASE WHEN sh.clock_out_at IS NULL THEN NULL ELSE TO_CHAR(sh.clock_out_at, 'HH24:MI') END AS end_time,
+                COALESCE(sh.duration_minutes, 0) AS duration_minutes, sh.status,
+                b.name AS branch_name, 'Clocked shift' AS description
+           FROM staff_shifts sh
+           JOIN branches b ON b.branch_id = sh.branch_id AND b.tenant_id = sh.tenant_id
+          WHERE ${shiftConditions.join(' AND ')}
+          ORDER BY sh.clock_in_at DESC
+          LIMIT ?`,
+        [...shiftParams, safeLimit],
+      ),
+    ]);
+    const rows = [...appointments, ...shifts].sort((a, b) => String(b.activity_date).localeCompare(String(a.activity_date)));
+    return {
+      summary: {
+        appointmentCount: appointments.length,
+        completedAppointments: appointments.filter((row) => row.status === 'completed').length,
+        attendedShifts: shifts.filter((row) => ['closed', 'edited'].includes(row.status)).length,
+        workedMinutes: shifts.reduce((sum, row) => sum + Number(row.duration_minutes || 0), 0),
+      },
+      rows,
+    };
+  }
+
+  if (role === 'dispatch_officer') {
+    const orderConditions = ['o.tenant_id = ?', '(o.assigned_dispatch_id = ? OR o.dispatched_by = ?)'];
+    const orderParams = [tenantId, userId, userId];
+    addBranchFilter(orderConditions, orderParams, 'o.branch_id', { branchId, branchIds });
+    if (from) { orderConditions.push('o.created_at::date >= ?'); orderParams.push(from); }
+    if (to) { orderConditions.push('o.created_at::date <= ?'); orderParams.push(to); }
+    if (status) { orderConditions.push('o.status = ?'); orderParams.push(status); }
+
+    const transferConditions = ['tr.tenant_id = ?', '(tr.created_by = ? OR tr.dispatched_by = ?)'];
+    const transferParams = [tenantId, userId, userId];
+    if (branchIds !== null && branchIds !== undefined) {
+      if (!branchIds.length) transferConditions.push('1 = 0');
+      else {
+        transferConditions.push(`(tr.from_branch_id IN (${branchIds.map(() => '?').join(',')}) OR tr.to_branch_id IN (${branchIds.map(() => '?').join(',')}))`);
+        transferParams.push(...branchIds, ...branchIds);
+      }
+    } else if (branchId) {
+      transferConditions.push('(tr.from_branch_id = ? OR tr.to_branch_id = ?)');
+      transferParams.push(branchId, branchId);
+    }
+    if (from) { transferConditions.push('tr.created_at::date >= ?'); transferParams.push(from); }
+    if (to) { transferConditions.push('tr.created_at::date <= ?'); transferParams.push(to); }
+    if (status) { transferConditions.push('tr.status = ?'); transferParams.push(status); }
+
+    const [orders, transfers] = await Promise.all([
+      db.query(
+        `SELECT 'Order' AS activity_type, o.created_at::date::text AS activity_date,
+                o.dispatched_at::text AS start_time, o.completed_at::text AS end_time,
+                o.status, b.name AS branch_name,
+                COALESCE(o.courier_name, o.order_type, 'Order') AS description
+           FROM orders o
+           JOIN branches b ON b.branch_id = o.branch_id AND b.tenant_id = o.tenant_id
+          WHERE ${orderConditions.join(' AND ')}
+          ORDER BY o.created_at DESC
+          LIMIT ?`,
+        [...orderParams, safeLimit],
+      ),
+      db.query(
+        `SELECT 'Stock transfer' AS activity_type, tr.created_at::date::text AS activity_date,
+                tr.dispatched_at::text AS start_time, tr.received_at::text AS end_time,
+                tr.status, COALESCE(src.name, 'Warehouse') || ' → ' || dst.name AS branch_name,
+                COUNT(ti.item_id)::text || ' items' AS description
+           FROM stock_transfers tr
+           LEFT JOIN branches src ON src.branch_id = tr.from_branch_id AND src.tenant_id = tr.tenant_id
+           JOIN branches dst ON dst.branch_id = tr.to_branch_id AND dst.tenant_id = tr.tenant_id
+           LEFT JOIN stock_transfer_items ti ON ti.transfer_id = tr.transfer_id
+          WHERE ${transferConditions.join(' AND ')}
+          GROUP BY tr.transfer_id, src.name, dst.name
+          ORDER BY tr.created_at DESC
+          LIMIT ?`,
+        [...transferParams, safeLimit],
+      ),
+    ]);
+    const rows = [...orders, ...transfers].sort((a, b) => String(b.activity_date).localeCompare(String(a.activity_date)));
+    return {
+      summary: {
+        orderCount: orders.length,
+        completedOrders: orders.filter((row) => row.status === 'completed').length,
+        transferCount: transfers.length,
+        completedTransfers: transfers.filter((row) => ['received', 'closed'].includes(row.status)).length,
+      },
+      rows,
+    };
+  }
+
+  return { summary: {}, rows: [] };
+}
+
 function getPrevMonthStart() {
   const d = new Date();
   d.setDate(1);
@@ -681,4 +827,5 @@ module.exports = {
   getRatingsSummary,
   getServiceRatings,
   getDashboardKPIs,
+  getMyReport,
 };

@@ -200,6 +200,7 @@ export const authApi = {
 }
 
 export const reportsApi = {
+    getMyReport(params) { return api.get('/reports/my', params) },
   getDashboard(params) { return api.get('/reports/dashboard', params) },
   getAppointmentSummary(params) { return api.get('/reports/appointments/summary', params) },
   getAppointmentTrend(params) { return api.get('/reports/appointments/trend', params) },
@@ -367,6 +368,7 @@ export const paymentsApi = {
   listAccounts() { return api.get('/payments/accounts') },
   list(params) { return api.getWithMeta('/payments', params) },
   get(id) { return api.get(`/payments/${id}`) },
+    receipt(id) { return api.get(`/payments/${id}/receipt`) },
   create(body) { return api.post('/payments', body) },
   listExceptions(params) { return api.get('/payments/exceptions', params) },
   resolveException(id, body) { return api.post(`/payments/exceptions/${id}/resolve`, body) },

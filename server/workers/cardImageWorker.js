@@ -16,7 +16,7 @@ const connection = {
 
 // Renders a printable QR PNG for an issued card. The raw badge token is never
 // written to disk — only the already-encoded QR image from issue time is used,
-// plus public card metadata looked up from MySQL.
+// plus public card metadata looked up from PostgreSQL.
 const worker = new Worker(
   QUEUE_NAME,
   async (job) => {

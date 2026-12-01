@@ -1,5 +1,5 @@
-import { useEffect, useState, useCallback } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useEffect, useState, useCallback, useMemo } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
 import {
   RiArrowRightLine,
   RiCalendarLine,
@@ -22,14 +22,17 @@ import StatusBadge from '../../components/ui/StatusBadge'
 import PageHeader from '../../components/ui/PageHeader'
 import AvatarStack from '../../components/ui/AvatarStack'
 import DashboardSkeleton from './DashboardSkeleton'
+import InteractiveTrendChart from '../../components/ui/InteractiveTrendChart'
 import { addDaysIso, formatDate, formatTime, publicBookingRef, todayIso, unwrapList, useAutoRefresh } from '../../lib/owner'
+import { buildMonthlyValueSeries } from '../../lib/chartData'
+import './OwnerDashboard.css'
 
 
 const ACCENT = {
-  indigo:  'text-indigo-400 bg-indigo-500/10',
-  violet:  'text-violet-400 bg-violet-500/10',
-  emerald: 'text-emerald-400 bg-emerald-500/10',
-  amber:   'text-amber-400 bg-amber-500/10',
+  indigo:  '#607d6b',
+  violet:  '#7889a0',
+  emerald: '#b8785d',
+  amber:   '#ba8a43',
 }
 
 function getGreeting() {
@@ -56,15 +59,15 @@ function fmtTrend(value) {
 function MetricCard({ label, value, detail, trend, icon: Icon, accent }) {
   const trendText = fmtTrend(trend)
   return (
-    <article className="dashboard-card p-5 transition-shadow hover:shadow-sm">
+    <article className="dashboard-card owner-kpi" style={{ '--kpi-color': accent }}>
       <div className="flex items-start justify-between gap-3">
-        <p className="text-xs font-semibold text-slate-500">{label}</p>
-        <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${ACCENT[accent]}`}>
+        <p className="owner-kpi-label">{label}</p>
+        <div className="owner-kpi-icon">
           <Icon className="text-base" aria-hidden="true" />
         </div>
       </div>
       <div className="mt-4 flex items-end justify-between gap-3">
-        <p className="text-2xl font-bold tracking-tight text-white">{value}</p>
+        <p className="owner-kpi-value">{value}</p>
         {trendText && (
           <span className={`rounded-full px-2 py-1 text-[11px] font-semibold ${
             trend >= 0
@@ -75,7 +78,7 @@ function MetricCard({ label, value, detail, trend, icon: Icon, accent }) {
           </span>
         )}
       </div>
-      {detail && <p className="mt-1 text-xs text-slate-500">{detail}</p>}
+      {detail && <p className="owner-kpi-detail">{detail}</p>}
     </article>
   )
 }
@@ -128,6 +131,77 @@ function EmptyRow({ message }) {
   )
 }
 
+const CATEGORY_COLORS = ['#3f6551', '#8c7a6b', '#a6b8a3', '#cfc4b8', '#b98067', '#718293']
+
+function CategoryBreakdown({ rows }) {
+  const [selected, setSelected] = useState(null)
+  const categories = useMemo(() => {
+    const totals = new Map()
+    rows.forEach((row) => {
+      const name = row.category_name || 'Uncategorized'
+      totals.set(name, (totals.get(name) || 0) + Number(row.appointment_count || 0))
+    })
+    return [...totals.entries()].map(([name, count], index) => ({ name, count, color: CATEGORY_COLORS[index % CATEGORY_COLORS.length] }))
+      .sort((a, b) => b.count - a.count)
+  }, [rows])
+  const total = categories.reduce((sum, item) => sum + item.count, 0)
+  const gradient = categories.map((item, index) => {
+    const cursor = categories.slice(0, index).reduce((sum, category) => sum + category.count, 0)
+    const start = total ? (cursor / total) * 100 : 0
+    const end = total ? ((cursor + item.count) / total) * 100 : 0
+    return `${item.color} ${start}% ${end}%`
+  }).join(', ')
+  const focused = categories.find((item) => item.name === selected)
+
+  return (
+    <article className="dashboard-card min-w-0 overflow-hidden">
+      <SectionHeader icon={RiShoppingBag3Line} title="Bookings by service category" />
+      {total === 0 ? (
+        <div className="category-empty-state">
+          <div className="category-empty-ring" aria-hidden="true"><span><RiShoppingBag3Line /></span></div>
+          <div className="category-empty-copy">
+            <strong>Service mix will build here</strong>
+            <p>Completed appointments will reveal which treatment categories are driving bookings.</p>
+            <Link to="/app/appointments?create=1">Create a booking <RiArrowRightLine aria-hidden="true" /></Link>
+          </div>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 items-center gap-5 p-5 sm:grid-cols-[190px_minmax(0,1fr)]">
+          <button
+            type="button"
+            onClick={() => setSelected(null)}
+            aria-label="Show all service categories"
+            className="mx-auto grid h-44 w-44 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--focus-ring)]"
+            style={{ background: `conic-gradient(${gradient})` }}
+          >
+            <span className="grid h-[112px] w-[112px] content-center rounded-full border border-slate-800 bg-slate-900 text-center">
+              <span className="font-display text-3xl font-semibold leading-none text-white">{focused?.count ?? total}</span>
+              <span className="mt-1 text-[10px] text-slate-500">{focused ? 'bookings' : 'completed'}</span>
+            </span>
+          </button>
+          <div className="grid gap-1.5">
+            {categories.map((item) => (
+              <button
+                type="button"
+                key={item.name}
+                onClick={() => setSelected((current) => current === item.name ? null : item.name)}
+                aria-pressed={selected === item.name}
+                className={`flex min-h-10 items-center gap-2 rounded-lg px-2 text-left transition-colors ${selected === item.name ? 'bg-slate-800' : 'hover:bg-slate-800/60'}`}
+              >
+                <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: item.color }} />
+                <span className="min-w-0 flex-1 truncate text-xs text-slate-300">{item.name}</span>
+                <span className="tabular-nums text-xs font-semibold text-slate-200">{item.count}</span>
+                <span className="w-9 text-right tabular-nums text-[10px] text-slate-500">{Math.round((item.count / total) * 100)}%</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      <div className="border-t border-slate-800 px-5 py-3 text-[10px] text-slate-500">Completed appointments · current month</div>
+    </article>
+  )
+}
+
 export default function DashboardPage() {
   const { user } = useSession()
   if (user?.role === ROLES.MANAGER) return <ManagerDashboard />
@@ -143,6 +217,8 @@ function OwnerDashboard() {
   const [appointments, setAppointments] = useState([])
   const [orders,       setOrders]       = useState([])
   const [staffOnShift, setStaffOnShift] = useState([])
+  const [revenueTrend, setRevenueTrend] = useState([])
+  const [serviceRevenue, setServiceRevenue] = useState([])
 
   const [loading, setLoading] = useState(true)
   const [error,   setError]   = useState(null)
@@ -155,14 +231,19 @@ function OwnerDashboard() {
     try {
       const today = todayIso()
       const horizon = addDaysIso(today, 30)
+      const monthStart = `${today.slice(0, 7)}-01`
 
-      const [kpiData, apptData, orderData] = await Promise.all([
+      const [kpiData, apptData, orderData, trendData, serviceData] = await Promise.all([
         reportsApi.getDashboard(),
         appointmentsApi.list({ from: today, to: horizon, limit: 50 }),
         ordersApi.list({ limit: 5, sort: 'created_at', order: 'desc' }),
+        reportsApi.getRevenueTrend({ from: addDaysIso(today, -180), to: today, granularity: 'monthly' }).catch(() => []),
+        reportsApi.getRevenueByService({ from: monthStart, to: today }).catch(() => []),
       ])
 
       setKpis(kpiData)
+      setRevenueTrend(unwrapList(trendData))
+      setServiceRevenue(unwrapList(serviceData))
 
       const apptList = unwrapList(apptData).slice().sort((a, b) => {
         const dateCmp = String(a.scheduled_date || '').localeCompare(String(b.scheduled_date || ''))
@@ -192,6 +273,8 @@ function OwnerDashboard() {
   }, [])
 
   const refresh = useCallback(() => load(true), [load])
+  // Fetch dashboard data asynchronously when the page opens.
+  // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { load() }, [load])
   useAutoRefresh(refresh, 15000)
 
@@ -206,6 +289,7 @@ function OwnerDashboard() {
   const pendingOrders   = kpis?.pendingOrders ?? orders.length
   const avgRating       = kpis?.thisMonth?.avgRating ?? null
   const lowStockCount   = kpis?.lowStockCount ?? 0
+  const revenueChart = buildMonthlyValueSeries(revenueTrend, todayIso())
 
   const kpiCards = [
     {
@@ -214,7 +298,7 @@ function OwnerDashboard() {
       detail: `${confirmedAppts} confirmed`,
       trend:  null,
       icon:   RiCalendarLine,
-      accent: 'indigo',
+      accent: ACCENT.indigo,
     },
     {
       label:  'Pending orders',
@@ -222,7 +306,7 @@ function OwnerDashboard() {
       detail: 'awaiting fulfilment',
       trend:  null,
       icon:   RiShoppingBag3Line,
-      accent: 'violet',
+      accent: ACCENT.violet,
     },
     {
       label:  'Revenue this month',
@@ -230,7 +314,7 @@ function OwnerDashboard() {
       detail: revenueGrowth !== null ? 'vs last month' : 'month to date',
       trend:  revenueGrowth,
       icon:   RiMoneyDollarCircleLine,
-      accent: 'emerald',
+      accent: ACCENT.emerald,
     },
     {
       label:  avgRating ? 'Avg rating this month' : 'Low stock alerts',
@@ -238,7 +322,7 @@ function OwnerDashboard() {
       detail: avgRating ? 'customer satisfaction' : 'products below threshold',
       trend:  null,
       icon:   avgRating ? RiUserLine : RiAlertLine,
-      accent: 'amber',
+      accent: ACCENT.amber,
     },
   ]
 
@@ -250,7 +334,7 @@ function OwnerDashboard() {
   })
 
   return (
-    <div className="space-y-6">
+    <div className="owner-dashboard">
 
       <PageHeader
         size="dash"
@@ -280,6 +364,17 @@ function OwnerDashboard() {
         ))}
       </section>
 
+      <section className="owner-dashboard-insights" aria-label="Performance insights">
+        <InteractiveTrendChart
+          title="Revenue progress"
+          description="Confirmed revenue by month · last six months"
+          data={revenueChart}
+          valueFormatter={fmtKES}
+          axisFormatter={(value) => value >= 1000 ? `${(value / 1000).toFixed(value >= 10000 ? 0 : 1)}k` : Math.round(value).toLocaleString('en-KE')}
+        />
+        <CategoryBreakdown rows={serviceRevenue} />
+      </section>
+
       {/* Main operational view */}
       <section className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1.55fr)_minmax(320px,1fr)]">
 
@@ -298,13 +393,12 @@ function OwnerDashboard() {
                   const when = formatDate(apt.scheduled_date)
 
                   return (
-                    <div
+                    <button
                       key={apt.appointment_id ?? apt.id}
-                      role="button"
-                      tabIndex={0}
-                      onClick={() => apt.appointment_id && navigate(`/app/appointments/${apt.appointment_id}`)}
-                      onKeyDown={(e) => { if (e.key === 'Enter' && apt.appointment_id) navigate(`/app/appointments/${apt.appointment_id}`) }}
-                      className="grid grid-cols-[72px_minmax(0,1fr)_auto] items-center gap-3 px-5 py-4 transition-colors hover:bg-slate-800/30 sm:grid-cols-[88px_minmax(0,1fr)_auto] cursor-pointer"
+                      type="button"
+                      disabled={!apt.appointment_id}
+                      onClick={() => navigate(`/app/appointments/${apt.appointment_id}`)}
+                      className="owner-dashboard-row grid w-full grid-cols-[72px_minmax(0,1fr)_auto] items-center gap-3 px-5 py-4 text-left transition-colors hover:bg-slate-800/30 sm:grid-cols-[88px_minmax(0,1fr)_auto]"
                     >
                       <div>
                         <p className="text-sm font-semibold text-slate-200">{displayTime || '—'}</p>
@@ -320,7 +414,7 @@ function OwnerDashboard() {
                         </p>
                       </div>
                       <StatusBadge status={status} />
-                    </div>
+                    </button>
                   )
                 })
             }
@@ -347,13 +441,12 @@ function OwnerDashboard() {
                   const status   = order.status ?? 'pending'
 
                   return (
-                    <div
+                    <button
                       key={order.order_id ?? order.id}
-                      role="button"
-                      tabIndex={0}
-                      onClick={() => order.order_id && navigate(`/app/orders/${order.order_id}`)}
-                      onKeyDown={(e) => { if (e.key === 'Enter' && order.order_id) navigate(`/app/orders/${order.order_id}`) }}
-                      className="px-5 py-4 transition-colors hover:bg-slate-800/30 cursor-pointer"
+                      type="button"
+                      disabled={!order.order_id}
+                      onClick={() => navigate(`/app/orders/${order.order_id}`)}
+                      className="owner-dashboard-row w-full px-5 py-4 text-left transition-colors hover:bg-slate-800/30"
                     >
                       <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0">
@@ -365,7 +458,7 @@ function OwnerDashboard() {
                         </div>
                         <StatusBadge status={status} />
                       </div>
-                    </div>
+                    </button>
                   )
                 })
             }
@@ -378,36 +471,7 @@ function OwnerDashboard() {
         </div>
       </section>
 
-      {/* Secondary summary */}
-      <section className="grid grid-cols-1 gap-5 lg:grid-cols-3">
-
-        {/* Revenue progress */}
-        <article className="dashboard-card p-5">
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <p className="text-xs font-semibold text-slate-500">Revenue this month</p>
-              <p className="stat-value mt-2">{fmtKES(thisMonthRev)}</p>
-            </div>
-            <div className="rounded-xl bg-emerald-500/10 p-2.5 text-emerald-400">
-              <RiMoneyDollarCircleLine aria-hidden="true" />
-            </div>
-          </div>
-          {revenueGrowth !== null && (
-            <>
-              <div className="mt-4 h-2 overflow-hidden rounded-full bg-slate-800">
-                <div
-                  className={`h-full rounded-full ${revenueGrowth >= 0 ? 'bg-emerald-500' : 'bg-red-500'}`}
-                  style={{ width: `${Math.min(Math.abs(revenueGrowth), 100)}%` }}
-                />
-              </div>
-              <div className="mt-2 flex justify-between text-xs text-slate-500">
-                <span>{revenueGrowth >= 0 ? '+' : ''}{revenueGrowth}% vs last month</span>
-              </div>
-            </>
-          )}
-        </article>
-
-        {/* Top service (from KPI data if available, else static placeholder) */}
+      <section className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         <article className="dashboard-card p-5">
           <div className="flex items-start justify-between gap-4">
             <div>

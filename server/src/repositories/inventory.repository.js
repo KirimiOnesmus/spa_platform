@@ -276,7 +276,11 @@ async function findTransfersByTenant(tenantId, { status, branchIds, page = 1, li
     db.query(
       `SELECT st.transfer_id, st.from_branch_id, st.to_branch_id, st.status, st.notes, st.created_at, st.dispatched_at, st.received_at,
               fb.name AS from_branch_name, tb.name AS to_branch_name,
-              (SELECT COALESCE(SUM(quantity_sent), 0) FROM stock_transfer_items sti WHERE sti.transfer_id = st.transfer_id) AS item_count
+              (SELECT COALESCE(SUM(quantity_sent), 0) FROM stock_transfer_items sti WHERE sti.transfer_id = st.transfer_id) AS item_count,
+              (SELECT COUNT(*) FROM stock_transfer_items sti WHERE sti.transfer_id = st.transfer_id) AS line_count,
+              (SELECT string_agg(p.name || ' × ' || sti.quantity_sent::text, ', ' ORDER BY p.name)
+                 FROM stock_transfer_items sti JOIN products p ON p.product_id = sti.product_id
+                WHERE sti.transfer_id = st.transfer_id) AS item_summary
          FROM stock_transfers st
          LEFT JOIN branches fb ON fb.branch_id = st.from_branch_id
          JOIN  branches tb     ON tb.branch_id  = st.to_branch_id
@@ -290,35 +294,96 @@ async function findTransfersByTenant(tenantId, { status, branchIds, page = 1, li
   return { rows, total };
 }
 
-async function updateTransferStatus(transferId, tenantId, { status, userId, receivedItems }) {
-  await db.withTransaction(async (conn) => {
-    const extra = {};
-    if (status === 'dispatched') { extra.dispatched_at = new Date(); extra.dispatched_by = userId; }
-    if (status === 'received')   { extra.received_at   = new Date(); extra.received_by   = userId; }
+async function processTransferScan(transferId, tenantId, { status, userId, receivedItems = [] }) {
+  const nextStatus = await db.withTransaction(async (conn) => {
+    const transfer = await db.queryOne(
+      'SELECT * FROM stock_transfers WHERE transfer_id = ? AND tenant_id = ? FOR UPDATE',
+      [transferId, tenantId], conn,
+    );
+    if (!transfer) throw Object.assign(new Error('Transfer not found'), { statusCode: 404 });
+    const expectedStatus = status === 'dispatched' ? 'draft' : 'dispatched';
+    if (transfer.status !== expectedStatus) {
+      throw Object.assign(new Error(`Transfer must be ${expectedStatus} before it can be ${status}`), { statusCode: 409 });
+    }
 
-    const setClauses = ['status = ?', 'updated_at = NOW()'];
-    const setValues  = [status];
-    for (const [k, v] of Object.entries(extra)) { setClauses.push(`${k} = ?`); setValues.push(v); }
-
-    await db.query(
-      `UPDATE stock_transfers SET ${setClauses.join(', ')} WHERE transfer_id = ? AND tenant_id = ?`,
-      [...setValues, transferId, tenantId],
-      conn,
+    const lines = await db.query(
+      `SELECT sti.item_id, sti.product_id, sti.quantity_sent, p.name AS product_name
+         FROM stock_transfer_items sti JOIN products p ON p.product_id = sti.product_id
+        WHERE sti.transfer_id = ? ORDER BY sti.item_id`, [transferId], conn,
     );
 
-
-    if (receivedItems?.length) {
-      for (const item of receivedItems) {
-        await db.query(
-          'UPDATE stock_transfer_items SET quantity_received = ? WHERE item_id = ? AND transfer_id = ?',
-          [item.quantityReceived, item.itemId, transferId],
-          conn,
-        );
+    for (const line of lines) {
+      const quantity = status === 'dispatched'
+        ? -Number(line.quantity_sent)
+        : Number(receivedItems.find((item) => item.itemId === line.item_id)?.quantityReceived || 0);
+      if (!quantity) {
+        if (status === 'received') {
+          await db.query('UPDATE stock_transfer_items SET quantity_received = 0 WHERE item_id = ?', [line.item_id], conn);
+        }
+        continue;
+      }
+      const inventory = await db.queryOne(
+        'SELECT inventory_id, quantity FROM inventory WHERE tenant_id = ? AND product_id = ? FOR UPDATE',
+        [tenantId, line.product_id], conn,
+      );
+      if (!inventory) throw Object.assign(new Error(`Inventory record not found for ${line.product_name}`), { statusCode: 404 });
+      const before = Number(inventory.quantity);
+      const after = before + quantity;
+      if (after < 0) {
+        throw Object.assign(new Error(`Insufficient stock for ${line.product_name}. Available: ${before}, requested: ${Math.abs(quantity)}`), { statusCode: 409 });
+      }
+      await db.query('UPDATE inventory SET quantity = ? WHERE inventory_id = ?', [after, inventory.inventory_id], conn);
+      const movementId = generateId();
+      await db.query(
+        `INSERT INTO stock_movements
+           (movement_id, tenant_id, product_id, branch_id, movement_type, quantity,
+            quantity_before, quantity_after, reference_type, reference_id, notes, created_by)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'stock_transfer', ?, ?, ?)`,
+        [movementId, tenantId, line.product_id,
+          status === 'dispatched' ? transfer.from_branch_id : transfer.to_branch_id,
+          status === 'dispatched' ? 'transfer_out' : 'transfer_in', quantity,
+          before, after, transferId,
+          status === 'dispatched' ? 'Scanned and dispatched stock transfer' : 'Independently scanned receipt', userId], conn,
+      );
+      enqueueWrite({ collection: 'inventory', operation: 'UPDATE', payload: { tenant_id: tenantId, product_id: line.product_id, quantity: after }, primaryKey: inventory.inventory_id, tenantId });
+      enqueueWrite({ collection: 'stock_movements', operation: 'INSERT', payload: { movement_id: movementId, tenant_id: tenantId, product_id: line.product_id, movement_type: status === 'dispatched' ? 'transfer_out' : 'transfer_in', quantity, quantity_before: before, quantity_after: after }, primaryKey: movementId, tenantId });
+      if (status === 'received') {
+        await db.query('UPDATE stock_transfer_items SET quantity_received = ? WHERE item_id = ?', [quantity, line.item_id], conn);
       }
     }
+
+    const fullyReceived = status === 'received' && lines.every((line) =>
+      Number(receivedItems.find((item) => item.itemId === line.item_id)?.quantityReceived || 0) === Number(line.quantity_sent));
+    const finalStatus = status === 'received' && !fullyReceived ? 'discrepancy_flagged' : status;
+    const timestamp = new Date();
+    if (status === 'dispatched') {
+      await db.query('UPDATE stock_transfers SET status = ?, dispatched_at = ?, dispatched_by = ?, updated_at = NOW() WHERE transfer_id = ?', [finalStatus, timestamp, userId, transferId], conn);
+    } else {
+      await db.query('UPDATE stock_transfers SET status = ?, received_at = ?, received_by = ?, updated_at = NOW() WHERE transfer_id = ?', [finalStatus, timestamp, userId, transferId], conn);
+    }
+    if (finalStatus === 'discrepancy_flagged') {
+      const shortfalls = lines
+        .map((line) => ({
+          name: line.product_name,
+          sent: Number(line.quantity_sent),
+          received: Number(receivedItems.find((item) => item.itemId === line.item_id)?.quantityReceived || 0),
+        }))
+        .filter((line) => line.received < line.sent)
+        .map((line) => `${line.name}: ${line.sent - line.received} short`)
+        .join('; ');
+      await db.query(
+        `INSERT INTO inbox_messages (message_id, tenant_id, sender_id, audience, title, body, link)
+         VALUES (?, ?, ?, 'tenant', ?, ?, ?)`,
+        [generateId(), tenantId, userId, 'Stock transfer discrepancy',
+          `Transfer ${transferId.slice(0, 8)} was received with a shortfall. ${shortfalls}`,
+          `/app/transfers/${transferId}`], conn,
+      );
+    }
+    return finalStatus;
   });
 
-  enqueueWrite({ collection: 'stock_transfers', operation: 'UPDATE', payload: { transfer_id: transferId, tenant_id: tenantId, status }, primaryKey: transferId, tenantId });
+  enqueueWrite({ collection: 'stock_transfers', operation: 'UPDATE', payload: { transfer_id: transferId, tenant_id: tenantId, status: nextStatus }, primaryKey: transferId, tenantId });
+  return nextStatus;
 }
 
 async function findProductBySku(tenantId, sku) {
@@ -335,5 +400,5 @@ async function findProductBySku(tenantId, sku) {
 module.exports = {
   findProductById, findProductBySku, findProductsByTenant, createProduct, updateProduct,
   adjustStock, getMovements, getLowStockProducts,
-  createTransfer, findTransferById, findTransfersByTenant, updateTransferStatus,
+  createTransfer, findTransferById, findTransfersByTenant, processTransferScan,
 };

@@ -168,6 +168,7 @@ async function onPaymentReceived(payment, tenantId) {
       amount:         `KES ${Number(payment.amount).toLocaleString()}`,
       payment_method: payment.paymentMethod.toUpperCase(),
       reference:      payment.gatewayRef ?? payment.paymentId.substring(0, 8).toUpperCase(),
+      receipt_number: payment.receiptNumber ?? 'available on your payment receipt',
     });
   } catch (err) {
     logger.error({ err }, 'Failed to queue payment notification');

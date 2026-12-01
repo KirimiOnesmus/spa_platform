@@ -1,4 +1,4 @@
-import { RiLoader4Line } from 'react-icons/ri'
+import { LoaderCircle } from 'lucide-react'
 
 const variants = {
   primary:
@@ -43,7 +43,7 @@ export default function Button({
       `}
     >
       {loading ? (
-        <RiLoader4Line className="animate-spin motion-reduce:animate-none text-base shrink-0" aria-hidden="true" />
+        <LoaderCircle className="animate-spin motion-reduce:animate-none h-4 w-4 shrink-0" strokeWidth={1.5} aria-hidden="true" />
       ) : (
         Icon && <Icon className="text-base shrink-0" aria-hidden="true" />
       )}

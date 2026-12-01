@@ -8,8 +8,16 @@
 // run's counts and everything gets 429'd).
 
 const { getClient, closeConnections } = require('../src/config/redis');
+const env = require('../src/config/env');
 
 module.exports = async function globalSetup() {
+  if (env.node.env !== 'test' || !/test/i.test(env.postgres.database)) {
+    throw new Error('Security tests require NODE_ENV=test and a PostgreSQL database name containing "test".');
+  }
+  if (env.redis.db === 0) {
+    throw new Error('Security tests require a dedicated Redis logical database (set REDIS_DB to a non-zero index).');
+  }
+
   const redis = getClient();
   await redis.connect();
 

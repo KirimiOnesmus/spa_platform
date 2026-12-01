@@ -10,6 +10,8 @@ const FAILURE = {
   PAYMENT_BRANCH_FORBIDDEN: (r) => response.forbidden(r.res, 'You can only record payments for your branches'),
   PAYMENT_ACCOUNT_REQUIRED: (r) => response.badRequest(r.res, 'A payment account is required for this method'),
   PAYMENT_NOT_FOUND: (r) => response.notFound(r.res, 'Payment not found'),
+  PAYMENT_NOT_CONFIRMABLE: (r) => response.conflict(r.res, 'This payment cannot be confirmed in its current status'),
+  PAYMENT_RECEIPT_NOT_READY: (r) => response.conflict(r.res, 'A receipt is available after payment confirmation'),
   EXCEPTION_NOT_FOUND: (r) => response.notFound(r.res, 'Payment exception not found'),
   EXCEPTION_NOT_OPEN: (r) => response.badRequest(r.res, 'This exception is already closed'),
 };
@@ -147,6 +149,12 @@ async function getPayment(req, res) {
   return response.success(res, result.data);
 }
 
+async function getReceipt(req, res) {
+  const result = await paymentService.getReceipt(paymentCtx(req));
+  if (!result.success) return sendFailure(res, result);
+  return response.success(res, result.data);
+}
+
 module.exports = {
   listAccounts,
   createAccount,
@@ -157,4 +165,5 @@ module.exports = {
   listExceptions,
   resolveException,
   getPayment,
+  getReceipt,
 };

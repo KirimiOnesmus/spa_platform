@@ -137,25 +137,59 @@ async function createTransfer(ctx) {
 }
 
 async function updateTransferStatus(ctx) {
-  const { ctxTenantId, ctxUserId, ctxUserBranches, ctxRole, ctxParams, ctxQuery, ctxBody } = ctx;
+  const { ctxTenantId, ctxUserId, ctxUserBranches, ctxRole, ctxParams, ctxBody } = ctx;
 
   const { transferId } = ctxParams;
-  const { status, receivedItems } = ctxBody;
+  const { status, scannedCodes } = ctxBody;
 
   const transfer = await inventoryRepo.findTransferById(transferId, ctxTenantId);
   if (!transfer) return { success: false, reason: 'INVENTORY_UPDATETRANSFERSTATUS_NOTFOUND_1' };
 
-  await inventoryRepo.updateTransferStatus(transferId, ctxTenantId, {
+  if (status === 'dispatched' && ctxRole !== ROLES.DISPATCH_OFFICER) {
+    return { success: false, reason: 'INVENTORY_UPDATETRANSFERSTATUS_FORBIDDEN_2' };
+  }
+  if (status === 'received' && ![ROLES.OWNER, ROLES.MANAGER].includes(ctxRole)) {
+    return { success: false, reason: 'INVENTORY_UPDATETRANSFERSTATUS_FORBIDDEN_2' };
+  }
+  const relevantBranch = status === 'dispatched' ? transfer.from_branch_id : transfer.to_branch_id;
+  if (ctxRole !== ROLES.DISPATCH_OFFICER && !hasBranchAccess(relevantBranch, ctxUserBranches)) {
+    return { success: false, reason: 'INVENTORY_UPDATETRANSFERSTATUS_FORBIDDEN_2' };
+  }
+  const expected = new Map(transfer.items.map((item) => [item.item_id, Number(item.quantity_sent)]));
+  const byCode = new Map();
+  for (const item of transfer.items) {
+    const code = String(item.sku || item.product_id).trim().toLowerCase();
+    byCode.set(code, item);
+  }
+  const counts = new Map();
+  for (const rawCode of scannedCodes) {
+    const code = String(rawCode).trim().toLowerCase();
+    const item = byCode.get(code);
+    if (!item) return { success: false, reason: 'INVENTORY_TRANSFER_SCAN_UNKNOWN', params: { code: rawCode } };
+    counts.set(item.item_id, (counts.get(item.item_id) || 0) + 1);
+  }
+  if (status === 'dispatched') {
+    const exactMatch = transfer.items.every((item) => (counts.get(item.item_id) || 0) === expected.get(item.item_id));
+    if (!exactMatch) return { success: false, reason: 'INVENTORY_TRANSFER_SCAN_MISMATCH' };
+  } else {
+    const overReceived = transfer.items.some((item) => (counts.get(item.item_id) || 0) > expected.get(item.item_id));
+    if (overReceived) return { success: false, reason: 'INVENTORY_TRANSFER_RECEIVED_EXCESS' };
+  }
+  const receivedItems = transfer.items.map((item) => ({
+    itemId: item.item_id,
+    quantityReceived: counts.get(item.item_id) || 0,
+  }));
+  const finalStatus = await inventoryRepo.processTransferScan(transferId, ctxTenantId, {
     status, userId: ctxUserId, receivedItems,
   });
 
   const actionMap = { dispatched: AUDIT_ACTION.TRANSFER_DISPATCHED, received: AUDIT_ACTION.TRANSFER_RECEIVED, discrepancy_flagged: AUDIT_ACTION.DISCREPANCY_FLAGGED };
   let audit;
-  if (actionMap[status]) {
-    audit = { action: actionMap[status], targetType: 'stock_transfer', targetId: transferId, changes: { status } };
+  if (actionMap[finalStatus]) {
+    audit = { action: actionMap[finalStatus], targetType: 'stock_transfer', targetId: transferId, changes: { status: finalStatus } };
   }
 
-  return { success: true, data: { transferId, status }, audit };
+  return { success: true, data: { transferId, status: finalStatus }, audit };
 }
 
 module.exports = {

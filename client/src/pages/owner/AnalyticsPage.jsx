@@ -10,15 +10,11 @@ import Button from '../../components/ui/Button'
 import PageHeader from '../../components/ui/PageHeader'
 import { Table, TableShell } from '../../components/ui/DataTable'
 import { FormField, Input, Select } from '../../components/ui/FormField'
+import InteractiveTrendChart from '../../components/ui/InteractiveTrendChart'
 import { ErrorState, LoadingState } from '../../components/ui/States'
 import { ApiError, branchesApi, downloadCsv, reportsApi } from '../../lib/api'
-import { money, todayIso, unwrapList, useAutoRefresh } from '../../lib/owner'
-
-function daysAgo(n) {
-  const d = new Date()
-  d.setDate(d.getDate() - n)
-  return d.toISOString().slice(0, 10)
-}
+import { addDaysIso, money, todayIso, unwrapList, useAutoRefresh } from '../../lib/owner'
+import { buildMonthlyValueSeries } from '../../lib/chartData'
 
 export default function AnalyticsPage() {
   const [kpis, setKpis] = useState(null)
@@ -28,7 +24,7 @@ export default function AnalyticsPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
   const [branchId, setBranchId] = useState('')
-  const [from, setFrom] = useState(daysAgo(180))
+  const [from, setFrom] = useState(() => addDaysIso(todayIso(), -180))
   const [to, setTo] = useState(todayIso())
 
   const load = useCallback(async () => {
@@ -51,10 +47,15 @@ export default function AnalyticsPage() {
     }
   }, [branchId, from, to])
 
+  // Fetch dashboard data asynchronously when the page opens.
+  // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { load() }, [load])
   useAutoRefresh(load, 15000)
 
-  const maxRevenue = Math.max(...trend.map((d) => Number(d.revenue || 0)), 1)
+  const [fromYear, fromMonth] = (from || todayIso()).slice(0, 7).split('-').map(Number)
+  const [toYear, toMonth] = (to || todayIso()).slice(0, 7).split('-').map(Number)
+  const monthCount = Math.max(1, Math.min(24, (toYear - fromYear) * 12 + toMonth - fromMonth + 1))
+  const revenueChart = buildMonthlyValueSeries(trend, to || todayIso(), monthCount)
 
   if (loading && !kpis) return <LoadingState label="Loading analytics…" />
 
@@ -88,26 +89,14 @@ export default function AnalyticsPage() {
         <Stat label="Open orders" value={kpis?.operations?.pendingOrders ?? 0} sub="In progress" icon={RiShoppingCartLine} color="text-violet-400" />
         <Stat label="Avg rating" value={kpis?.quality?.avgRating ?? '—'} sub="This month" icon={RiUserLine} color="text-amber-400" />
       </div>
-      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5">
-        <h2 className="font-semibold text-white mb-1">Revenue trend</h2>
-        <p className="text-xs text-slate-500 mb-4">Confirmed payments in the selected range</p>
-        <div className="space-y-2">
-          {trend.map((d) => {
-            const pct = Math.round((Number(d.revenue) / maxRevenue) * 100)
-            return (
-              <div key={d.period} className="flex items-center gap-3">
-                <span className="text-xs text-slate-500 w-20">{d.period}</span>
-                <div className="flex-1 bg-slate-800 rounded-full h-5 overflow-hidden">
-                  <div className="h-full bg-indigo-600 rounded-full flex items-center justify-end pr-2" style={{ width: `${Math.max(pct, 8)}%` }}>
-                    <span className="text-xs text-white font-mono">{money(d.revenue)}</span>
-                  </div>
-                </div>
-              </div>
-            )
-          })}
-          {trend.length === 0 && <p className="text-sm text-slate-500">No revenue in this range.</p>}
-        </div>
-      </div>
+      <InteractiveTrendChart
+        title="Revenue trend"
+        description="Confirmed payments by month · select or focus a point to inspect its value"
+        data={trend.length ? revenueChart : []}
+        valueFormatter={money}
+        axisFormatter={(value) => value >= 1000 ? `${(value / 1000).toFixed(value >= 10000 ? 0 : 1)}k` : Math.round(value).toLocaleString('en-KE')}
+        emptyLabel="No revenue in the selected range."
+      />
       <TableShell title="Top services">
         <Table
           cols={[

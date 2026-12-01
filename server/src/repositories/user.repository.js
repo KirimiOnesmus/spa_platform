@@ -90,11 +90,11 @@ async function findAllUsers({ role, tenantId, status, page = 1, limit = 20, sear
           u.status, u.totp_enabled, u.last_login_at, u.created_at, u.email_verified,
           u.must_change_password,
           COALESCE(
-            GROUP_CONCAT(DISTINCT uba.branch_id ORDER BY b.name SEPARATOR ','),
+            STRING_AGG(uba.branch_id, ',' ORDER BY b.name),
             ''
           ) AS branch_ids,
           COALESCE(
-            GROUP_CONCAT(DISTINCT b.name ORDER BY b.name SEPARATOR ', '),
+            STRING_AGG(DISTINCT b.name, ', ' ORDER BY b.name),
             ''
           ) AS branch_names
        FROM users u
@@ -102,7 +102,7 @@ async function findAllUsers({ role, tenantId, status, page = 1, limit = 20, sear
        LEFT JOIN user_branch_assignments uba ON uba.user_id = u.user_id
        LEFT JOIN branches b ON b.branch_id = uba.branch_id AND b.is_active = 1
        ${where}
-       GROUP BY u.user_id
+       GROUP BY u.user_id, t.name
        ORDER BY u.created_at DESC
        LIMIT ? OFFSET ?`,
       [...params, limit, offset],
@@ -166,8 +166,8 @@ async function findByTenant(tenantId, { role, status, branchIds, page = 1, limit
     db.query(
       `SELECT u.user_id, u.tenant_id, u.role, u.name, u.email, u.phone,
               u.job_title, u.photo_url, u.status, u.totp_enabled, u.last_login_at, u.created_at,
-              COALESCE(GROUP_CONCAT(DISTINCT uba.branch_id ORDER BY b.name SEPARATOR ','), '') AS branch_ids,
-              COALESCE(GROUP_CONCAT(DISTINCT b.name ORDER BY b.name SEPARATOR ', '), '') AS branch_names
+              COALESCE(STRING_AGG(uba.branch_id, ',' ORDER BY b.name), '') AS branch_ids,
+              COALESCE(STRING_AGG(DISTINCT b.name, ', ' ORDER BY b.name), '') AS branch_names
          FROM users u
          LEFT JOIN user_branch_assignments uba ON uba.user_id = u.user_id
          LEFT JOIN branches b ON b.branch_id = uba.branch_id AND b.is_active = 1

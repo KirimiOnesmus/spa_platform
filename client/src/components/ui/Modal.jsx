@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { RiCloseLine } from 'react-icons/ri'
+import { X } from 'lucide-react'
 
 export default function Modal({ title, eyebrow, children, onClose, wide = false }) {
   useEffect(() => {
@@ -12,7 +12,7 @@ export default function Modal({ title, eyebrow, children, onClose, wide = false 
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto"
+      className="fixed inset-0 z-50 bg-black/40 backdrop-blur-[2px] flex items-center justify-center p-4 overflow-y-auto"
       role="presentation"
       onClick={(event) => {
         if (event.target === event.currentTarget) onClose?.()
@@ -22,7 +22,7 @@ export default function Modal({ title, eyebrow, children, onClose, wide = false 
         role="dialog"
         aria-modal="true"
         aria-labelledby="modal-title"
-        className={`w-full ${wide ? 'max-w-5xl' : 'max-w-xl'} bg-slate-900 border border-slate-700 rounded-2xl my-4 shadow-lg`}
+        className={`w-full ${wide ? 'max-w-5xl' : 'max-w-xl'} bg-slate-900 border border-slate-700 rounded-xl my-4 shadow-sm`}
       >
         <div className="px-6 py-4 border-b border-slate-800 flex items-center justify-between gap-4">
           <div>
@@ -35,7 +35,7 @@ export default function Modal({ title, eyebrow, children, onClose, wide = false 
             className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-800 hover:text-white"
             aria-label="Close"
           >
-            <RiCloseLine className="text-xl" aria-hidden="true" />
+            <X className="h-5 w-5" strokeWidth={1.5} aria-hidden="true" />
           </button>
         </div>
         <div className="px-6 py-5">{children}</div>

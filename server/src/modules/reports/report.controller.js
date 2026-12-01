@@ -15,11 +15,26 @@ function sendReport(res, data, { format, csvType, filename }) {
           },
         }
       : (COLUMN_DEFS[csvType] ?? {});
-    const csv = toCSV(Array.isArray(data) ? data : [data], def);
+    const rows = csvType === 'my_report' ? (data?.rows ?? []) : Array.isArray(data) ? data : [data];
+    const csv = toCSV(rows, def);
     setCsvHeaders(res, filename);
     return res.send(csv);
   }
   return response.success(res, data);
+}
+
+async function getMyReport(req, res) {
+  const result = await reportService.getMyReport({
+    ctxTenantId: req.tenant?.tenantId,
+    ctxUserId: req.user?.userId,
+    ctxRole: req.user?.role,
+    ctxUserBranches: req.userBranches ?? null,
+    ctxParams: req.params,
+    ctxQuery: req.query,
+    ctxBody: req.body,
+  });
+  if (result.report) return sendReport(res, result.data, result.report);
+  return response.success(res, result.data);
 }
 
 async function getDashboard(req, res) {
@@ -275,6 +290,7 @@ async function getPlatformTenants(req, res) {
 }
 
 module.exports = {
+  getMyReport,
   getDashboard,
   getRevenueSummary,
   getRevenueTrend,

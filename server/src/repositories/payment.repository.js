@@ -162,11 +162,17 @@ async function confirmPayment(
   tenantId,
   { gatewayRef, gatewayResponse, confirmedBy },
 ) {
-  await db.query(
+  const result = await db.query(
     `UPDATE payments
-        SET status = 'confirmed', gateway_ref = ?, gateway_response = ?,
-            confirmed_at = NOW(), confirmed_by = ?, updated_at = NOW()
-      WHERE payment_id = ? AND tenant_id = ?`,
+        SET status = 'confirmed',
+            gateway_ref = COALESCE(?, gateway_ref),
+            gateway_response = COALESCE(?, gateway_response),
+            confirmed_at = COALESCE(confirmed_at, NOW()),
+            confirmed_by = COALESCE(confirmed_by, ?),
+            receipt_number = COALESCE(receipt_number, 'RCPT-' || TO_CHAR(NOW(), 'YYYYMMDD') || '-' || UPPER(REPLACE(payment_id, '-', ''))),
+            receipt_issued_at = COALESCE(receipt_issued_at, NOW()),
+            updated_at = NOW()
+      WHERE payment_id = ? AND tenant_id = ? AND status IN ('pending', 'confirmed')`,
     [
       gatewayRef ?? null,
       gatewayResponse ? JSON.stringify(gatewayResponse) : null,
@@ -175,6 +181,8 @@ async function confirmPayment(
       tenantId,
     ],
   );
+  if (result.affectedRows === 0) return null;
+  const confirmedPayment = await findById(paymentId, tenantId);
   enqueueWrite({
     collection: "payments",
     operation: "UPDATE",
@@ -183,10 +191,13 @@ async function confirmPayment(
       tenant_id: tenantId,
       status: "confirmed",
       gateway_ref: gatewayRef,
+      receipt_number: confirmedPayment?.receipt_number,
+      receipt_issued_at: confirmedPayment?.receipt_issued_at,
     },
     primaryKey: paymentId,
     tenantId,
   });
+  return confirmedPayment;
 }
 
 async function findByReference(referenceType, referenceId, tenantId) {
@@ -225,6 +236,7 @@ async function findByTenant(
     db.query(
       `SELECT p.payment_id, p.branch_id, p.reference_type, p.reference_id, p.amount, p.currency,
               p.payment_method, p.payment_purpose, p.status, p.gateway_ref,
+              p.receipt_number, p.receipt_issued_at,
               p.confirmed_at, p.created_at,
               pa.provider, pa.account_name,
               b.name AS branch_name
@@ -247,6 +259,29 @@ async function findById(paymentId, tenantId, conn = null) {
     `SELECT * FROM payments WHERE payment_id = ? AND tenant_id = ?`,
     [paymentId, tenantId],
     conn,
+  );
+}
+
+async function getReceipt(paymentId, tenantId) {
+  return db.queryOne(
+    `SELECT p.payment_id, p.tenant_id, p.receipt_number, p.receipt_issued_at,
+            p.amount, p.currency, p.payment_method, p.payment_purpose, p.status,
+            p.reference_type, p.reference_id, p.gateway_ref, p.confirmed_at,
+            p.created_at, t.name AS business_name, b.name AS branch_name,
+            ci.name AS customer_name, ci.phone AS customer_phone,
+            COALESCE(s.name, o.order_type, INITCAP(p.reference_type)) AS item_description
+       FROM payments p
+       JOIN tenants t ON t.tenant_id = p.tenant_id
+       LEFT JOIN branches b ON b.branch_id = p.branch_id AND b.tenant_id = p.tenant_id
+       LEFT JOIN tenant_customers tc ON tc.tenant_customer_id = p.tenant_customer_id AND tc.tenant_id = p.tenant_id
+       LEFT JOIN customer_identities ci ON ci.customer_id = tc.customer_id
+       LEFT JOIN appointments a ON p.reference_type = 'appointment' AND a.appointment_id = p.reference_id AND a.tenant_id = p.tenant_id
+       LEFT JOIN services s ON s.service_id = a.service_id AND s.tenant_id = p.tenant_id
+       LEFT JOIN orders o ON p.reference_type = 'order' AND o.order_id = p.reference_id AND o.tenant_id = p.tenant_id
+      WHERE p.payment_id = ? AND p.tenant_id = ?
+        AND p.status IN ('confirmed', 'refunded', 'partial_refund')
+        AND p.receipt_number IS NOT NULL`,
+    [paymentId, tenantId],
   );
 }
 
@@ -281,6 +316,7 @@ module.exports = {
   findByReference,
   findByTenant,
   findById,
+  getReceipt,
   findPendingByReference,
   findLatestAttempt,
 };

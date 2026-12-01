@@ -32,7 +32,7 @@ function hasBranchAccess(branchId, userBranches) {
 
 // Resolves the staff member and confirms the caller may act on them. Returns a
 // failure reason rather than throwing, matching the module convention.
-async function loadStaffMember({ ctxTenantId, ctxUserBranches, userId }) {
+async function loadStaffMember({ ctxTenantId, ctxUserBranches, ctxRole, userId }) {
   const staff = await db.queryOne(
     `SELECT u.user_id, u.tenant_id, u.name, u.role, u.status, u.job_title, u.photo_url, u.created_at
        FROM users u
@@ -51,7 +51,7 @@ async function loadStaffMember({ ctxTenantId, ctxUserBranches, userId }) {
 
   // A manager scoped to branch A must not be able to issue or read a card for
   // branch B's staff. Owners and admins carry an unrestricted scope.
-  if (ctxUserBranches !== null) {
+  if (![ROLES.OWNER, ROLES.SYSTEM_ADMIN].includes(ctxRole) && ctxUserBranches !== null) {
     const overlaps = branchIds.some((branchId) => ctxUserBranches.includes(branchId));
     if (!overlaps) return { ok: false, reason: 'STAFF_NOT_FOUND' };
   }
@@ -85,7 +85,7 @@ async function issueCard(ctx) {
   const { userId } = ctxParams;
   const { branchId } = ctxBody ?? {};
 
-  const resolved = await loadStaffMember({ ctxTenantId, ctxUserBranches, userId });
+  const resolved = await loadStaffMember({ ctxTenantId, ctxUserBranches, ctxRole: ctx.ctxRole, userId });
   if (!resolved.ok) return { success: false, reason: resolved.reason };
 
   if (resolved.staff.status !== 'active') {
@@ -170,7 +170,7 @@ async function regenerateQr(ctx) {
   const { ctxTenantId, ctxUserId, ctxUserBranches, ctxParams } = ctx;
   const { userId } = ctxParams;
 
-  const resolved = await loadStaffMember({ ctxTenantId, ctxUserBranches, userId });
+  const resolved = await loadStaffMember({ ctxTenantId, ctxUserBranches, ctxRole: ctx.ctxRole, userId });
   if (!resolved.ok) return { success: false, reason: resolved.reason };
 
   const card = await cardRepo.findActiveByUser(userId, ctxTenantId);
@@ -219,7 +219,7 @@ async function deactivateCard(ctx) {
   const { userId } = ctxParams;
   const { status = ID_CARD_STATUS.INACTIVE, reason } = ctxBody ?? {};
 
-  const resolved = await loadStaffMember({ ctxTenantId, ctxUserBranches, userId });
+  const resolved = await loadStaffMember({ ctxTenantId, ctxUserBranches, ctxRole: ctx.ctxRole, userId });
   if (!resolved.ok) return { success: false, reason: resolved.reason };
 
   const card = await cardRepo.findActiveByUser(userId, ctxTenantId);
@@ -253,7 +253,7 @@ async function getCardForUser(ctx) {
   }
 
   if (!selfReadable) {
-    const resolved = await loadStaffMember({ ctxTenantId, ctxUserBranches, userId });
+    const resolved = await loadStaffMember({ ctxTenantId, ctxUserBranches, ctxRole: ctx.ctxRole, userId });
     if (!resolved.ok) return { success: false, reason: resolved.reason };
   }
 

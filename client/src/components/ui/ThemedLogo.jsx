@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useTheme } from '../../stores/theme'
 import source from '../../assets/logo.png'
 
-const cache = { light: null, dark: null }
+const cache = { light: null, dark: null, 'dark-cool': null }
 
 function luma(r, g, b) {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b
@@ -17,7 +17,7 @@ function recastLogo(img, theme) {
 
   const frame = ctx.getImageData(0, 0, canvas.width, canvas.height)
   const data = frame.data
-  const ink = theme === 'dark' ? [236, 230, 224] : [26, 22, 20]
+  const ink = theme !== 'light' ? [236, 230, 224] : [26, 22, 20]
 
   for (let i = 0; i < data.length; i += 4) {
     const r = data[i]

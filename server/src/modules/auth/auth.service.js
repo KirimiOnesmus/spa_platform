@@ -88,7 +88,7 @@ async function login({ email, password, ipAddress, userAgent }) {
     await db.query(
       `INSERT INTO mfa_pending_tokens (token_id, token_hash, user_id, expires_at)
        VALUES (?, ?, ?, DATE_ADD(NOW(), INTERVAL 5 MINUTE))
-       ON DUPLICATE KEY UPDATE token_hash = VALUES(token_hash), expires_at = VALUES(expires_at)`,
+       ON CONFLICT (user_id) DO UPDATE SET token_hash = EXCLUDED.token_hash, expires_at = EXCLUDED.expires_at`,
       [generateId(), hashToken(mfaPendingToken), user.user_id],
     );
 

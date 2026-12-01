@@ -1,5 +1,5 @@
 import { useId, useMemo, useState } from 'react'
-import { RiArrowDownSLine, RiSearchLine } from 'react-icons/ri'
+import { ChevronDown, Search } from 'lucide-react'
 import Button from './Button'
 import Skeleton from './Skeleton'
 
@@ -87,19 +87,19 @@ function colClass(col) {
 
 export function TableShell({ title, action, search, onSearch, searchPlaceholder = 'Search…', children }) {
   return (
-    <div className="@container/table bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden">
+    <div className="@container/table workspace-table-shell dashboard-card overflow-hidden">
       {(title || action || search !== undefined) && (
         <div className="px-4 py-3 sm:px-5 sm:py-4 border-b border-slate-800 flex items-center gap-3 flex-wrap">
           {title && <h3 className="font-semibold text-white flex-1 min-w-0">{title}</h3>}
           {search !== undefined && (
             <div className="relative w-full sm:w-auto sm:flex-1 min-w-[12rem] max-w-md">
-              <RiSearchLine className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 text-sm pointer-events-none" aria-hidden="true" />
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-500 pointer-events-none" strokeWidth={1.5} aria-hidden="true" />
               <input
                 type="search"
                 placeholder={searchPlaceholder}
                 value={search}
                 onChange={(e) => onSearch?.(e.target.value)}
-                className="w-full min-h-11 pl-9 pr-3 rounded-xl bg-slate-950/40 border border-slate-700 text-sm text-slate-200 placeholder:text-slate-600 focus:border-indigo-500 focus:outline-none"
+                className="workspace-table-search w-full min-h-11 pl-9 pr-3 rounded-lg bg-slate-950/40 border border-slate-700 text-sm text-slate-200 placeholder:text-slate-600 focus:border-transparent focus:ring-1 focus:ring-indigo-500/20 focus:outline-none"
               />
             </div>
           )}
@@ -213,7 +213,7 @@ function MobileRow({ cols, row, index, expanded, onToggle, onRowClick, panelId }
             onClick={toggle}
             className="shrink-0 grid place-items-center w-11 min-h-11 text-slate-500 hover:text-slate-300"
           >
-            <RiArrowDownSLine className={`text-xl transition-transform duration-200 motion-reduce:transition-none ${expanded ? 'rotate-180' : ''}`} />
+              <ChevronDown className={`h-4 w-4 transition-transform duration-200 motion-reduce:transition-none ${expanded ? 'rotate-180' : ''}`} strokeWidth={1.5} />
           </button>
         )}
       </div>

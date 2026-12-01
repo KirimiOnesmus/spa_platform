@@ -1,376 +1,216 @@
-import { useEffect, useState, useCallback } from "react";
-import { useNavigate } from "react-router-dom";
+import { useCallback, useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import {
   RiAddLine,
+  RiAlertLine,
+  RiArrowLeftSLine,
+  RiArrowRightSLine,
   RiBuildingLine,
-  RiEyeLine,
-  RiEditLine,
-  RiPauseCircleLine,
   RiCheckboxCircleLine,
   RiCloseCircleLine,
+  RiEditLine,
+  RiEyeLine,
+  RiPauseCircleLine,
   RiRefreshLine,
-} from "react-icons/ri";
-import { TableShell, Table, TablePagination } from "../../components/ui/DataTable";
-import Button from "../../components/ui/Button";
-import PageHeader from "../../components/ui/PageHeader";
-import StatusBadge from "../../components/ui/StatusBadge";
-import {
-  EmptyState,
-  ErrorState,
-  LoadingState,
-} from "../../components/ui/States";
-import { platformApi } from "../../lib/api";
+  RiSearchLine,
+} from 'react-icons/ri'
+import { platformApi } from '../../lib/api'
+import './TenantsPage.css'
 
 function fmtDate(value) {
-  if (!value) return "—";
+  if (!value) return '—'
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? '—' : date.toLocaleDateString('en-KE', { year: 'numeric', month: 'short', day: 'numeric' })
+}
 
-  const d = new Date(value);
-
-  return Number.isNaN(d.getTime())
-    ? "—"
-    : d.toLocaleDateString("en-KE", {
-        year: "numeric",
-        month: "short",
-        day: "numeric",
-      });
+function StatusPill({ status }) {
+  const value = String(status || 'unknown').toLowerCase()
+  return <span className={`tp-status tp-status-${value}`}>{value.replaceAll('_', ' ')}</span>
 }
 
 export default function TenantsPage() {
-  const [loading, setLoading] = useState(false);
-
-  const navigate = useNavigate();
-
-  const [rows, setRows] = useState([]);
-  const [meta, setMeta] = useState({
-    total: 0,
-    page: 1,
-    pages: 1,
-    limit: 20,
-  });
-  const [search, setSearch] = useState("");
-  const [debouncedSearch, setDebouncedSearch] = useState("");
-  const [status, setStatus] = useState("");
-  const [error, setError] = useState(null);
-  const [busyId, setBusyId] = useState(null);
+  const navigate = useNavigate()
+  const [loading, setLoading] = useState(true)
+  const [rows, setRows] = useState([])
+  const [meta, setMeta] = useState({ total: 0, page: 1, pages: 1, limit: 20 })
+  const [search, setSearch] = useState('')
+  const [debouncedSearch, setDebouncedSearch] = useState('')
+  const [status, setStatus] = useState('')
+  const [error, setError] = useState(null)
+  const [busyId, setBusyId] = useState(null)
 
   useEffect(() => {
-    const timer = setTimeout(() => {
-      setDebouncedSearch(search.trim());
-    }, 300);
-    return () => clearTimeout(timer);
-  }, [search]);
+    const timer = setTimeout(() => setDebouncedSearch(search.trim()), 300)
+    return () => clearTimeout(timer)
+  }, [search])
 
   useEffect(() => {
-    setMeta((m) => (m.page === 1 ? m : { ...m, page: 1 }));
-  }, [debouncedSearch, status]);
+    setMeta((current) => current.page === 1 ? current : { ...current, page: 1 })
+  }, [debouncedSearch, status])
 
   const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-
+    setLoading(true)
+    setError(null)
     try {
       const result = await platformApi.listTenants({
         page: meta.page,
         limit: meta.limit,
         status: status || undefined,
         search: debouncedSearch || undefined,
-      });
-
-      const data = Array.isArray(result)
-        ? result
-        : result?.data ?? [];
-
-      setRows(data);
-
-      if (result?.meta) {
-        setMeta(result.meta);
-      }
-    } catch (err) {
-      setError(err.message ?? "Failed to load tenants");
+      })
+      const data = Array.isArray(result) ? result : result?.data ?? []
+      setRows(Array.isArray(data) ? data : [])
+      if (result?.meta) setMeta((current) => ({ ...current, ...result.meta }))
+    } catch (loadError) {
+      setError(loadError.message ?? 'Failed to load tenants')
     } finally {
-      setLoading(false);
+      setLoading(false)
     }
-  }, [meta.page, meta.limit, status, debouncedSearch]);
+  }, [meta.page, meta.limit, status, debouncedSearch])
 
-  useEffect(() => {
-    load();
-  }, [load]);
+  useEffect(() => { load() }, [load])
 
   async function changeStatus(row, nextStatus) {
-    if (nextStatus === "closed") {
-      const confirmed = window.confirm(
-        `Close ${row.name}? Owners and staff will be blocked from signing in until the tenant is activated again.`,
-      );
-      if (!confirmed) return;
+    if (nextStatus === 'closed') {
+      const confirmed = window.confirm(`Close ${row.name}? Owners and staff will be blocked from signing in until the tenant is activated again.`)
+      if (!confirmed) return
     }
-
-    const reason = window.prompt(
-      `Reason for changing ${row.name} to ${nextStatus}:`,
-      "",
-    );
-
-    if (reason === null) return;
-
-    setBusyId(row.tenant_id);
-    setError(null);
-
+    const reason = window.prompt(`Reason for changing ${row.name} to ${nextStatus}:`, '')
+    if (reason === null) return
+    setBusyId(row.tenant_id)
+    setError(null)
     try {
-      await platformApi.updateTenantStatus(row.tenant_id, {
-        status: nextStatus,
-        reason: reason || undefined,
-      });
-
-      await load();
-    } catch (err) {
-      setError(err.message ?? "Failed to update tenant status");
+      await platformApi.updateTenantStatus(row.tenant_id, { status: nextStatus, reason: reason || undefined })
+      await load()
+    } catch (updateError) {
+      setError(updateError.message ?? 'Failed to update tenant status')
     } finally {
-      setBusyId(null);
+      setBusyId(null)
     }
   }
 
-  const cols = [
-    {
-      key: "name",
-      label: "Tenant",
-      priority: "primary",
-      mobileSlot: "title",
-      render: (r) => (
-        <div className="flex items-center gap-3 text-left">
-          <div className="w-8 h-8 bg-indigo-500/10 border border-indigo-500/20 rounded-lg flex items-center justify-center shrink-0">
-            <RiBuildingLine className="text-indigo-400 text-sm" />
-          </div>
-
-          <div>
-            <p className="font-medium text-slate-200">
-              {r.name}
-            </p>
-
-            <p className="text-xs text-slate-500">
-              /{r.slug}
-            </p>
-          </div>
-        </div>
-      ),
-    },
-
-    {
-      key: "owner_name",
-      label: "Owner",
-      priority: "supporting",
-      mobileSlot: "expand",
-      render: (r) => (
-        <div>
-          <p className="text-slate-300">
-            {r.owner_name ?? "Not assigned"}
-          </p>
-
-          <p className="text-xs text-slate-600">
-            {r.owner_email ?? ""}
-          </p>
-        </div>
-      ),
-    },
-
-    {
-      key: "subscription_plan",
-      label: "Plan",
-      priority: "secondary",
-      mobileSlot: "meta",
-      render: (r) => (
-        <span className="text-xs px-2 py-0.5 bg-slate-800 border border-slate-700 rounded-md text-slate-400 capitalize">
-          {r.subscription_plan ?? "—"}
-        </span>
-      ),
-    },
-
-    {
-      key: "branch_count",
-      label: "Branches",
-      priority: "supporting",
-      mobileSlot: "expand",
-    },
-
-    {
-      key: "user_count",
-      label: "Users",
-      priority: "supporting",
-      mobileSlot: "expand",
-    },
-
-    {
-      key: "created_at",
-      label: "Created",
-      priority: "supporting",
-      mobileSlot: "expand",
-      render: (r) => fmtDate(r.created_at),
-    },
-
-    {
-      key: "status",
-      label: "Status",
-      priority: "primary",
-      mobileSlot: "status",
-      render: (r) => <StatusBadge status={r.status} />,
-    },
-
-    {
-      key: "actions",
-      label: "",
-      priority: "primary",
-      mobileSlot: "actions",
-      render: (r) => (
-        <div className="flex items-center gap-1">
-
-          <button
-            type="button"
-            aria-label="View tenant"
-            onClick={() =>
-              navigate(`/platform/tenants/${r.tenant_id}`)
-            }
-            className="p-1.5 rounded-lg text-slate-600 hover:text-indigo-400 hover:bg-indigo-500/10"
-          >
-            <RiEyeLine />
-          </button>
-
-  
-          <button
-            type="button"
-            aria-label="Edit tenant"
-            onClick={() =>
-              navigate(`/platform/tenants/${r.tenant_id}/edit`)
-            }
-            className="p-1.5 rounded-lg text-slate-600 hover:text-indigo-400 hover:bg-indigo-500/10"
-          >
-            <RiEditLine />
-          </button>
-
-          {r.status === "active" || r.status === "trial" ? (
-            <button
-              type="button"
-              disabled={busyId === r.tenant_id}
-              aria-label="Suspend tenant"
-              onClick={() => changeStatus(r, "suspended")}
-              className="p-1.5 rounded-lg text-slate-600 hover:text-amber-400 hover:bg-amber-500/10 disabled:opacity-40"
-            >
-              <RiPauseCircleLine />
-            </button>
-          ) : r.status === "suspended" || r.status === "closed" ? (
-            <button
-              type="button"
-              disabled={busyId === r.tenant_id}
-              aria-label="Activate tenant"
-              onClick={() => changeStatus(r, "active")}
-              className="p-1.5 rounded-lg text-slate-600 hover:text-emerald-400 hover:bg-emerald-500/10 disabled:opacity-40"
-            >
-              <RiCheckboxCircleLine />
-            </button>
-          ) : null}
-          {r.status !== "closed" ? (
-            <button
-              type="button"
-              disabled={busyId === r.tenant_id}
-              aria-label="Close tenant"
-              onClick={() => changeStatus(r, "closed")}
-              className="p-1.5 rounded-lg text-slate-600 hover:text-red-400 hover:bg-red-500/10 disabled:opacity-40"
-            >
-              <RiCloseCircleLine />
-            </button>
-          ) : null}
-        </div>
-      ),
-    },
-  ];
-
-
-  if (loading && rows.length === 0) {
-    return <LoadingState label="Loading tenants…" />;
-  }
+  const start = meta.total ? ((meta.page - 1) * meta.limit) + 1 : 0
+  const end = Math.min(meta.page * meta.limit, meta.total)
 
   return (
-    <div className="space-y-5">
-      <PageHeader
-        title="Tenants"
-        lede={`${meta.total} registered tenants`}
-        actions={(
-          <>
-            <Button
-              variant="ghost"
-              icon={RiRefreshLine}
-              onClick={load}
-              loading={loading}
-            >
-              Refresh
-            </Button>
-            <Button
-              icon={RiAddLine}
-              onClick={() => navigate("/platform/tenants/new")}
-            >
-              Add Tenant
-            </Button>
-          </>
-        )}
-      />
+    <main className="tenants-page">
+      <header className="tp-header">
+        <div>
+          <p className="tp-eyebrow">PLATFORM ACCOUNTS</p>
+          <h1 className="tp-title">Tenant directory</h1>
+          <p className="tp-description">Manage spa businesses, access status, plans, and their platform footprint.</p>
+        </div>
+        <div className="tp-header-actions">
+          <button type="button" className="tp-button tp-button-secondary" onClick={load} disabled={loading}>
+            <RiRefreshLine aria-hidden="true" /> <span>{loading ? 'Refreshing' : 'Refresh'}</span>
+          </button>
+          <button type="button" className="tp-button tp-button-primary" onClick={() => navigate('/platform/tenants/new')}>
+            <RiAddLine aria-hidden="true" /> <span>Add tenant</span>
+          </button>
+        </div>
+      </header>
 
-      {/* Error */}
-      {error && <ErrorState message={error} />}
+      {error ? (
+        <div className="tp-error" role="alert">
+          <RiAlertLine aria-hidden="true" /><span>{error}</span>
+          <button type="button" onClick={load}>Retry <RiRefreshLine aria-hidden="true" /></button>
+        </div>
+      ) : null}
 
-      {/* Table */}
-      <TableShell
-        search={search}
-        onSearch={setSearch}
-        action={
-          <select
-            value={status}
-            onChange={(e) => {
-              setMeta((m) => ({
-                ...m,
-                page: 1,
-              }));
+      <section className="tp-directory-card" aria-label="Tenant directory">
+        <div className="tp-toolbar">
+          <div className="tp-toolbar-copy">
+            <h2>All tenants</h2>
+            <p>{meta.total.toLocaleString('en-KE')} registered on the platform</p>
+          </div>
+          <div className="tp-filters">
+            <label className="tp-search">
+              <RiSearchLine aria-hidden="true" />
+              <span className="sr-only">Search tenants</span>
+              <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search tenants or owners" />
+            </label>
+            <label className="tp-select-wrap">
+              <span className="sr-only">Filter tenants by status</span>
+              <select value={status} onChange={(event) => setStatus(event.target.value)}>
+                <option value="">All statuses</option>
+                <option value="trial">Trial</option>
+                <option value="active">Active</option>
+                <option value="suspended">Suspended</option>
+                <option value="closed">Closed</option>
+              </select>
+            </label>
+          </div>
+        </div>
 
-              setStatus(e.target.value);
-            }}
-            className="ml-auto px-3 py-1.5 rounded-lg bg-slate-950/40 border border-slate-700 text-sm text-slate-300 focus:border-indigo-500 focus:outline-none"
-          >
-            <option value="">All statuses</option>
-            <option value="trial">Trial</option>
-            <option value="active">Active</option>
-            <option value="suspended">Suspended</option>
-            <option value="closed">Closed</option>
-          </select>
-        }
-      >
-        {rows.length === 0 ? (
-          <EmptyState
-            icon={RiBuildingLine}
-            title="No tenants found."
-            body={
-              search
-                ? "Try a different search."
-                : "Create your first tenant to get started."
-            }
-          />
+        {rows.length ? (
+          <div className="tp-table-scroll">
+            <table className="tp-table">
+              <thead>
+                <tr>
+                  <th scope="col">Tenant</th>
+                  <th scope="col">Owner</th>
+                  <th scope="col">Plan</th>
+                  <th scope="col" className="tp-number">Branches</th>
+                  <th scope="col" className="tp-number">Users</th>
+                  <th scope="col">Created</th>
+                  <th scope="col">Status</th>
+                  <th scope="col"><span className="sr-only">Actions</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((row) => (
+                  <tr key={row.tenant_id}>
+                    <td>
+                      <div className="tp-tenant-cell">
+                        <span className="tp-tenant-icon"><RiBuildingLine aria-hidden="true" /></span>
+                        <span className="tp-tenant-copy"><strong>{row.name}</strong><small>/{row.slug}</small></span>
+                      </div>
+                    </td>
+                    <td><span className="tp-owner-name">{row.owner_name || 'Not assigned'}</span><small className="tp-owner-email">{row.owner_email || '—'}</small></td>
+                    <td><span className="tp-plan">{row.subscription_plan || 'Unassigned'}</span></td>
+                    <td className="tp-number tabular-nums">{Number(row.branch_count || 0).toLocaleString('en-KE')}</td>
+                    <td className="tp-number tabular-nums">{Number(row.user_count || 0).toLocaleString('en-KE')}</td>
+                    <td className="tp-date tabular-nums">{fmtDate(row.created_at)}</td>
+                    <td><StatusPill status={row.status} /></td>
+                    <td>
+                      <div className="tp-row-actions">
+                        <button type="button" aria-label={`View ${row.name}`} title="View tenant" onClick={() => navigate(`/platform/tenants/${row.tenant_id}`)}><RiEyeLine aria-hidden="true" /></button>
+                        <button type="button" aria-label={`Edit ${row.name}`} title="Edit tenant" onClick={() => navigate(`/platform/tenants/${row.tenant_id}/edit`)}><RiEditLine aria-hidden="true" /></button>
+                        {row.status === 'active' || row.status === 'trial' ? (
+                          <button type="button" aria-label={`Suspend ${row.name}`} title="Suspend tenant" disabled={busyId === row.tenant_id} onClick={() => changeStatus(row, 'suspended')}><RiPauseCircleLine aria-hidden="true" /></button>
+                        ) : row.status === 'suspended' || row.status === 'closed' ? (
+                          <button type="button" aria-label={`Activate ${row.name}`} title="Activate tenant" disabled={busyId === row.tenant_id} onClick={() => changeStatus(row, 'active')}><RiCheckboxCircleLine aria-hidden="true" /></button>
+                        ) : null}
+                        {row.status !== 'closed' ? (
+                          <button type="button" className="tp-close-action" aria-label={`Close ${row.name}`} title="Close tenant" disabled={busyId === row.tenant_id} onClick={() => changeStatus(row, 'closed')}><RiCloseCircleLine aria-hidden="true" /></button>
+                        ) : null}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : loading ? (
+          <div className="tp-state" aria-live="polite">Loading tenant records…</div>
         ) : (
-          <Table
-            cols={cols}
-            rows={rows}
-            onRowClick={(r) => navigate(`/platform/tenants/${r.tenant_id}`)}
-          />
+          <div className="tp-state">
+            <span className="tp-empty-icon"><RiBuildingLine aria-hidden="true" /></span>
+            <strong>{search || status ? 'No matching tenants' : 'No tenants yet'}</strong>
+            <span>{search || status ? 'Adjust the search or status filter and try again.' : 'Add your first tenant to get started.'}</span>
+            {!search && !status ? <button type="button" className="tp-button tp-button-primary" onClick={() => navigate('/platform/tenants/new')}><RiAddLine aria-hidden="true" /> Add tenant</button> : null}
+          </div>
         )}
-      </TableShell>
 
-      {/* Pagination */}
-      {meta.pages > 1 && (
-        <TablePagination
-          page={meta.page}
-          pages={meta.pages}
-          onPageChange={(page) =>
-            setMeta((m) => ({
-              ...m,
-              page,
-            }))
-          }
-        />
-      )}
-    </div>
-  );
+        <footer className="tp-table-footer">
+          <span>Showing <strong>{start.toLocaleString('en-KE')}–{end.toLocaleString('en-KE')}</strong> of <strong>{meta.total.toLocaleString('en-KE')}</strong></span>
+          <div className="tp-pagination">
+            <button type="button" aria-label="Previous page" disabled={meta.page <= 1 || loading} onClick={() => setMeta((current) => ({ ...current, page: current.page - 1 }))}><RiArrowLeftSLine aria-hidden="true" /></button>
+            <span>Page <strong>{meta.page}</strong> of <strong>{Math.max(1, meta.pages)}</strong></span>
+            <button type="button" aria-label="Next page" disabled={meta.page >= meta.pages || loading} onClick={() => setMeta((current) => ({ ...current, page: current.page + 1 }))}><RiArrowRightSLine aria-hidden="true" /></button>
+          </div>
+        </footer>
+      </section>
+    </main>
+  )
 }

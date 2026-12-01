@@ -91,7 +91,7 @@ async function updatePlatformSettings(settings, actingUserId) {
       await db.query(
         `INSERT INTO platform_settings (setting_key, setting_value, description, is_secret, updated_by)
          VALUES (?, ?, ?, 0, ?)
-         ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value), description = VALUES(description), updated_by = VALUES(updated_by)`,
+         ON CONFLICT (setting_key) DO UPDATE SET setting_value = EXCLUDED.setting_value, description = EXCLUDED.description, updated_by = EXCLUDED.updated_by`,
         [key, normalized, definition.description, actingUserId || null],
       );
       changed.push({ key, value: normalized });
@@ -223,7 +223,7 @@ async function timedCheck(check) {
 }
 
 async function getDetailedHealth() {
-  const [mysql, redisHealth, secondaryStore] = await Promise.all([
+  const [postgres, redisHealth, secondaryStore] = await Promise.all([
     timedCheck(() => db.checkConnection()),
     timedCheck(() => redis.checkConnection()),
     timedCheck(async () => {
@@ -242,8 +242,8 @@ async function getDetailedHealth() {
   const heapTotalMb = Math.round((memory.heapTotal / 1024 / 1024) * 10) / 10;
 
   return {
-    status: mysql.ok && redisHealth.ok && secondaryStore.ok ? 'healthy' : 'degraded',
-    mysql,
+    status: postgres.ok && redisHealth.ok && secondaryStore.ok ? 'healthy' : 'degraded',
+    postgres,
     redis: redisHealth,
     secondaryStore,
     application: {

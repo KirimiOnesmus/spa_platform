@@ -2,18 +2,17 @@
 
 require('dotenv').config();
 
-function applyMysqlUrl(raw) {
+function applyPostgresUrl(raw) {
   if (!raw) return;
   const url = new URL(raw);
-  process.env.MYSQL_HOST = process.env.MYSQL_HOST || url.hostname;
-  process.env.MYSQL_PORT = process.env.MYSQL_PORT || url.port || '3306';
-  if (url.username) process.env.MYSQL_USER = process.env.MYSQL_USER || decodeURIComponent(url.username);
-  if (url.password) process.env.MYSQL_PASSWORD = process.env.MYSQL_PASSWORD || decodeURIComponent(url.password);
+  process.env.PGHOST = process.env.PGHOST || url.hostname;
+  process.env.PGPORT = process.env.PGPORT || url.port || '5432';
+  if (url.username) process.env.PGUSER = process.env.PGUSER || decodeURIComponent(url.username);
+  if (url.password) process.env.PGPASSWORD = process.env.PGPASSWORD || decodeURIComponent(url.password);
   const database = url.pathname.replace(/^\//, '');
-  if (database) process.env.MYSQL_DATABASE = process.env.MYSQL_DATABASE || database;
+  if (database) process.env.PGDATABASE = process.env.PGDATABASE || database;
+  if (url.searchParams.get('sslmode')) process.env.PGSSLMODE = process.env.PGSSLMODE || url.searchParams.get('sslmode');
 }
-
-const { applyMysqlSslFromUrl } = require('./mysqlSsl');
 
 function applyRedisUrl(raw) {
   if (!raw) return;
@@ -21,6 +20,8 @@ function applyRedisUrl(raw) {
   process.env.REDIS_HOST = process.env.REDIS_HOST || url.hostname;
   process.env.REDIS_PORT = process.env.REDIS_PORT || url.port || '6379';
   if (url.password) process.env.REDIS_PASSWORD = process.env.REDIS_PASSWORD || decodeURIComponent(url.password);
+  const databaseIndex = url.pathname.replace(/^\//, '');
+  if (databaseIndex) process.env.REDIS_DB = process.env.REDIS_DB || databaseIndex;
   // Scheme always wins. TLS against a plaintext Redis port fails with
   // ERR_SSL_WRONG_VERSION_NUMBER (common when REDIS_TLS=true is left on
   // with a Render Internal redis:// URL).
@@ -28,15 +29,14 @@ function applyRedisUrl(raw) {
   else if (url.protocol === 'redis:') process.env.REDIS_TLS = 'false';
 }
 
-applyMysqlUrl(process.env.MYSQL_URL);
-applyMysqlSslFromUrl(process.env.MYSQL_URL);
+applyPostgresUrl(process.env.DATABASE_URL || process.env.POSTGRES_URL);
 applyRedisUrl(process.env.REDIS_URL);
 
 const REQUIRED_VARS = [
-  'MYSQL_HOST',
-  'MYSQL_PORT',
-  'MYSQL_DATABASE',
-  'MYSQL_USER',
+  'PGHOST',
+  'PGPORT',
+  'PGDATABASE',
+  'PGUSER',
   'STORE_SYNC_URI',
   'REDIS_HOST',
   'REDIS_PORT',
@@ -88,18 +88,22 @@ const env = {
     isTest: process.env.NODE_ENV === 'test',
   },
 
-  mysql: {
-    host: process.env.MYSQL_HOST,
-    port: parseInt(process.env.MYSQL_PORT, 10) || 3306,
-    database: process.env.MYSQL_DATABASE,
-    user: process.env.MYSQL_USER,
-    password: process.env.MYSQL_PASSWORD || '',
-    ssl: process.env.MYSQL_SSL === 'true',
-    sslRejectUnauthorized: process.env.MYSQL_SSL_REJECT_UNAUTHORIZED,
-    sslCa: process.env.MYSQL_SSL_CA || '',
-    poolMin: parseInt(process.env.MYSQL_POOL_MIN, 10) || 2,
-    poolMax: parseInt(process.env.MYSQL_POOL_MAX, 10) || 20,
-    connectionTimeout: parseInt(process.env.MYSQL_CONNECTION_TIMEOUT, 10) || 30000,
+  postgres: {
+    host: process.env.PGHOST,
+    port: parseInt(process.env.PGPORT, 10) || 5432,
+    database: process.env.PGDATABASE,
+    user: process.env.PGUSER,
+    password: process.env.PGPASSWORD || '',
+    ssl: process.env.PGSSLMODE && process.env.PGSSLMODE !== 'disable'
+      ? {
+        ...(process.env.PGSSL_CA ? { ca: process.env.PGSSL_CA.replace(/\\n/g, '\n') } : {}),
+        rejectUnauthorized: process.env.PGSSL_REJECT_UNAUTHORIZED !== 'false',
+      }
+      : false,
+    poolMin: parseInt(process.env.PG_POOL_MIN, 10) || 2,
+    poolMax: parseInt(process.env.PG_POOL_MAX, 10) || 20,
+    connectionTimeout: parseInt(process.env.PG_CONNECTION_TIMEOUT, 10) || 30000,
+    idleTimeout: parseInt(process.env.PG_IDLE_TIMEOUT, 10) || 30000,
   },
 
   secondaryStore: {
@@ -110,6 +114,7 @@ const env = {
   redis: {
     host: process.env.REDIS_HOST,
     port: parseInt(process.env.REDIS_PORT, 10) || 6379,
+    db: parseInt(process.env.REDIS_DB, 10) || 0,
     password: process.env.REDIS_PASSWORD || undefined,
     tls: process.env.REDIS_TLS === 'true',
   },

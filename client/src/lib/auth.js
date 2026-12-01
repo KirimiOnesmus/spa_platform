@@ -56,18 +56,23 @@ export const NAV_BY_ROLE = {
     { label: 'Transfers', path: '/app/transfers', icon: 'transfers', group: 'Operations' },
     { label: 'Packages', path: '/app/packages', icon: 'packages', group: 'Operations' },
     { label: 'Payments', path: '/app/payments', icon: 'payments', group: 'Operations' },
+    { label: 'Analytics', path: '/app/analytics', icon: 'analytics', group: 'Insights' },
   ],
   [ROLES.DISPATCH]: [
     { label: 'Dashboard', path: '/app/dashboard', icon: 'dashboard' },
     { label: 'Create Transfer', path: '/app/transfers/new', icon: 'transfers' },
     { label: 'Scan & Dispatch', path: '/app/dispatch', icon: 'orders' },
     { label: 'My Transfers', path: '/app/transfers', icon: 'transfers' },
+    { label: 'Reports', path: '/app/reports', icon: 'analytics' },
     { label: 'My Profile', path: '/app/profile', icon: 'users' },
   ],
   [ROLES.STAFF]: [
     { label: 'Dashboard', path: '/staff/dashboard', icon: 'dashboard' },
     { label: 'My Schedule', path: '/staff/schedule', icon: 'schedule' },
+    { label: 'My Reports', path: '/app/reports', icon: 'analytics' },
+    { label: 'Inbox', path: '/staff/inbox', icon: 'audit' },
     { label: 'My Profile', path: '/staff/profile', icon: 'idcard' },
+    { label: 'My ID card', path: '/staff/id-card', icon: 'idcard' },
   ],
 }
 

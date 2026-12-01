@@ -1,0 +1,81 @@
+/* Shared finishing rules for owner and manager operational screens. */
+.management-layout:is([data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) .ml-content-width {
+  font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+}
+
+.management-layout:is([data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) .ml-content-width .page-title,
+.management-layout:is([data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) .ml-content-width .dash-greeting {
+  font-family: 'Cormorant Garamond', Georgia, serif;
+  font-size: clamp(25px, 2.4vw, 32px);
+  font-weight: 600;
+  line-height: 1.12;
+  letter-spacing: -.025em;
+}
+
+.management-layout:is([data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) .ml-content-width .page-lede {
+  max-width: 48rem;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.management-layout:is([data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) .dashboard-card,
+.management-layout:is([data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) .ml-content-width [class~='rounded-2xl'][class~='border'] {
+  border-color: var(--admin-border);
+  border-radius: 12px;
+  box-shadow: none;
+}
+
+.management-layout:is([data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) .ml-content-width button[class~='rounded-xl'],
+.management-layout:is([data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) .ml-content-width input,
+.management-layout:is([data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) .ml-content-width select,
+.management-layout:is([data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) .ml-content-width textarea {
+  border-radius: 8px;
+}
+
+.management-layout:is([data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) .ml-content-width input:not([type='checkbox']):not([type='radio']),
+.management-layout:is([data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) .ml-content-width select {
+  min-height: 44px;
+}
+
+.management-layout:is([data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) .ml-content-width table {
+  border-collapse: collapse;
+}
+
+.management-layout:is([data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) .ml-content-width table thead {
+  background: var(--admin-subtle);
+}
+
+.management-layout:is([data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) .ml-content-width table th {
+  height: 42px;
+  border-bottom: 1px solid var(--admin-border);
+  color: var(--admin-muted);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .09em;
+  line-height: 1.35;
+  text-transform: uppercase;
+}
+
+.management-layout:is([data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) .ml-content-width table td {
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.management-layout:is([data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) .ml-content-width [class~='shadow-2xl'],
+.management-layout:is([data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) .ml-content-width [class~='shadow-xl'],
+.management-layout:is([data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) .ml-content-width [class~='shadow-lg'] {
+  box-shadow: 0 1px 2px rgb(46 41 37 / 8%);
+}
+
+.management-layout:is([data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) .ml-content-width button:focus-visible,
+.management-layout:is([data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) .ml-content-width a:focus-visible {
+  outline: 2px solid var(--admin-accent);
+  outline-offset: 2px;
+}
+
+@media (max-width: 640px) {
+  .management-layout:is([data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) .ml-content-width .page-title,
+  .management-layout:is([data-role='OWNER'], [data-role='MANAGER'], [data-role='STAFF'], [data-role='DISPATCH']) .ml-content-width .dash-greeting {
+    font-size: 27px;
+  }
+}

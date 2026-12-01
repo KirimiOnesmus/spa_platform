@@ -11,6 +11,7 @@ function buildConfig() {
   return {
     host: env.redis.host,
     port: env.redis.port,
+    db: env.redis.db,
     ...(env.redis.password && { password: env.redis.password }),
     ...(env.redis.tls && { tls: { rejectUnauthorized: false } }),
     maxRetriesPerRequest: 3,

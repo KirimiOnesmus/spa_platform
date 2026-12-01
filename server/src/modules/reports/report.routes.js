@@ -5,13 +5,15 @@ const controller = require('./report.controller');
 const { asyncHandler } = require('../../middleware/asyncHandler');
 const validator = require('./report.validator');
 const { authenticate }    = require('../../middleware/authenticate');
-const { managerAndAbove, ownerAndAbove, systemAdminOnly } = require('../../middleware/authorize');
+const { managerAndAbove, ownerAndAbove, tenantStaff, systemAdminOnly } = require('../../middleware/authorize');
 const { requireTenantContext }  = require('../../middleware/tenantContext');
 const { resolveBranchScope }    = require('../../middleware/branchScope');
 const { validate } = require('../../middleware/validateRequest');
 
 const router = Router();
 const common = [authenticate, requireTenantContext, resolveBranchScope];
+
+router.get('/my', ...common, tenantStaff, validate({ query: validator.getMyReportQuery }), asyncHandler(controller.getMyReport));
 
 router.get('/dashboard', ...common, managerAndAbove, validate({ query: validator.getDashboardQuery }), asyncHandler(controller.getDashboard));
 

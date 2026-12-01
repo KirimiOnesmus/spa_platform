@@ -40,35 +40,32 @@ export default function TransfersPage() {
     }
   }, [status])
 
+  // Data loading is an external effect; its async completion updates the view.
+  // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { load() }, [load])
   useAutoRefresh(load, 8000)
 
-  async function advance(row, nextStatus) {
-    try {
-      await inventoryApi.updateTransferStatus(row.transfer_id, { status: nextStatus })
-      await load()
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Could not update transfer')
-    }
-  }
-
   const filtered = rows.filter((r) =>
-    String(r.transfer_id).includes(search) || String(r.status).includes(search.toLowerCase()),
+    String(r.transfer_id).includes(search) || String(r.status).includes(search.toLowerCase())
+      || String(r.item_summary || '').toLowerCase().includes(search.toLowerCase()),
   )
   const cols = [
     { key: 'route', label: 'Transfer', priority: 'primary', mobileSlot: 'title', render: (r) => (
       <span className="font-medium text-slate-200">{r.from_branch_name || 'Warehouse'} → {r.to_branch_name}</span>
     ) },
     { key: 'status', label: 'Status', priority: 'primary', mobileSlot: 'status', render: (r) => <StatusBadge status={r.status} /> },
+    { key: 'items', label: 'What is moving', priority: 'secondary', mobileSlot: 'expand', render: (r) => (
+      <div className="max-w-sm">
+        <p className="text-sm text-slate-300">{r.item_summary || 'No products in manifest'}</p>
+        <p className="mt-1 text-xs text-slate-500">{r.line_count || 0} products · {r.item_count || 0} units</p>
+      </div>
+    ) },
     { key: 'date', label: 'Created', priority: 'secondary', mobileSlot: 'meta', render: (r) => formatDate(r.created_at) },
     { key: 'id', label: 'Ref', priority: 'supporting', mobileSlot: 'expand', render: (r) => <span className="font-mono text-xs">{String(r.transfer_id).slice(0, 8)}</span> },
     { key: 'from', label: 'From', priority: 'supporting', mobileSlot: 'expand', render: (r) => r.from_branch_name || 'Warehouse' },
     { key: 'to', label: 'To', priority: 'supporting', mobileSlot: 'expand', render: (r) => r.to_branch_name },
-    { key: 'actions', label: '', priority: 'primary', mobileSlot: 'actions', render: (r) => (
-      <div className="flex justify-end gap-2">
-        {r.status === 'draft' && <Button size="sm" onClick={(e) => { e.stopPropagation(); advance(r, 'dispatched') }}>Dispatch</Button>}
-        {r.status === 'dispatched' && user?.role !== ROLES.DISPATCH && <Button size="sm" onClick={(e) => { e.stopPropagation(); advance(r, 'received') }}>Receive</Button>}
-      </div>
+    { key: 'actions', label: '', priority: 'primary', mobileSlot: 'actions', render: () => (
+      <div className="flex justify-end"><Button size="sm" variant="secondary">Review</Button></div>
     ) },
   ]
 
@@ -81,7 +78,7 @@ export default function TransfersPage() {
         lede={
           user?.role === ROLES.DISPATCH
             ? 'Scan products, dispatch stock, and follow each transfer through to the destination branch.'
-            : 'Send stock from your branch to any other branch in this business.'
+          : 'Track the product manifest, branch route, dispatch verification, and receipt reconciliation.'
         }
         actions={<Button icon={RiAddLine} onClick={() => navigate('/app/transfers/new')}>New transfer</Button>}
       />
@@ -101,7 +98,7 @@ export default function TransfersPage() {
         ))}
       </div>
       <TableShell search={search} onSearch={setSearch}>
-        {filtered.length === 0 ? <EmptyState icon={RiTruckLine} title="No transfers yet." /> : <Table cols={cols} rows={filtered} />}
+        {filtered.length === 0 ? <EmptyState icon={RiTruckLine} title="No transfers yet." /> : <Table cols={cols} rows={filtered} onRowClick={(row) => navigate(`/app/transfers/${row.transfer_id}`)} />}
       </TableShell>
     </div>
   )

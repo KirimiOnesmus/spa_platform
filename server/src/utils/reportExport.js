@@ -81,6 +81,10 @@ const COLUMN_DEFS = {
     columns: ['service_name', 'rating_count', 'avg_score', 'positive_ratings'],
     headers: { service_name: 'Service', rating_count: 'Ratings', avg_score: 'Avg Score', positive_ratings: 'Positive (4-5★)' },
   },
+  my_report: {
+    columns: ['activity_type', 'activity_date', 'branch_name', 'status', 'description', 'start_time', 'end_time', 'duration_minutes'],
+    headers: { activity_type: 'Activity', activity_date: 'Date', branch_name: 'Branch', status: 'Status', description: 'Details', start_time: 'Start', end_time: 'End', duration_minutes: 'Duration (minutes)' },
+  },
 };
 
 module.exports = { toCSV, setCsvHeaders, escapeCell, COLUMN_DEFS };
