@@ -134,7 +134,7 @@ async function getRevenueByBranch(tenantId, { branchId, branchIds, from, to }) {
        COUNT(p.payment_id)             AS payment_count,
        COALESCE(SUM(p.amount), 0)      AS total_revenue
      FROM payments p
-     JOIN branches b ON b.branch_id = p.branch_id
+     JOIN branches b ON b.branch_id = p.branch_id AND b.tenant_id = p.tenant_id
      WHERE ${conditions.join(' AND ')}
      GROUP BY b.branch_id, b.name
      ORDER BY total_revenue DESC`,
@@ -288,7 +288,7 @@ async function getStaffPerformance(tenantId, { branchId, branchIds, from, to }) 
        COALESCE(AVG(r.score), 0)                                                  AS avg_rating,
        COUNT(r.rating_id)                                                          AS rating_count
      FROM appointments a
-     JOIN users u               ON u.user_id    = a.staff_id
+     JOIN users u               ON u.user_id = a.staff_id AND u.tenant_id = a.tenant_id
      LEFT JOIN ratings r        ON r.tenant_id = a.tenant_id AND r.reference_id = a.appointment_id
                                AND r.rating_type  = 'service'
      WHERE ${conditions.join(" AND ")}
@@ -373,7 +373,7 @@ async function getTopCustomers(tenantId, { branchId, branchIds, from, to, limit 
        MAX(a.scheduled_date)                AS last_visit,
        COALESCE(AVG(r.score), 0)            AS avg_rating_given
      FROM appointments a
-     JOIN tenant_customers tc    ON tc.tenant_customer_id = a.tenant_customer_id
+     JOIN tenant_customers tc    ON tc.tenant_customer_id = a.tenant_customer_id AND tc.tenant_id = a.tenant_id
      JOIN customer_identities ci ON ci.customer_id        = tc.customer_id
      LEFT JOIN ratings r         ON r.reference_id = a.appointment_id
                                 AND r.rating_type  = 'service'
@@ -460,7 +460,7 @@ async function getInventoryMovementSummary(tenantId, { branchId, branchIds, from
        SUM(ABS(sm.quantity))          AS total_units,
        COALESCE(SUM(ABS(sm.quantity) * p.unit_price), 0) AS total_value
      FROM stock_movements sm
-     JOIN products p ON p.product_id = sm.product_id
+     JOIN products p ON p.product_id = sm.product_id AND p.tenant_id = sm.tenant_id
      WHERE ${conditions.join(" AND ")}
      GROUP BY sm.movement_type
      ORDER BY total_units DESC`,
@@ -494,8 +494,8 @@ async function getTopSellingProducts(
        COALESCE(SUM(ABS(sm.quantity) * p.unit_price), 0) AS total_revenue,
        i.quantity                          AS current_stock
      FROM stock_movements sm
-     JOIN products p            ON p.product_id  = sm.product_id
-     LEFT JOIN product_categories pc ON pc.category_id = p.category_id
+     JOIN products p            ON p.product_id = sm.product_id AND p.tenant_id = sm.tenant_id
+     LEFT JOIN product_categories pc ON pc.category_id = p.category_id AND pc.tenant_id = p.tenant_id
      LEFT JOIN inventory i      ON i.product_id  = p.product_id AND i.tenant_id = p.tenant_id
      WHERE ${conditions.join(" AND ")}
      GROUP BY p.product_id, p.name, p.sku, pc.name, i.quantity
@@ -627,7 +627,7 @@ async function getDashboardKPIs(tenantId, { branchId, branchIds } = {}) {
 
     db.queryOne(
       `SELECT COUNT(*) AS count FROM inventory i
-         JOIN products p ON p.product_id = i.product_id
+         JOIN products p ON p.product_id = i.product_id AND p.tenant_id = i.tenant_id
         WHERE i.tenant_id = ? AND p.is_active = 1
           AND i.quantity <= i.low_stock_threshold`,
       [tenantId],
@@ -695,7 +695,7 @@ async function getMyReport(tenantId, userId, role, filters = {}) {
                 a.duration_minutes, a.status, b.name AS branch_name,
                 s.name AS description
            FROM appointments a
-           JOIN services s ON s.service_id = a.service_id AND s.tenant_id = a.tenant_id
+       JOIN services s ON s.service_id = a.service_id AND s.tenant_id = a.tenant_id
            JOIN branches b ON b.branch_id = a.branch_id AND b.tenant_id = a.tenant_id
           WHERE ${appointmentConditions.join(' AND ')}
           ORDER BY a.scheduled_date DESC, a.scheduled_time DESC

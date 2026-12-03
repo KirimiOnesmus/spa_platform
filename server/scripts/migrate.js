@@ -44,8 +44,9 @@ async function getAppliedMigrations(client) {
 }
 
 function getMigrationFiles() {
-  // The baseline is the complete squashed PostgreSQL schema. Historical MySQL
-  // follow-up migrations 002 and 003 are already incorporated in that baseline.
+  // Historical 002 and 003 migrations are MySQL-only and are not run here.
+  // Their PostgreSQL equivalents are included in the baseline and current
+  // additive migrations (including 006_subscription_plans.sql).
   return fs.readdirSync(MIGRATIONS_DIR)
     .filter((file) => file.endsWith('.sql') && !['002_ai_assistant.sql', '003_branch_public_profile.sql'].includes(file))
     .sort();
