@@ -166,6 +166,7 @@ async function updateTenant(ctxTenantId, body, actingUserId) {
     owner: body.owner,
     branches: body.branches,
     paymentAccounts: body.paymentAccounts,
+    websiteOrigin: body.websiteOrigin,
     actingUserId,
   });
 
