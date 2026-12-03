@@ -1,4 +1,4 @@
-import { useId, useMemo, useState } from 'react'
+import { useEffect, useId, useMemo, useState } from 'react'
 import { ChevronDown, Search } from 'lucide-react'
 import Button from './Button'
 import Skeleton from './Skeleton'
@@ -262,28 +262,44 @@ function rowIdentity(row, index) {
   return String(row.id ?? row.user_id ?? row.userId ?? row.tenant_id ?? index)
 }
 
-export function Table({ cols, rows, emptyLabel = 'No records found.', onRowClick }) {
+export function Table({ cols, rows, emptyLabel = 'No records found.', onRowClick, pageSize = 9 }) {
   const baseId = useId()
   const normalized = useMemo(() => normalizeCols(cols), [cols])
   const [openId, setOpenId] = useState(null)
+  const [page, setPage] = useState(1)
+  const safePageSize = Math.max(1, Number(pageSize) || 9)
+  const pages = Math.max(1, Math.ceil(rows.length / safePageSize))
+  const currentPage = Math.min(page, pages)
+  const startIndex = (currentPage - 1) * safePageSize
+  const visibleRows = rows.slice(startIndex, startIndex + safePageSize)
+  const rowsKey = rows.map((row, index) => rowIdentity(row, index)).join('\u001f')
+
+  useEffect(() => {
+    setPage(1)
+  }, [rowsKey])
+
+  useEffect(() => {
+    if (page > pages) setPage(pages)
+  }, [page, pages])
 
   return (
     <div className="@container/table">
       <div className="@max-[649px]/table:overflow-visible overflow-x-auto">
-        <DesktopTable cols={normalized} rows={rows} emptyLabel={emptyLabel} onRowClick={onRowClick} />
+        <DesktopTable cols={normalized} rows={visibleRows} emptyLabel={emptyLabel} onRowClick={onRowClick} />
         <div className="@min-[650px]/table:hidden">
           {rows.length === 0 ? (
             <p className="px-5 py-10 text-center text-slate-600 text-sm">{emptyLabel}</p>
           ) : (
             <div>
-              {rows.map((row, index) => {
-                const id = rowIdentity(row, index)
+              {visibleRows.map((row, index) => {
+                const absoluteIndex = startIndex + index
+                const id = rowIdentity(row, absoluteIndex)
                 return (
                   <MobileRow
                     key={id}
                     cols={normalized}
                     row={row}
-                    index={index}
+                    index={absoluteIndex}
                     expanded={openId === id}
                     panelId={`${baseId}-${id}`}
                     onToggle={() => setOpenId((current) => (current === id ? null : id))}
@@ -295,6 +311,16 @@ export function Table({ cols, rows, emptyLabel = 'No records found.', onRowClick
           )}
         </div>
       </div>
+      {pages > 1 && (
+        <div className="border-t border-slate-800 px-4 py-3 sm:px-5">
+          <TablePagination
+            page={currentPage}
+            pages={pages}
+            onPageChange={setPage}
+            label={`Showing ${startIndex + 1}–${Math.min(startIndex + safePageSize, rows.length)} of ${rows.length}`}
+          />
+        </div>
+      )}
     </div>
   )
 }

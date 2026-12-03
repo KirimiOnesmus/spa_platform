@@ -656,7 +656,7 @@ export default function UsersPage() {
     total: 0,
     page: 1,
     pages: 1,
-    limit: 20,
+    limit: 9,
   });
 
   const [options, setOptions] = useState({

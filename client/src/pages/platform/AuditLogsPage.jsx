@@ -275,7 +275,7 @@ export default function AuditLogsPage() {
   const [meta, setMeta] = useState({
     total: 0,
     page: 1,
-    limit: 25,
+    limit: 9,
     pages: 0,
   });
 
@@ -314,7 +314,7 @@ export default function AuditLogsPage() {
         const result = await platformApi.listAuditLogs({
           ...filters,
           page,
-          limit: 25,
+          limit: 9,
         });
 
         setLogs(Array.isArray(result?.data) ? result.data : []);
@@ -323,7 +323,7 @@ export default function AuditLogsPage() {
           result?.meta ?? {
             total: 0,
             page,
-            limit: 25,
+            limit: 9,
             pages: 0,
           },
         );
@@ -412,7 +412,7 @@ export default function AuditLogsPage() {
   const currentPage = meta.page || 1;
   const totalPages = meta.pages || 0;
   const totalEvents = meta.total || 0;
-  const pageLimit = meta.limit || 25;
+  const pageLimit = meta.limit || 9;
 
   const showingFrom =
     totalEvents > 0 ? (currentPage - 1) * pageLimit + 1 : 0;
