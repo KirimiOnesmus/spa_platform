@@ -70,7 +70,7 @@ export default function PaymentsPage() {
     setBusy(true)
     setError(null)
     try {
-      await paymentsApi.create({
+      const created = await paymentsApi.create({
         referenceType: form.referenceType,
         referenceId: form.referenceId,
         amount: Number(form.amount),
@@ -79,6 +79,9 @@ export default function PaymentsPage() {
       })
       setForm(null)
       await load()
+      const paymentId = created?.data?.paymentId ?? created?.paymentId
+      const status = created?.data?.status ?? created?.status
+      if (paymentId && status === 'confirmed') await openReceipt(paymentId)
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not record cash payment')
     } finally {
