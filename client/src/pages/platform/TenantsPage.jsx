@@ -32,7 +32,7 @@ export default function TenantsPage() {
   const navigate = useNavigate()
   const [loading, setLoading] = useState(true)
   const [rows, setRows] = useState([])
-  const [meta, setMeta] = useState({ total: 0, page: 1, pages: 1, limit: 20 })
+  const [meta, setMeta] = useState({ total: 0, page: 1, pages: 1, limit: 9 })
   const [search, setSearch] = useState('')
   const [debouncedSearch, setDebouncedSearch] = useState('')
   const [status, setStatus] = useState('')

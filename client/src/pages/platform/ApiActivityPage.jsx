@@ -110,7 +110,7 @@ export default function ApiActivityPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [events, setEvents] = useState([]);
-  const [meta, setMeta] = useState({ total: 0, page: 1, pages: 1, limit: 25 });
+  const [meta, setMeta] = useState({ total: 0, page: 1, pages: 1, limit: 9 });
   const [tenants, setTenants] = useState([]);
   const [clients, setClients] = useState([]);
   const [selected, setSelected] = useState(null);

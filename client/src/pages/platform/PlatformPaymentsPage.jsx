@@ -583,7 +583,7 @@ export default function PlatformPaymentsPage() {
     provider: "",
     status: "",
     page: 1,
-    limit: 25,
+    limit: 9,
   });
 
   const [loading, setLoading] = useState(true);
