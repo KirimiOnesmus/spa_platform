@@ -92,7 +92,7 @@ async function checkStaffAvailability({ staffId, branchId, date, time, durationM
     'branch_id = ?',
     'scheduled_date = ?',
     "status NOT IN ('cancelled','no_show')",
-    '(scheduled_time < ? AND ADDTIME(scheduled_time, SEC_TO_TIME(duration_minutes * 60)) > ?)',
+    "(scheduled_time < ? AND scheduled_time + (duration_minutes * INTERVAL '1 minute') > ?)",
   ];
   const params = [staffId, branchId, date, endTime, time];
 
@@ -189,7 +189,7 @@ async function listStaffAvailability({ tenantId, branchId, date, time, durationM
         AND a.scheduled_date = ?
         AND a.status NOT IN ('cancelled', 'no_show')
         AND a.scheduled_time < ?
-        AND ADDTIME(a.scheduled_time, SEC_TO_TIME(a.duration_minutes * 60)) > ?
+        AND a.scheduled_time + (a.duration_minutes * INTERVAL '1 minute') > ?
        LEFT JOIN services s ON s.service_id = a.service_id
        LEFT JOIN tenant_customers tc ON tc.tenant_customer_id = a.tenant_customer_id
        LEFT JOIN customer_identities ci ON ci.customer_id = tc.customer_id

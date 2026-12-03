@@ -250,7 +250,7 @@ async function evaluateSlot({
   let apptSql = `SELECT appointment_id FROM appointments
       WHERE staff_id = ? AND branch_id = ? AND scheduled_date = ?
         AND status NOT IN ('cancelled','no_show')
-        AND scheduled_time < ? AND ADDTIME(scheduled_time, SEC_TO_TIME(duration_minutes * 60)) > ?`;
+        AND scheduled_time < ? AND scheduled_time + (duration_minutes * INTERVAL '1 minute') > ?`;
   if (excludeAppointmentId) {
     apptSql += ' AND appointment_id != ?';
     apptParams.push(excludeAppointmentId);
@@ -263,7 +263,7 @@ async function evaluateSlot({
       WHERE tenant_id = ? AND staff_id = ? AND scheduled_date = ?
         AND status = ? AND expires_at > NOW()
         AND created_at > DATE_SUB(NOW(), INTERVAL ? MINUTE)
-        AND scheduled_time < ? AND ADDTIME(scheduled_time, SEC_TO_TIME(duration_minutes * 60)) > ?`;
+        AND scheduled_time < ? AND scheduled_time + (duration_minutes * INTERVAL '1 minute') > ?`;
   if (excludeHoldId) {
     holdSql += ' AND hold_id != ?';
     holdParams.push(excludeHoldId);
