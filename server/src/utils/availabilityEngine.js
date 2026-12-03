@@ -17,8 +17,28 @@ const {
   addDaysIso,
 } = require('./availabilityMath');
 const { parseOpeningHours } = require('./openingHours');
+const { isPublicHoliday } = require('./publicHoliday');
 
 const OPENING_DAY_KEYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+const STAFF_BREAKS = [
+  { start: 10 * 60, end: 11 * 60 },
+  { start: 13 * 60, end: 14 * 60 },
+  { start: 16 * 60, end: 16 * 60 + 30 },
+];
+const FIRST_BOOKING_OFFSET_MINUTES = 30;
+
+function openingWindowFromBranch(branch, date) {
+  if (!branch) return { closed: true, startMin: null, endMin: null };
+  const hours = parseOpeningHours(branch.opening_hours);
+  const holiday = isPublicHoliday(date, hours.holidayCountry, branch.timezone);
+  const day = hours[holiday ? 'sun' : OPENING_DAY_KEYS[weekdayFromDate(date)]];
+  if (!day || day.closed) return { closed: true, startMin: null, endMin: null };
+  return {
+    closed: false,
+    startMin: timeToMinutes(`${day.open}:00`),
+    endMin: timeToMinutes(`${day.close}:00`),
+  };
+}
 
 async function countQualifiedStaff({ tenantId, branchId, serviceId, conn } = {}) {
   const row = await db.queryOne(
@@ -76,6 +96,7 @@ async function evaluateSlot({
   excludeHoldId = null,
   lock = false,
   conn = null,
+  enforceBusinessHours = true,
 } = {}) {
   await holdRepo.expireDue(conn);
   const dateStr = date instanceof Date ? date.toISOString().slice(0, 10) : String(date).slice(0, 10);
@@ -83,7 +104,7 @@ async function evaluateSlot({
   const requestedDuration = Number(durationMinutes || 0);
 
   const branch = await db.queryOne(
-    `SELECT branch_id, tenant_id, is_active, min_advance_notice_hours, max_advance_booking_days, opening_hours
+    `SELECT branch_id, tenant_id, is_active, min_advance_notice_hours, max_advance_booking_days, opening_hours, timezone
        FROM branches WHERE branch_id = ? AND tenant_id = ?`,
     [branchId, tenantId],
     conn,
@@ -119,6 +140,19 @@ async function evaluateSlot({
   }
 
   const { startMin, endMin } = slotMinutes(scheduledTime, duration);
+  if (enforceBusinessHours) {
+    const businessWindow = openingWindowFromBranch(branch, dateStr);
+    if (businessWindow.closed) return { ok: false, reason: 'BRANCH_CLOSED' };
+    if (
+      startMin < businessWindow.startMin + FIRST_BOOKING_OFFSET_MINUTES ||
+      endMin > businessWindow.endMin
+    ) {
+      return { ok: false, reason: 'OUTSIDE_BRANCH_HOURS' };
+    }
+  }
+  if (staffId && STAFF_BREAKS.some((pause) => startMin < pause.end && pause.start < endMin)) {
+    return { ok: false, reason: 'STAFF_BREAK' };
+  }
   const slotStart = slotDateTime(dateStr, scheduledTime);
   const slotEnd = new Date(slotStart.getTime() + duration * 60_000);
 
@@ -180,8 +214,21 @@ async function evaluateSlot({
     [tenantId, branchId, staffId],
     conn,
   );
-  if (schedules.length && !isCoveredBySchedule(schedules, weekday, startMin, endMin)) {
-    return { ok: false, reason: 'STAFF_NOT_SCHEDULED' };
+  if (!schedules.length || !isCoveredBySchedule(schedules, weekday, startMin, endMin)) {
+    const timezone = branch.timezone || 'Africa/Nairobi';
+    const activeShift = await db.queryOne(
+      `SELECT TO_CHAR(clock_in_at AT TIME ZONE ?, 'HH24:MI') AS local_clock_in
+         FROM staff_shifts
+        WHERE tenant_id = ? AND branch_id = ? AND user_id = ? AND clock_out_at IS NULL
+          AND (clock_in_at AT TIME ZONE ?)::date = ?::date
+        ORDER BY clock_in_at DESC
+        LIMIT 1`,
+      [timezone, tenantId, branchId, staffId, timezone, dateStr],
+      conn,
+    );
+    if (!activeShift || startMin < timeToMinutes(activeShift.local_clock_in)) {
+      return { ok: false, reason: 'STAFF_NOT_SCHEDULED' };
+    }
   }
 
   const timeOff = await db.query(
@@ -262,25 +309,12 @@ async function listStaffForSlot({
 }
 
 async function openingWindow({ tenantId, branchId, date, conn } = {}) {
-  const weekday = weekdayFromDate(date);
   const branch = await db.queryOne(
-    `SELECT opening_hours FROM branches WHERE branch_id = ? AND tenant_id = ?`,
+    `SELECT opening_hours, timezone FROM branches WHERE branch_id = ? AND tenant_id = ?`,
     [branchId, tenantId],
     conn,
   );
-  if (!branch?.opening_hours) {
-    return { closed: false, startMin: null, endMin: null };
-  }
-  const hours = parseOpeningHours(branch.opening_hours);
-  const day = hours[OPENING_DAY_KEYS[weekday]];
-  if (!day || day.closed) {
-    return { closed: true, startMin: null, endMin: null };
-  }
-  return {
-    closed: false,
-    startMin: timeToMinutes(`${day.open}:00`),
-    endMin: timeToMinutes(`${day.close}:00`),
-  };
+  return openingWindowFromBranch(branch, date);
 }
 
 async function scheduleWindow({ tenantId, branchId, serviceId, date, conn } = {}) {
@@ -305,17 +339,16 @@ async function scheduleWindow({ tenantId, branchId, serviceId, date, conn } = {}
       conn,
     );
 
-  let windowStart = 9 * 60;
-  let windowEnd = 19 * 60;
+  const hours = await openingWindow({ tenantId, branchId, date, conn });
+  if (hours.closed) return { closed: true, windowStart: hours.startMin, windowEnd: hours.endMin };
+
+  let windowStart = hours.startMin ?? 6 * 60;
+  let windowEnd = hours.endMin ?? (21 * 60 + 30);
   if (schedules.length) {
-    windowStart = Math.min(...schedules.map((row) => timeToMinutes(row.start_time)));
-    windowEnd = Math.max(...schedules.map((row) => timeToMinutes(row.end_time)));
+    windowStart = Math.max(windowStart, Math.min(...schedules.map((row) => timeToMinutes(row.start_time))));
+    windowEnd = Math.min(windowEnd, Math.max(...schedules.map((row) => timeToMinutes(row.end_time))));
   }
 
-  const hours = await openingWindow({ tenantId, branchId, date, conn });
-  if (hours.closed) return { closed: true, windowStart, windowEnd };
-  if (hours.startMin != null) windowStart = Math.max(windowStart, hours.startMin);
-  if (hours.endMin != null) windowEnd = Math.min(windowEnd, hours.endMin);
   return { closed: windowEnd <= windowStart, windowStart, windowEnd };
 }
 
@@ -337,6 +370,7 @@ async function listOpenSlots({
     time: '12:00:00',
     bookingSource,
     conn,
+    enforceBusinessHours: false,
   });
   if (!preview.ok && preview.reason !== 'OUTSIDE_BOOKING_WINDOW') {
     return { ok: false, reason: preview.reason, slots: [], durationMinutes: null, qualifiedCount: 0 };
@@ -350,7 +384,7 @@ async function listOpenSlots({
   }
 
   const slots = [];
-  for (let minute = window.windowStart; minute + duration <= window.windowEnd; minute += stepMinutes) {
+  for (let minute = window.windowStart + FIRST_BOOKING_OFFSET_MINUTES; minute + duration <= window.windowEnd; minute += stepMinutes) {
     const time = minutesToTime(minute);
     const staffRows = await listStaffForSlot({
       tenantId,

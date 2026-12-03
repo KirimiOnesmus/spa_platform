@@ -12,12 +12,17 @@ const WEEKDAYS = [
 
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 
-function defaultDay() {
-  return { open: '08:00', close: '20:00', closed: false };
+function defaultDay(key) {
+  return key === 'sun'
+    ? { open: '08:00', close: '19:30', closed: false }
+    : { open: '06:00', close: '21:30', closed: false };
 }
 
 function defaultOpeningHours() {
-  return Object.fromEntries(WEEKDAYS.map((day) => [day.key, defaultDay()]));
+  return {
+    ...Object.fromEntries(WEEKDAYS.map((day) => [day.key, defaultDay(day.key)])),
+    holidayCountry: 'KE',
+  };
 }
 
 function parseTime(value, fallback) {
@@ -25,12 +30,13 @@ function parseTime(value, fallback) {
   return TIME.test(raw) ? raw : fallback;
 }
 
-function normalizeDay(input) {
+function normalizeDay(input, key) {
   const src = input && typeof input === 'object' ? input : {};
+  const fallback = defaultDay(key);
   const closed = Boolean(src.closed);
   return {
-    open: parseTime(src.open, '08:00'),
-    close: parseTime(src.close, '20:00'),
+    open: parseTime(src.open, fallback.open),
+    close: parseTime(src.close, fallback.close),
     closed,
   };
 }
@@ -46,8 +52,11 @@ function parseOpeningHours(raw) {
   }
   const base = defaultOpeningHours();
   if (!source || typeof source !== 'object') return base;
+  if (typeof source.holidayCountry === 'string' && /^[A-Z]{2}$/.test(source.holidayCountry)) {
+    base.holidayCountry = source.holidayCountry;
+  }
   for (const day of WEEKDAYS) {
-    if (source[day.key] !== undefined) base[day.key] = normalizeDay(source[day.key]);
+    if (source[day.key] !== undefined) base[day.key] = normalizeDay(source[day.key], day.key);
   }
   return base;
 }

@@ -8,12 +8,17 @@ const WEEKDAYS = [
   { key: 'sun', label: 'Sunday' },
 ]
 
-function defaultDay() {
-  return { open: '08:00', close: '20:00', closed: false }
+function defaultDay(key) {
+  return key === 'sun'
+    ? { open: '08:00', close: '19:30', closed: false }
+    : { open: '06:00', close: '21:30', closed: false }
 }
 
 export function defaultOpeningHours() {
-  return Object.fromEntries(WEEKDAYS.map((day) => [day.key, defaultDay()]))
+  return {
+    ...Object.fromEntries(WEEKDAYS.map((day) => [day.key, defaultDay(day.key)])),
+    holidayCountry: 'KE',
+  }
 }
 
 export function parseOpeningHours(raw) {
@@ -23,12 +28,15 @@ export function parseOpeningHours(raw) {
   }
   const base = defaultOpeningHours()
   if (!source || typeof source !== 'object') return base
+  if (typeof source.holidayCountry === 'string' && /^[A-Z]{2}$/.test(source.holidayCountry)) {
+    base.holidayCountry = source.holidayCountry
+  }
   for (const day of WEEKDAYS) {
     const row = source[day.key]
     if (!row || typeof row !== 'object') continue
     base[day.key] = {
-      open: String(row.open || '08:00').slice(0, 5),
-      close: String(row.close || '20:00').slice(0, 5),
+      open: String(row.open || defaultDay(day.key).open).slice(0, 5),
+      close: String(row.close || defaultDay(day.key).close).slice(0, 5),
       closed: Boolean(row.closed),
     }
   }

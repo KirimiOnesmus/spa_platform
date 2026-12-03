@@ -4,6 +4,7 @@ const Joi = require('joi');
 const { BRANCH_TYPE } = require('../../config/constants');
 
 const LOCATION_TYPES = Object.values(BRANCH_TYPE);
+const HOLIDAY_COUNTRIES = ['KE', 'UG', 'TZ', 'RW', 'ZA', 'GB', 'US', 'CA'];
 
 const imageUrl = Joi.string().max(400000).allow('', null)
   .custom((value, helpers) => {
@@ -14,12 +15,13 @@ const imageUrl = Joi.string().max(400000).allow('', null)
   .messages({ 'any.invalid': 'Banner must be an uploaded image or URL' });
 
 const dayHours = Joi.object({
-  open: Joi.string().pattern(/^([01]\d|2[0-3]):[0-5]\d$/).default('08:00'),
-  close: Joi.string().pattern(/^([01]\d|2[0-3]):[0-5]\d$/).default('20:00'),
+  open: Joi.string().pattern(/^([01]\d|2[0-3]):[0-5]\d$/),
+  close: Joi.string().pattern(/^([01]\d|2[0-3]):[0-5]\d$/),
   closed: Joi.boolean().default(false),
 });
 
 const openingHours = Joi.object({
+  holidayCountry: Joi.string().uppercase().valid(...HOLIDAY_COUNTRIES).default('KE'),
   mon: dayHours,
   tue: dayHours,
   wed: dayHours,
