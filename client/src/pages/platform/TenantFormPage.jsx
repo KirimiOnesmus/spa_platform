@@ -29,6 +29,7 @@ const EMPTY = {
   primaryColor: "",
   secondaryColor: "",
   logoPath: "",
+  websiteOrigin: "",
   owner: null,
   branches: [],
   paymentAccounts: [],
@@ -54,6 +55,7 @@ function toForm(data) {
     primaryColor: tenant.primary_color ?? "",
     secondaryColor: tenant.secondary_color ?? "",
     logoPath: tenant.logo_path ?? "",
+    websiteOrigin: tenant.website_origin ?? "",
     owner,
 
     branches: (data?.branches ?? []).map((branch) => ({
@@ -236,6 +238,7 @@ export default function TenantFormPage() {
       };
 
       if (editMode) {
+        payload.websiteOrigin = form.websiteOrigin || "";
 
         if (form.owner?.userId) {
           payload.owner = {
@@ -427,6 +430,20 @@ export default function TenantFormPage() {
                 }
               />
             </FormField>
+
+            {editMode && (
+              <FormField
+                label="Website origin"
+                hint="Allow this tenant's website to call the API. Enter its exact HTTPS origin, such as https://royal-beauty-hub.netlify.app."
+              >
+                <Input
+                  type="url"
+                  value={form.websiteOrigin}
+                  onChange={(e) => setField("websiteOrigin", e.target.value)}
+                  placeholder="https://your-site.netlify.app"
+                />
+              </FormField>
+            )}
 
             <FormField label="Logo path / URL">
               <Input

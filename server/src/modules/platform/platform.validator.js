@@ -28,6 +28,7 @@ const updateTenant = Joi.object({
   primaryColor:     Joi.string().pattern(/^#[0-9A-Fa-f]{6}$/).allow(null, ''),
   secondaryColor:   Joi.string().pattern(/^#[0-9A-Fa-f]{6}$/).allow(null, ''),
   logoPath:         Joi.string().max(255).allow(null, ''),
+  websiteOrigin:    Joi.string().trim().uri({ scheme: ['http', 'https'] }).allow('', null).max(255),
   owner: Joi.object({
     userId: Joi.string().uuid().required(),
     name: Joi.string().trim().min(2).max(150),
@@ -121,6 +122,7 @@ const provisionTenant = Joi.object({
     name:             Joi.string().trim().min(2).max(150).required(),
     slug:             Joi.string().lowercase().trim().pattern(/^[a-z0-9-]+$/).min(2).max(100).required(),
     subscriptionPlan: Joi.string().valid('starter', 'professional', 'enterprise').required(),
+    websiteOrigin:    Joi.string().trim().uri({ scheme: ['http', 'https'] }).allow('', null).max(255),
     status:           Joi.string().valid('trial', 'active').default('trial'),
     defaultTimezone:  Joi.string().max(50).default('Africa/Nairobi'),
     primaryColor:     Joi.string().pattern(/^#[0-9A-Fa-f]{6}$/).allow(null, ''),

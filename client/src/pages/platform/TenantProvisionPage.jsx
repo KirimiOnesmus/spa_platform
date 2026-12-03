@@ -41,6 +41,7 @@ const initial = {
     name: "",
     slug: "",
     subscriptionPlan: "starter",
+    websiteOrigin: "",
     status: "trial",
     defaultTimezone: "Africa/Nairobi",
     ...pickBrandPalette(),
@@ -430,6 +431,18 @@ export default function TenantProvisionPage() {
                 <option value="trial">Trial</option>
                 <option value="active">Active</option>
               </Select>
+            </FormField>
+
+            <FormField
+              label="Website origin"
+              hint="Optional. Enter the exact frontend origin, such as https://royal-beauty-hub.netlify.app, to allow its website catalogue and chat requests."
+            >
+              <Input
+                type="url"
+                value={form.tenant.websiteOrigin}
+                onChange={(e) => setTenant("websiteOrigin", e.target.value)}
+                placeholder="https://your-site.netlify.app"
+              />
             </FormField>
 
             <FormField label="Default timezone">

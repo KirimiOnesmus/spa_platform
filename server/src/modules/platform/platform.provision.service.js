@@ -4,6 +4,7 @@ const db = require('../../config/database');
 const { generateId, encrypt } = require('../../utils/crypto');
 const { hashPassword } = require('../../utils/password');
 const { enqueueWrite } = require('../../utils/dualWrite');
+const { parseOrigin, invalidateWebsiteOriginCache } = require('../../utils/corsOrigins');
 
 function isDuplicateError(err) {
   return err?.code === 'ER_DUP_ENTRY';
@@ -105,6 +106,18 @@ async function provisionTenant(body, actingUserId) {
         },
         primaryKey: ids.tenantId, tenantId: ids.tenantId,
       });
+
+      const websiteOrigin = parseOrigin(tenant.websiteOrigin);
+      if (websiteOrigin) {
+        await db.query(
+          `INSERT INTO tenant_settings (setting_id, tenant_id, setting_key, setting_value, updated_by)
+           VALUES (?, ?, 'website_origin', ?, ?)
+           ON CONFLICT (tenant_id, setting_key) WHERE branch_id IS NULL
+           DO UPDATE SET setting_value = EXCLUDED.setting_value, updated_by = EXCLUDED.updated_by`,
+          [generateId(), ids.tenantId, websiteOrigin, actingUserId],
+          conn,
+        );
+      }
 
       if (branch?.enabled) {
         await db.query(
@@ -226,6 +239,7 @@ async function provisionTenant(body, actingUserId) {
 
   // Secondary-store writes happen only after the PostgreSQL transaction commits.
   for (const write of mirrorWrites) enqueueWrite(write);
+  if (parseOrigin(tenant.websiteOrigin)) invalidateWebsiteOriginCache();
 
   return {
     success: true,

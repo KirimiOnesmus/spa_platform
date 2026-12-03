@@ -177,7 +177,7 @@ async function findDetailsById(tenantId) {
 
   if (!tenant) return null;
 
-  const [branches, users, paymentAccounts, metrics] = await Promise.all([
+  const [branches, users, paymentAccounts, metrics, websiteOrigin] = await Promise.all([
     db.query(
       `SELECT branch_id, name, location_type, address, town, phone, email, timezone,
               min_advance_notice_hours, max_advance_booking_days,
@@ -213,7 +213,14 @@ async function findDetailsById(tenantId) {
          (SELECT COALESCE(SUM(amount), 0) FROM payments WHERE tenant_id = ? AND status = 'confirmed') AS total_revenue`,
       [tenantId, tenantId, tenantId, tenantId, tenantId, tenantId],
     ),
+    db.queryOne(
+      `SELECT setting_value FROM tenant_settings
+        WHERE tenant_id = ? AND setting_key = 'website_origin' AND branch_id IS NULL`,
+      [tenantId],
+    ),
   ]);
+
+  tenant.website_origin = websiteOrigin?.setting_value ?? '';
 
   return { tenant, owner: tenant.owner_id ? {
     id: tenant.owner_id,
@@ -226,7 +233,7 @@ async function findDetailsById(tenantId) {
 }
 
 
-async function updateManagementPackage(tenantId, { tenantFields = {}, owner, branches, paymentAccounts, actingUserId }) {
+async function updateManagementPackage(tenantId, { tenantFields = {}, owner, branches, paymentAccounts, websiteOrigin, actingUserId }) {
   const { encrypt } = require('../utils/crypto');
   const { hashPassword } = require('../utils/password');
   const mirrorWrites = [];
@@ -247,6 +254,18 @@ async function updateManagementPackage(tenantId, { tenantFields = {}, owner, bra
       const values = tenantEntries.map(([, value]) => value);
       await db.query(`UPDATE tenants SET ${updates}, updated_at = NOW() WHERE tenant_id = ?`, [...values, tenantId], conn);
       mirrorWrites.push({ collection: 'tenants', operation: 'UPDATE', payload: { tenant_id: tenantId, ...tenantFields }, primaryKey: tenantId, tenantId });
+    }
+
+    if (websiteOrigin !== undefined) {
+      const origin = require('../utils/corsOrigins').parseOrigin(websiteOrigin) || '';
+      await db.query(
+        `INSERT INTO tenant_settings (setting_id, tenant_id, setting_key, setting_value, updated_by)
+         VALUES (?, ?, 'website_origin', ?, ?)
+         ON CONFLICT (tenant_id, setting_key) WHERE branch_id IS NULL
+         DO UPDATE SET setting_value = EXCLUDED.setting_value, updated_by = EXCLUDED.updated_by`,
+        [generateId(), tenantId, origin, actingUserId],
+        conn,
+      );
     }
 
     if (owner) {
@@ -346,6 +365,7 @@ async function updateManagementPackage(tenantId, { tenantFields = {}, owner, bra
   });
 
   for (const write of mirrorWrites) enqueueWrite(write);
+  if (websiteOrigin !== undefined) require('../utils/corsOrigins').invalidateWebsiteOriginCache();
   return result;
 }
 
