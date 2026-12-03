@@ -1,4 +1,5 @@
 import { parseOpeningHours } from '../../lib/openingHours'
+import { Select } from './FormField'
 
 const WEEKDAYS = [
   { key: 'mon', label: 'Monday' },
@@ -19,6 +20,24 @@ export function OpeningHoursEditor({ value, onChange }) {
 
   return (
     <div className="space-y-2">
+      <div className="grid gap-2 sm:grid-cols-[12rem_1fr] sm:items-center">
+        <label className="text-xs text-slate-400" htmlFor="holiday-country">Public holiday calendar</label>
+        <Select
+          id="holiday-country"
+          value={hours.holidayCountry}
+          onChange={(event) => onChange({ ...hours, holidayCountry: event.target.value })}
+        >
+          <option value="KE">Kenya</option>
+          <option value="UG">Uganda</option>
+          <option value="TZ">Tanzania</option>
+          <option value="RW">Rwanda</option>
+          <option value="ZA">South Africa</option>
+          <option value="GB">United Kingdom</option>
+          <option value="US">United States</option>
+          <option value="CA">Canada</option>
+        </Select>
+      </div>
+      <p className="text-xs text-slate-500">Public holidays follow Sunday’s opening hours. Bookings begin 30 minutes after opening.</p>
       {WEEKDAYS.map((day) => {
         const row = hours[day.key]
         return (
