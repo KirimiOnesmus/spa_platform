@@ -457,7 +457,7 @@ async function getCatalogueBySlug(ctx) {
               AND (NOT EXISTS (SELECT 1 FROM promotion_service_rules x WHERE x.promotion_id = pr.promotion_id)
                    OR EXISTS (SELECT 1 FROM promotion_service_rules x WHERE x.promotion_id = pr.promotion_id AND x.service_id = s.service_id))
             ORDER BY pr.discount_value DESC LIMIT 1
-         ) promo ON TRUE
+         ) promo ON (1 = 1)
         WHERE s.tenant_id = ? AND s.is_active = 1
         ORDER BY s.display_order ASC, s.name ASC`,
       [tenant.tenant_id],
@@ -486,7 +486,7 @@ async function getCatalogueBySlug(ctx) {
               AND (NOT EXISTS (SELECT 1 FROM promotion_product_rules x WHERE x.promotion_id = pr.promotion_id)
                    OR EXISTS (SELECT 1 FROM promotion_product_rules x WHERE x.promotion_id = pr.promotion_id AND x.product_id = p.product_id))
             ORDER BY pr.discount_value DESC LIMIT 1
-         ) promo ON TRUE
+         ) promo ON (1 = 1)
         WHERE p.tenant_id = ? AND p.is_active = 1
         ORDER BY p.name ASC`,
       [tenant.tenant_id],

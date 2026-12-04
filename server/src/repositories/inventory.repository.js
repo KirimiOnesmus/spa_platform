@@ -21,7 +21,7 @@ async function findProductById(productId) {
             AND (NOT EXISTS (SELECT 1 FROM promotion_product_rules x WHERE x.promotion_id = pr.promotion_id)
                  OR EXISTS (SELECT 1 FROM promotion_product_rules x WHERE x.promotion_id = pr.promotion_id AND x.product_id = p.product_id))
           ORDER BY pr.discount_value DESC LIMIT 1
-       ) promo ON TRUE
+       ) promo ON (1 = 1)
        LEFT JOIN inventory i           ON i.product_id   = p.product_id
                                       AND i.tenant_id    = p.tenant_id
       WHERE p.product_id = ?`,
@@ -91,7 +91,7 @@ async function findProductsByTenant(tenantId, { categoryId, branchId, stockStatu
               AND (NOT EXISTS (SELECT 1 FROM promotion_product_rules x WHERE x.promotion_id = pr.promotion_id)
                    OR EXISTS (SELECT 1 FROM promotion_product_rules x WHERE x.promotion_id = pr.promotion_id AND x.product_id = p.product_id))
             ORDER BY pr.discount_value DESC LIMIT 1
-         ) promo ON TRUE
+         ) promo ON (1 = 1)
          LEFT JOIN inventory i           ON i.product_id   = p.product_id
                                         AND i.tenant_id    = p.tenant_id
          ${stockJoin}
