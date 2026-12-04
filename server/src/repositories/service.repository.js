@@ -30,7 +30,7 @@ async function findById(serviceId) {
             AND (NOT EXISTS (SELECT 1 FROM promotion_service_rules x WHERE x.promotion_id = pr.promotion_id)
                  OR EXISTS (SELECT 1 FROM promotion_service_rules x WHERE x.promotion_id = pr.promotion_id AND x.service_id = s.service_id))
           ORDER BY pr.discount_value DESC LIMIT 1
-       ) promo ON TRUE
+       ) promo ON (1 = 1)
       WHERE s.service_id = ?`,
     [serviceId],
   );
@@ -76,7 +76,7 @@ async function findByTenant(
               AND (NOT EXISTS (SELECT 1 FROM promotion_service_rules x WHERE x.promotion_id = pr.promotion_id)
                    OR EXISTS (SELECT 1 FROM promotion_service_rules x WHERE x.promotion_id = pr.promotion_id AND x.service_id = s.service_id))
             ORDER BY pr.discount_value DESC LIMIT 1
-         ) promo ON TRUE
+         ) promo ON (1 = 1)
          ${where}
         ORDER BY s.display_order ASC, s.name ASC
         LIMIT ? OFFSET ?`,
