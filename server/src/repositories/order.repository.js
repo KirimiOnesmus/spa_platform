@@ -10,7 +10,11 @@ async function findById(orderId, tenantId, { includeItems = true } = {}) {
     `SELECT o.*,
             ci.name   AS customer_name,
             ci.phone  AS customer_phone,
-            b.name    AS branch_name
+            b.name    AS branch_name,
+            b.address AS branch_address,
+            b.town    AS branch_town,
+            b.phone   AS branch_phone,
+            b.email   AS branch_email
        FROM orders o
        JOIN tenant_customers tc    ON tc.tenant_customer_id = o.tenant_customer_id
        JOIN customer_identities ci ON ci.customer_id        = tc.customer_id
