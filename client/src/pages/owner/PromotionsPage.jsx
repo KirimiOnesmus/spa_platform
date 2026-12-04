@@ -1,50 +1,21 @@
 import { useCallback, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { RiAddLine, RiPercentLine } from 'react-icons/ri'
 import { TableShell, Table } from '../../components/ui/DataTable'
 import Button from '../../components/ui/Button'
 import PageHeader from '../../components/ui/PageHeader'
 import StatusBadge from '../../components/ui/StatusBadge'
 import { EmptyState, ErrorState, LoadingState } from '../../components/ui/States'
-import { FormField, Input, Select, Textarea } from '../../components/ui/FormField'
-import Modal from '../../components/ui/Modal'
 import { promotionsApi } from '../../lib/api'
 import { formatDate } from '../../lib/owner'
 import { useServerList } from '../../lib/useServerList'
 
-const EMPTY = {
-  name: '', description: '', promoCode: '', discountType: 'percentage', discountValue: 10,
-  validFrom: new Date().toISOString().slice(0, 10), validTo: new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10), appliesTo: 'all',
-}
-
 export default function PromotionsPage() {
+  const navigate = useNavigate()
   const [search, setSearch] = useState('')
-  const [form, setForm] = useState(null)
-  const [busy, setBusy] = useState(false)
 
   const fetchPage = useCallback((params) => promotionsApi.list(params), [])
-  const { rows, loading, error, setError, reload: load, pagination } = useServerList(fetchPage, { search: search.trim() }, (items) => items.map((r) => ({ ...r, id: r.promotion_id })))
-
-  async function save(event) {
-    event.preventDefault()
-    setBusy(true)
-    try {
-      const body = {
-        ...form,
-        discountValue: Number(form.discountValue),
-        validFrom: `${form.validFrom}T00:00:00.000Z`,
-        validTo: `${form.validTo}T23:59:59.000Z`,
-        promoCode: form.promoCode || undefined,
-      }
-      if (form.promotion_id) await promotionsApi.update(form.promotion_id, { name: body.name, description: body.description, discountValue: body.discountValue, validFrom: body.validFrom, validTo: body.validTo, isActive: true })
-      else await promotionsApi.create(body)
-      setForm(null)
-      await load()
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Could not save promotion')
-    } finally {
-      setBusy(false)
-    }
-  }
+  const { rows, loading, error, pagination } = useServerList(fetchPage, { search: search.trim() }, (items) => items.map((r) => ({ ...r, id: r.promotion_id })))
 
   const cols = [
     { key: 'name', label: 'Promotion', priority: 'primary', mobileSlot: 'title', render: (r) => <span className="font-medium text-slate-200">{r.name}</span> },
@@ -61,38 +32,12 @@ export default function PromotionsPage() {
       <PageHeader
         title="Promotions"
         lede="Codes and discounts. Personal customer rewards also appear here."
-        actions={<Button icon={RiAddLine} onClick={() => setForm({ ...EMPTY })}>Add promotion</Button>}
+        actions={<Button icon={RiAddLine} onClick={() => navigate('/app/promotions/new')}>Add promotion</Button>}
       />
       {error && <ErrorState message={error.message || error} />}
       <TableShell search={search} onSearch={setSearch}>
         {rows.length === 0 ? <EmptyState icon={RiPercentLine} title="No promotions yet." /> : <Table cols={cols} rows={rows} pagination={pagination} />}
       </TableShell>
-      {form && (
-        <Modal title="New promotion" eyebrow="Revenue" onClose={() => setForm(null)}>
-          <form className="space-y-4" onSubmit={save}>
-            <FormField label="Name" required><Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required /></FormField>
-            <FormField label="Promo code"><Input value={form.promoCode} onChange={(e) => setForm({ ...form, promoCode: e.target.value.toUpperCase() })} /></FormField>
-            <div className="grid grid-cols-2 gap-3">
-              <FormField label="Type">
-                <Select value={form.discountType} onChange={(e) => setForm({ ...form, discountType: e.target.value })}>
-                  <option value="percentage">Percentage</option>
-                  <option value="fixed">Fixed</option>
-                </Select>
-              </FormField>
-              <FormField label="Value"><Input type="number" min="0" value={form.discountValue} onChange={(e) => setForm({ ...form, discountValue: e.target.value })} /></FormField>
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <FormField label="From"><Input type="date" value={form.validFrom} onChange={(e) => setForm({ ...form, validFrom: e.target.value })} /></FormField>
-              <FormField label="To"><Input type="date" value={form.validTo} onChange={(e) => setForm({ ...form, validTo: e.target.value })} /></FormField>
-            </div>
-            <FormField label="Description"><Textarea value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></FormField>
-            <div className="flex justify-end gap-2">
-              <Button type="button" variant="ghost" onClick={() => setForm(null)}>Cancel</Button>
-              <Button type="submit" loading={busy}>Save</Button>
-            </div>
-          </form>
-        </Modal>
-      )}
     </div>
   )
 }

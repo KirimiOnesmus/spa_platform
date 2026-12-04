@@ -22,6 +22,7 @@ import ServicesPage from './pages/owner/ServicesPage'
 import CustomersPage from './pages/owner/CustomersPage'
 import OrdersPage from './pages/owner/OrdersPage'
 import InventoryPage from './pages/owner/InventoryPage'
+import StockAdjustmentPage from './pages/owner/StockAdjustmentPage'
 import AnalyticsPage from './pages/owner/AnalyticsPage'
 import AppointmentDetailsPage from './pages/owner/AppointmentDetailsPage'
 import CustomerDetailsPage from './pages/owner/CustomerDetailsPage'
@@ -29,6 +30,7 @@ import ServiceDetailsPage from './pages/owner/ServiceDetailsPage'
 import ServiceFormPage from './pages/owner/ServiceFormPage'
 import PackageFormPage from './pages/owner/PackageFormPage'
 import ProductFormPage from './pages/owner/ProductFormPage'
+import ProductCategoryFormPage from './pages/owner/ProductCategoryFormPage'
 import OrderDetailsPage from './pages/owner/OrderDetailsPage'
 import PackagesPage from './pages/owner/PackagesPage'
 import ProductsPage from './pages/owner/ProductsPage'
@@ -37,6 +39,8 @@ import CreateTransferPage from './pages/owner/CreateTransferPage'
 import TransferDetailsPage from './pages/owner/TransferDetailsPage'
 import PaymentsPage from './pages/owner/PaymentsPage'
 import PromotionsPage from './pages/owner/PromotionsPage'
+import ItemPromotionPage from './pages/owner/ItemPromotionPage'
+import PromotionFormPage from './pages/owner/PromotionFormPage'
 import ReviewsPage from './pages/owner/ReviewsPage'
 import SettingsPage from './pages/owner/SettingsPage'
 import ConversationsPage from './pages/owner/ConversationsPage'
@@ -159,9 +163,13 @@ export default function App() {
         <Route path="/app/products" element={<AppShell roles={OWNER_MANAGER} />}>
           <Route index element={<ProductsPage />} />
           <Route path="new" element={<ProductFormPage />} />
+          <Route path="categories/new" element={<ProductCategoryFormPage />} />
           <Route path=":productId" element={<ProductFormPage />} />
         </Route>
-        <Route path="/app/inventory" element={<AppShell roles={OWNER_MANAGER}><InventoryPage /></AppShell>} />
+        <Route path="/app/inventory" element={<AppShell roles={OWNER_MANAGER} />}>
+          <Route index element={<InventoryPage />} />
+          <Route path=":productId/adjust" element={<StockAdjustmentPage />} />
+        </Route>
         <Route path="/app/transfers" element={<AppShell roles={[...OWNER_MANAGER, ROLES.DISPATCH]}><TransfersPage /></AppShell>} />
         <Route path="/app/transfers/new" element={<AppShell roles={[...OWNER_MANAGER, ROLES.DISPATCH]}><CreateTransferPage /></AppShell>} />
         <Route path="/app/transfers/:transferId" element={<AppShell roles={[...OWNER_MANAGER, ROLES.DISPATCH]}><TransferDetailsPage /></AppShell>} />
@@ -169,6 +177,8 @@ export default function App() {
         <Route path="/app/orders/:orderId" element={<AppShell roles={[...OWNER_MANAGER, ROLES.DISPATCH]}><OrderDetailsPage /></AppShell>} />
         <Route path="/app/payments" element={<AppShell roles={OWNER_MANAGER}><PaymentsPage /></AppShell>} />
         <Route path="/app/promotions" element={<AppShell roles={OWNER_ONLY}><PromotionsPage /></AppShell>} />
+        <Route path="/app/promotions/new" element={<AppShell roles={OWNER_ONLY}><PromotionFormPage /></AppShell>} />
+        <Route path="/app/promotions/items/:itemType/:itemId" element={<AppShell roles={OWNER_ONLY}><ItemPromotionPage /></AppShell>} />
         <Route path="/app/reviews" element={<AppShell roles={OWNER_ONLY}><ReviewsPage /></AppShell>} />
         <Route path="/app/analytics" element={<AppShell roles={OWNER_MANAGER}><AnalyticsPage /></AppShell>} />
         <Route path="/app/reports" element={<AppShell roles={[ROLES.DISPATCH, ROLES.STAFF]}><MyReportsPage /></AppShell>} />
