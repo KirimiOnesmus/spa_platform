@@ -38,6 +38,7 @@ import TransfersPage from './pages/owner/TransfersPage'
 import CreateTransferPage from './pages/owner/CreateTransferPage'
 import TransferDetailsPage from './pages/owner/TransferDetailsPage'
 import PaymentsPage from './pages/owner/PaymentsPage'
+import PaymentReceiptPage from './pages/owner/PaymentReceiptPage'
 import PromotionsPage from './pages/owner/PromotionsPage'
 import ItemPromotionPage from './pages/owner/ItemPromotionPage'
 import PromotionFormPage from './pages/owner/PromotionFormPage'
@@ -175,7 +176,10 @@ export default function App() {
         <Route path="/app/transfers/:transferId" element={<AppShell roles={[...OWNER_MANAGER, ROLES.DISPATCH]}><TransferDetailsPage /></AppShell>} />
         <Route path="/app/orders" element={<AppShell roles={OWNER_MANAGER}><OrdersPage /></AppShell>} />
         <Route path="/app/orders/:orderId" element={<AppShell roles={[...OWNER_MANAGER, ROLES.DISPATCH]}><OrderDetailsPage /></AppShell>} />
-        <Route path="/app/payments" element={<AppShell roles={OWNER_MANAGER}><PaymentsPage /></AppShell>} />
+        <Route path="/app/payments" element={<AppShell roles={OWNER_MANAGER} />}>
+          <Route index element={<PaymentsPage />} />
+          <Route path=":paymentId/receipt" element={<PaymentReceiptPage />} />
+        </Route>
         <Route path="/app/promotions" element={<AppShell roles={OWNER_ONLY}><PromotionsPage /></AppShell>} />
         <Route path="/app/promotions/new" element={<AppShell roles={OWNER_ONLY}><PromotionFormPage /></AppShell>} />
         <Route path="/app/promotions/items/:itemType/:itemId" element={<AppShell roles={OWNER_ONLY}><ItemPromotionPage /></AppShell>} />
