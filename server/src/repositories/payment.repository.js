@@ -277,12 +277,38 @@ async function getReceipt(paymentId, tenantId) {
     `SELECT p.payment_id, p.tenant_id, p.receipt_number, p.receipt_issued_at,
             p.amount, p.currency, p.payment_method, p.payment_purpose, p.status,
             p.reference_type, p.reference_id, p.gateway_ref, p.confirmed_at,
-            p.created_at, t.name AS business_name, b.name AS branch_name,
+            p.created_at, t.name AS business_name, t.logo_path, t.primary_color, t.secondary_color,
+            b.name AS branch_name, b.address AS branch_address, b.town AS branch_town,
+            COALESCE(NULLIF(b.phone, ''), owner.phone) AS shop_phone,
+            COALESCE(NULLIF(b.email, ''), owner.email) AS shop_email,
             ci.name AS customer_name, ci.phone AS customer_phone,
-            COALESCE(s.name, o.order_type, INITCAP(p.reference_type)) AS item_description
+            COALESCE(s.name, o.order_type, INITCAP(p.reference_type)) AS item_description,
+            a.booking_source AS appointment_type,
+            COALESCE(a.price, o.total_amount, p.amount) AS invoice_total,
+            COALESCE(a.price, o.subtotal, p.amount) AS subtotal,
+            0::numeric AS tax_amount,
+            CASE
+              WHEN p.reference_type = 'appointment' THEN jsonb_build_array(jsonb_build_object(
+                'description', COALESCE(s.name, 'Appointment service'), 'quantity', 1,
+                'rate', COALESCE(a.price, p.amount), 'amount', COALESCE(a.price, p.amount)))
+              WHEN p.reference_type = 'order' THEN COALESCE((
+                SELECT jsonb_agg(jsonb_build_object('description', pr.name, 'quantity', oi.quantity,
+                  'rate', oi.unit_price, 'amount', oi.total_price) ORDER BY oi.created_at)
+                  FROM order_items oi JOIN products pr ON pr.product_id = oi.product_id
+                 WHERE oi.order_id = o.order_id
+              ), '[]'::jsonb)
+              ELSE jsonb_build_array(jsonb_build_object(
+                'description', COALESCE(s.name, o.order_type, INITCAP(p.reference_type)),
+                'quantity', 1, 'rate', p.amount, 'amount', p.amount))
+            END AS line_items
        FROM payments p
        JOIN tenants t ON t.tenant_id = p.tenant_id
        LEFT JOIN branches b ON b.branch_id = p.branch_id AND b.tenant_id = p.tenant_id
+       LEFT JOIN LATERAL (
+         SELECT u.phone, u.email FROM users u
+          WHERE u.tenant_id = p.tenant_id AND u.role = 'owner'
+          ORDER BY u.created_at ASC LIMIT 1
+       ) owner ON (1 = 1)
        LEFT JOIN tenant_customers tc ON tc.tenant_customer_id = p.tenant_customer_id AND tc.tenant_id = p.tenant_id
        LEFT JOIN customer_identities ci ON ci.customer_id = tc.customer_id
        LEFT JOIN appointments a ON p.reference_type = 'appointment' AND a.appointment_id = p.reference_id AND a.tenant_id = p.tenant_id
