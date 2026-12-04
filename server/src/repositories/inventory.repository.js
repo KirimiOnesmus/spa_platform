@@ -6,56 +6,111 @@ const { generateId }   = require('../utils/crypto');
 
 
 async function findProductById(productId) {
-  return db.queryOne(
+  const product = await db.queryOne(
     `SELECT p.*, pc.name AS category_name,
+            promo.discount_value AS promotion_percent,
+            CASE WHEN promo.discount_value IS NULL THEN p.unit_price ELSE ROUND(p.unit_price * (100 - promo.discount_value) / 100.0, 2) END AS current_price,
             i.quantity, i.low_stock_threshold
        FROM products p
        LEFT JOIN product_categories pc ON pc.category_id = p.category_id
+       LEFT JOIN LATERAL (
+         SELECT pr.discount_value FROM promotions pr
+          WHERE pr.tenant_id = p.tenant_id AND pr.is_active = 1 AND pr.discount_type = 'percentage'
+            AND pr.applies_to IN ('all','products') AND pr.branch_id IS NULL
+            AND pr.valid_from <= CURRENT_TIMESTAMP AND pr.valid_to >= CURRENT_TIMESTAMP
+            AND (NOT EXISTS (SELECT 1 FROM promotion_product_rules x WHERE x.promotion_id = pr.promotion_id)
+                 OR EXISTS (SELECT 1 FROM promotion_product_rules x WHERE x.promotion_id = pr.promotion_id AND x.product_id = p.product_id))
+          ORDER BY pr.discount_value DESC LIMIT 1
+       ) promo ON TRUE
        LEFT JOIN inventory i           ON i.product_id   = p.product_id
                                       AND i.tenant_id    = p.tenant_id
       WHERE p.product_id = ?`,
     [productId],
   );
+  if (!product) return null;
+  const [images, stocks] = await Promise.all([
+    db.query('SELECT image_id, image_url, display_order FROM product_images WHERE product_id = ? AND tenant_id = ? ORDER BY display_order', [productId, product.tenant_id]),
+    db.query(`SELECT bi.branch_inventory_id, bi.branch_id, b.name AS branch_name, bi.quantity, bi.low_stock_threshold
+      FROM branch_inventory bi LEFT JOIN branches b ON b.branch_id = bi.branch_id
+      WHERE bi.product_id = ? AND bi.tenant_id = ? ORDER BY b.name NULLS FIRST`, [productId, product.tenant_id]),
+  ]);
+  return { ...product, images: images.map((image) => image.image_url), stockByBranch: stocks };
 }
 
-async function findProductsByTenant(tenantId, { categoryId, sku, search, activeOnly = true, page = 1, limit = 20 } = {}) {
+async function listProductCategories(tenantId) {
+  return db.query(`SELECT category_id, name, description, display_order
+    FROM product_categories WHERE tenant_id = ? AND is_active = 1 ORDER BY display_order, name`, [tenantId]);
+}
+
+async function createProductCategory(tenantId, { name, description, displayOrder = 0 }) {
+  const categoryId = generateId();
+  await db.query(`INSERT INTO product_categories (category_id, tenant_id, name, description, display_order)
+    VALUES (?, ?, ?, ?, ?)`, [categoryId, tenantId, name, description ?? null, displayOrder]);
+  return categoryId;
+}
+
+async function findProductCategoryById(categoryId, tenantId) {
+  return db.queryOne('SELECT category_id FROM product_categories WHERE category_id = ? AND tenant_id = ? AND is_active = 1', [categoryId, tenantId]);
+}
+
+async function findProductsByTenant(tenantId, { categoryId, branchId, stockStatus, sku, search, activeOnly = true, page = 1, limit = 20 } = {}) {
   const offset     = (page - 1) * limit;
   const conditions = ['p.tenant_id = ?'];
   const params     = [tenantId];
 
   if (activeOnly)  { conditions.push('p.is_active = 1'); }
   if (categoryId)  { conditions.push('p.category_id = ?'); params.push(categoryId); }
+  const quantityExpr = branchId ? 'COALESCE(bi.quantity, 0)' : 'COALESCE(i.quantity, 0)';
+  if (stockStatus === 'in_stock') conditions.push(`${quantityExpr} > 0`);
+  if (stockStatus === 'out_of_stock') conditions.push(`${quantityExpr} <= 0`);
+  if (stockStatus === 'low_stock') conditions.push(`${quantityExpr} > 0 AND ${quantityExpr} <= COALESCE(${branchId ? 'bi.low_stock_threshold' : 'i.low_stock_threshold'}, 10)`);
   if (sku) { conditions.push('LOWER(p.sku) = LOWER(?)'); params.push(sku); }
   if (search) { conditions.push('(p.name ILIKE ? OR COALESCE(p.sku, \'\') ILIKE ?)'); params.push(`%${search}%`, `%${search}%`); }
 
   const where = `WHERE ${conditions.join(' AND ')}`;
 
+  const stockJoin = branchId
+    ? 'LEFT JOIN branch_inventory bi ON bi.product_id = p.product_id AND bi.tenant_id = p.tenant_id AND bi.branch_id = ?'
+    : '';
   const [rows, [{ total }], [summary = {}]] = await Promise.all([
     db.query(
       `SELECT p.product_id, p.tenant_id, p.category_id, p.name, p.sku,
-              p.description, p.unit_price, p.is_serialized, p.is_active,
+              p.description, p.image_url, p.unit_price, p.is_serialized, p.is_active,
               pc.name AS category_name,
-              COALESCE(i.quantity, 0)             AS quantity,
-              COALESCE(i.low_stock_threshold, 5)  AS low_stock_threshold
+              promo.discount_value AS promotion_percent,
+              CASE WHEN promo.discount_value IS NULL THEN p.unit_price ELSE ROUND(p.unit_price * (100 - promo.discount_value) / 100.0, 2) END AS current_price,
+              ${quantityExpr}                    AS quantity,
+              COALESCE(${branchId ? 'bi.low_stock_threshold' : 'i.low_stock_threshold'}, 10) AS low_stock_threshold
          FROM products p
          LEFT JOIN product_categories pc ON pc.category_id = p.category_id
+         LEFT JOIN LATERAL (
+           SELECT pr.discount_value FROM promotions pr
+            WHERE pr.tenant_id = p.tenant_id AND pr.is_active = 1 AND pr.discount_type = 'percentage'
+              AND pr.applies_to IN ('all','products') AND pr.branch_id IS NULL
+              AND pr.valid_from <= CURRENT_TIMESTAMP AND pr.valid_to >= CURRENT_TIMESTAMP
+              AND (NOT EXISTS (SELECT 1 FROM promotion_product_rules x WHERE x.promotion_id = pr.promotion_id)
+                   OR EXISTS (SELECT 1 FROM promotion_product_rules x WHERE x.promotion_id = pr.promotion_id AND x.product_id = p.product_id))
+            ORDER BY pr.discount_value DESC LIMIT 1
+         ) promo ON TRUE
          LEFT JOIN inventory i           ON i.product_id   = p.product_id
                                         AND i.tenant_id    = p.tenant_id
+         ${stockJoin}
          ${where}
         ORDER BY p.name ASC
         LIMIT ? OFFSET ?`,
-      [...params, limit, offset],
+      [...(branchId ? [branchId] : []), ...params, limit, offset],
     ),
-    db.query(`SELECT COUNT(*) AS total FROM products p ${where}`, params),
-    db.query(`SELECT COUNT(*) FILTER (WHERE COALESCE(i.quantity, 0) <= COALESCE(i.low_stock_threshold, 5)) AS low_stock
-      FROM products p LEFT JOIN inventory i ON i.product_id = p.product_id AND i.tenant_id = p.tenant_id ${where}`, params),
+    db.query(`SELECT COUNT(*) AS total FROM products p LEFT JOIN inventory i ON i.product_id = p.product_id AND i.tenant_id = p.tenant_id ${stockJoin} ${where}`, [...(branchId ? [branchId] : []), ...params]),
+    db.query(`SELECT COUNT(*) FILTER (WHERE ${quantityExpr} > 0 AND ${quantityExpr} <= COALESCE(${branchId ? 'bi.low_stock_threshold' : 'i.low_stock_threshold'}, 10)) AS low_stock
+      FROM products p LEFT JOIN inventory i ON i.product_id = p.product_id AND i.tenant_id = p.tenant_id ${stockJoin} ${where}`, [...(branchId ? [branchId] : []), ...params]),
   ]);
 
   return { rows, total, summary: { lowStock: Number(summary.low_stock ?? 0) } };
 }
 
-async function createProduct({ tenantId, categoryId, name, sku, description, unitPrice, isSerialized }) {
+async function createProduct({ tenantId, categoryId, name, sku, description, unitPrice, isSerialized, imageUrls = [], initialQuantity = 0, branchId, createdBy }) {
   const productId = generateId();
+  const images = imageUrls.slice(0, 5);
   const payload   = {
     product_id:   productId,
     tenant_id:    tenantId,
@@ -63,35 +118,63 @@ async function createProduct({ tenantId, categoryId, name, sku, description, uni
     name,
     sku:          sku          ?? null,
     description:  description  ?? null,
+    image_url:    images[0] ?? null,
     unit_price:   unitPrice    ?? 0,
     is_serialized: isSerialized ? 1 : 0,
     is_active:    1,
   };
 
+  await db.withTransaction(async (conn) => {
   await db.query(
     `INSERT INTO products
-       (product_id, tenant_id, category_id, name, sku, description, unit_price, is_serialized, is_active)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       (product_id, tenant_id, category_id, name, sku, description, image_url, unit_price, is_serialized, is_active)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [payload.product_id, payload.tenant_id, payload.category_id, payload.name,
-     payload.sku, payload.description, payload.unit_price, payload.is_serialized, payload.is_active],
+     payload.sku, payload.description, payload.image_url, payload.unit_price, payload.is_serialized, payload.is_active], conn,
   );
-
-
   const inventoryId = generateId();
   await db.query(
-    `INSERT INTO inventory (inventory_id, tenant_id, product_id, quantity)
-     VALUES (?, ?, ?, 0)`,
-    [inventoryId, tenantId, productId],
+    `INSERT INTO inventory (inventory_id, tenant_id, product_id, quantity, low_stock_threshold)
+     VALUES (?, ?, ?, ?, 10)`,
+    [inventoryId, tenantId, productId, initialQuantity], conn,
   );
+  for (const [displayOrder, imageUrl] of images.entries()) {
+    await db.query(`INSERT INTO product_images (image_id, tenant_id, product_id, image_url, display_order) VALUES (?, ?, ?, ?, ?)`,
+      [generateId(), tenantId, productId, imageUrl, displayOrder], conn);
+  }
+  const branchInventoryId = generateId();
+  await db.query(`INSERT INTO branch_inventory (branch_inventory_id, tenant_id, branch_id, product_id, quantity, low_stock_threshold)
+    VALUES (?, ?, ?, ?, ?, 10)`, [branchInventoryId, tenantId, branchId ?? null, productId, initialQuantity], conn);
+  if (initialQuantity > 0) {
+    const movementId = generateId();
+    await db.query(`INSERT INTO stock_movements (movement_id, tenant_id, product_id, branch_id, movement_type, quantity,
+      quantity_before, quantity_after, reference_type, reference_id, notes, created_by)
+      VALUES (?, ?, ?, ?, 'purchase', ?, 0, ?, 'product', ?, 'Opening stock', ?)`,
+      [movementId, tenantId, productId, branchId ?? null, initialQuantity, initialQuantity, productId, createdBy ?? null], conn);
+    if (initialQuantity <= 10) await createLowStockAlerts(conn, tenantId, branchId ?? null, productId, initialQuantity, 10);
+  }
+  });
 
-  enqueueWrite({ collection: 'products',   operation: 'INSERT', payload, primaryKey: productId, tenantId });
-  enqueueWrite({ collection: 'inventory',  operation: 'INSERT', payload: { inventory_id: inventoryId, tenant_id: tenantId, product_id: productId, quantity: 0 }, primaryKey: inventoryId, tenantId });
+  enqueueWrite({ collection: 'products', operation: 'INSERT', payload, primaryKey: productId, tenantId });
+  enqueueWrite({ collection: 'inventory', operation: 'INSERT', payload: { inventory_id: inventoryId, tenant_id: tenantId, product_id: productId, quantity: initialQuantity }, primaryKey: inventoryId, tenantId });
 
   return productId;
 }
 
 async function updateProduct(productId, tenantId, fields) {
-  const allowed = ['name', 'sku', 'description', 'unit_price', 'category_id', 'is_active'];
+  const imageUrls = fields.image_urls;
+  delete fields.image_urls;
+  if (imageUrls !== undefined) {
+    await db.withTransaction(async (conn) => {
+      await db.query('DELETE FROM product_images WHERE tenant_id = ? AND product_id = ?', [tenantId, productId], conn);
+      for (const [displayOrder, imageUrl] of imageUrls.slice(0, 5).entries()) {
+        await db.query('INSERT INTO product_images (image_id, tenant_id, product_id, image_url, display_order) VALUES (?, ?, ?, ?, ?)',
+          [generateId(), tenantId, productId, imageUrl, displayOrder], conn);
+      }
+      fields.image_url = imageUrls[0] ?? null;
+    });
+  }
+  const allowed = ['name', 'sku', 'description', 'image_url', 'unit_price', 'category_id', 'is_active'];
   const updates = Object.entries(fields).filter(([k]) => allowed.includes(k)).map(([k]) => `${k} = ?`);
   if (!updates.length) return false;
   const values = Object.entries(fields).filter(([k]) => allowed.includes(k)).map(([, v]) => v);
@@ -110,15 +193,24 @@ async function adjustStock({ tenantId, productId, branchId, movementType, quanti
   return db.withTransaction(async (conn) => {
     // Lock the inventory row
     const inv = await db.queryOne(
-      'SELECT inventory_id, quantity FROM inventory WHERE tenant_id = ? AND product_id = ? FOR UPDATE',
+      'SELECT inventory_id, quantity, low_stock_threshold FROM inventory WHERE tenant_id = ? AND product_id = ? FOR UPDATE',
       [tenantId, productId],
       conn,
     );
 
     if (!inv) throw Object.assign(new Error('Inventory record not found'), { statusCode: 404 });
 
-    const quantityBefore = inv.quantity;
-    const quantityAfter  = quantityBefore + quantity;
+    await db.query(`INSERT INTO branch_inventory (branch_inventory_id, tenant_id, branch_id, product_id, quantity, low_stock_threshold)
+      VALUES (?, ?, ?, ?, 0, 10) ON CONFLICT DO NOTHING`, [generateId(), tenantId, branchId ?? null, productId], conn);
+    const branchInventory = await db.queryOne(`SELECT branch_inventory_id, quantity, low_stock_threshold FROM branch_inventory
+      WHERE tenant_id = ? AND product_id = ? AND branch_id IS NOT DISTINCT FROM ? FOR UPDATE`, [tenantId, productId, branchId ?? null], conn);
+    const branchBefore = Number(branchInventory.quantity);
+    const branchAfter = branchBefore + quantity;
+    if (branchAfter < 0) {
+      throw Object.assign(new Error(`Insufficient stock at this branch. Available: ${branchBefore}, requested: ${Math.abs(quantity)}`), { statusCode: 409 });
+    }
+    const quantityBefore = Number(inv.quantity);
+    const quantityAfter = quantityBefore + quantity;
 
     if (quantityAfter < 0) {
       throw Object.assign(
@@ -129,10 +221,11 @@ async function adjustStock({ tenantId, productId, branchId, movementType, quanti
 
 
     await db.query(
-      'UPDATE inventory SET quantity = ? WHERE inventory_id = ?',
+      'UPDATE inventory SET quantity = ?, updated_at = NOW() WHERE inventory_id = ?',
       [quantityAfter, inv.inventory_id],
       conn,
     );
+    await db.query('UPDATE branch_inventory SET quantity = ?, updated_at = NOW() WHERE branch_inventory_id = ?', [branchAfter, branchInventory.branch_inventory_id], conn);
 
 
     const movementId = generateId();
@@ -142,16 +235,39 @@ async function adjustStock({ tenantId, productId, branchId, movementType, quanti
           quantity, quantity_before, quantity_after, reference_type, reference_id, notes, created_by)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [movementId, tenantId, productId, branchId ?? null, movementType,
-       quantity, quantityBefore, quantityAfter,
+       quantity, branchBefore, branchAfter,
        referenceType ?? null, referenceId ?? null, notes ?? null, createdBy ?? null],
       conn,
     );
 
     enqueueWrite({ collection: 'inventory', operation: 'UPDATE', payload: { tenant_id: tenantId, product_id: productId, quantity: quantityAfter }, primaryKey: inv.inventory_id, tenantId });
-    enqueueWrite({ collection: 'stock_movements', operation: 'INSERT', payload: { movement_id: movementId, tenant_id: tenantId, product_id: productId, movement_type: movementType, quantity, quantity_before: quantityBefore, quantity_after: quantityAfter }, primaryKey: movementId, tenantId });
+    enqueueWrite({ collection: 'stock_movements', operation: 'INSERT', payload: { movement_id: movementId, tenant_id: tenantId, product_id: productId, movement_type: movementType, quantity, quantity_before: branchBefore, quantity_after: branchAfter }, primaryKey: movementId, tenantId });
 
-    return { movementId, quantityBefore, quantityAfter };
+    if (branchBefore > Number(branchInventory.low_stock_threshold) && branchAfter <= Number(branchInventory.low_stock_threshold)) {
+      await createLowStockAlerts(conn, tenantId, branchId ?? null, productId, quantityAfter, Number(branchInventory.low_stock_threshold));
+    }
+
+    return { movementId, quantityBefore, quantityAfter, branchQuantityBefore: branchBefore, branchQuantityAfter: branchAfter };
   });
+}
+
+async function createLowStockAlerts(conn, tenantId, branchId, productId, quantity, threshold) {
+  const [product, recipients] = await Promise.all([
+    db.queryOne('SELECT name, sku FROM products WHERE product_id = ? AND tenant_id = ?', [productId, tenantId], conn),
+    db.query(`SELECT DISTINCT u.user_id FROM users u
+      LEFT JOIN user_branch_assignments uba ON uba.user_id = u.user_id AND uba.tenant_id = u.tenant_id
+      WHERE u.tenant_id = ? AND u.status = 'active'
+        AND (u.role = 'owner' OR (u.role IN ('manager','dispatch_officer') AND (?::text IS NULL OR uba.branch_id = ?)))`,
+      [tenantId, branchId, branchId], conn),
+  ]);
+  if (!product) return;
+  const branch = branchId ? await db.queryOne('SELECT name FROM branches WHERE branch_id = ? AND tenant_id = ?', [branchId, tenantId], conn) : null;
+  for (const recipient of recipients) {
+    await db.query(`INSERT INTO inbox_messages (message_id, tenant_id, audience, recipient_user_id, title, body, link)
+      VALUES (?, ?, 'user', ?, ?, ?, '/app/transfers')`,
+      [generateId(), tenantId, recipient.user_id, 'Low stock alert',
+        `${product.name}${branch?.name ? ` at ${branch.name}` : ''} is down to ${quantity} in stock (alert threshold: ${threshold}).`], conn);
+  }
 }
 
 
@@ -191,16 +307,22 @@ async function getMovements(tenantId, { productId, branchId, movementType, page 
 
 
 
-async function getLowStockProducts(tenantId) {
+async function getLowStockProducts(tenantId, branchIds = null) {
+  const branchFilter = Array.isArray(branchIds)
+    ? (branchIds.length ? `AND bi.branch_id IN (${branchIds.map(() => '?').join(',')})` : 'AND 1 = 0')
+    : '';
   return db.query(
-    `SELECT p.product_id, p.name, p.sku, i.quantity, i.low_stock_threshold
-       FROM inventory i
-       JOIN products p ON p.product_id = i.product_id
-      WHERE i.tenant_id = ?
+    `SELECT p.product_id, p.name, p.sku, bi.quantity, bi.low_stock_threshold,
+            bi.branch_id, b.name AS branch_name
+       FROM branch_inventory bi
+       JOIN products p ON p.product_id = bi.product_id
+       LEFT JOIN branches b ON b.branch_id = bi.branch_id
+      WHERE bi.tenant_id = ?
         AND p.is_active = 1
-        AND i.quantity <= i.low_stock_threshold
-      ORDER BY i.quantity ASC`,
-    [tenantId],
+        AND bi.quantity <= bi.low_stock_threshold
+        ${branchFilter}
+      ORDER BY bi.quantity ASC`,
+    [tenantId, ...(Array.isArray(branchIds) ? branchIds : [])],
   );
 }
 
@@ -349,17 +471,25 @@ async function processTransferScan(transferId, tenantId, { status, userId, recei
         }
         continue;
       }
+      const branchId = status === 'dispatched' ? transfer.from_branch_id : transfer.to_branch_id;
+      await db.query(`INSERT INTO branch_inventory (branch_inventory_id, tenant_id, branch_id, product_id, quantity, low_stock_threshold)
+        VALUES (?, ?, ?, ?, 0, 10) ON CONFLICT DO NOTHING`, [generateId(), tenantId, branchId, line.product_id], conn);
+      const branchInventory = await db.queryOne(`SELECT branch_inventory_id, quantity, low_stock_threshold FROM branch_inventory
+        WHERE tenant_id = ? AND product_id = ? AND branch_id = ? FOR UPDATE`, [tenantId, line.product_id, branchId], conn);
       const inventory = await db.queryOne(
         'SELECT inventory_id, quantity FROM inventory WHERE tenant_id = ? AND product_id = ? FOR UPDATE',
         [tenantId, line.product_id], conn,
       );
       if (!inventory) throw Object.assign(new Error(`Inventory record not found for ${line.product_name}`), { statusCode: 404 });
-      const before = Number(inventory.quantity);
+      const before = Number(branchInventory.quantity);
       const after = before + quantity;
       if (after < 0) {
-        throw Object.assign(new Error(`Insufficient stock for ${line.product_name}. Available: ${before}, requested: ${Math.abs(quantity)}`), { statusCode: 409 });
+        throw Object.assign(new Error(`Insufficient stock for ${line.product_name} at the source branch. Available: ${before}, requested: ${Math.abs(quantity)}`), { statusCode: 409 });
       }
-      await db.query('UPDATE inventory SET quantity = ? WHERE inventory_id = ?', [after, inventory.inventory_id], conn);
+      const totalAfter = Number(inventory.quantity) + quantity;
+      if (totalAfter < 0) throw Object.assign(new Error(`Insufficient tenant stock for ${line.product_name}`), { statusCode: 409 });
+      await db.query('UPDATE inventory SET quantity = ?, updated_at = NOW() WHERE inventory_id = ?', [totalAfter, inventory.inventory_id], conn);
+      await db.query('UPDATE branch_inventory SET quantity = ?, updated_at = NOW() WHERE branch_inventory_id = ?', [after, branchInventory.branch_inventory_id], conn);
       const movementId = generateId();
       await db.query(
         `INSERT INTO stock_movements
@@ -367,15 +497,17 @@ async function processTransferScan(transferId, tenantId, { status, userId, recei
             quantity_before, quantity_after, reference_type, reference_id, notes, created_by)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'stock_transfer', ?, ?, ?)`,
         [movementId, tenantId, line.product_id,
-          status === 'dispatched' ? transfer.from_branch_id : transfer.to_branch_id,
+          branchId,
           status === 'dispatched' ? 'transfer_out' : 'transfer_in', quantity,
           before, after, transferId,
           status === 'dispatched' ? 'Scanned and dispatched stock transfer' : 'Independently scanned receipt', userId], conn,
       );
-      enqueueWrite({ collection: 'inventory', operation: 'UPDATE', payload: { tenant_id: tenantId, product_id: line.product_id, quantity: after }, primaryKey: inventory.inventory_id, tenantId });
+      enqueueWrite({ collection: 'inventory', operation: 'UPDATE', payload: { tenant_id: tenantId, product_id: line.product_id, quantity: totalAfter }, primaryKey: inventory.inventory_id, tenantId });
       enqueueWrite({ collection: 'stock_movements', operation: 'INSERT', payload: { movement_id: movementId, tenant_id: tenantId, product_id: line.product_id, movement_type: status === 'dispatched' ? 'transfer_out' : 'transfer_in', quantity, quantity_before: before, quantity_after: after }, primaryKey: movementId, tenantId });
       if (status === 'received') {
         await db.query('UPDATE stock_transfer_items SET quantity_received = ? WHERE item_id = ?', [quantity, line.item_id], conn);
+      } else if (before > Number(branchInventory.low_stock_threshold) && after <= Number(branchInventory.low_stock_threshold)) {
+        await createLowStockAlerts(conn, tenantId, branchId, line.product_id, after, Number(branchInventory.low_stock_threshold));
       }
     }
 
@@ -425,7 +557,7 @@ async function findProductBySku(tenantId, sku) {
 }
 
 module.exports = {
-  findProductById, findProductBySku, findProductsByTenant, createProduct, updateProduct,
+  findProductById, findProductBySku, findProductsByTenant, listProductCategories, createProductCategory, findProductCategoryById, createProduct, updateProduct,
   adjustStock, getMovements, getLowStockProducts,
   createTransfer, findTransferById, findTransfersByTenant, processTransferScan,
 };

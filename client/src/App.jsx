@@ -156,7 +156,7 @@ export default function App() {
         </Route>
         <Route path="/app/customers" element={<AppShell roles={OWNER_ONLY}><CustomersPage /></AppShell>} />
         <Route path="/app/customers/:customerId" element={<AppShell roles={OWNER_ONLY}><CustomerDetailsPage /></AppShell>} />
-        <Route path="/app/products" element={<AppShell roles={OWNER_ONLY} />}>
+        <Route path="/app/products" element={<AppShell roles={OWNER_MANAGER} />}>
           <Route index element={<ProductsPage />} />
           <Route path="new" element={<ProductFormPage />} />
           <Route path=":productId" element={<ProductFormPage />} />

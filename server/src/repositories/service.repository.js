@@ -17,9 +17,20 @@ async function findAssignedBranches(serviceId, tenantId) {
 
 async function findById(serviceId) {
   return db.queryOne(
-    `SELECT s.*, sc.name AS category_name
+    `SELECT s.*, sc.name AS category_name,
+            promo.discount_value AS promotion_percent,
+            CASE WHEN promo.discount_value IS NULL THEN s.base_price ELSE ROUND(s.base_price * (100 - promo.discount_value) / 100.0, 2) END AS current_price
        FROM services s
        LEFT JOIN service_categories sc ON sc.category_id = s.category_id
+       LEFT JOIN LATERAL (
+         SELECT pr.discount_value FROM promotions pr
+          WHERE pr.tenant_id = s.tenant_id AND pr.is_active = 1 AND pr.discount_type = 'percentage'
+            AND pr.applies_to IN ('all','services') AND pr.branch_id IS NULL
+            AND pr.valid_from <= CURRENT_TIMESTAMP AND pr.valid_to >= CURRENT_TIMESTAMP
+            AND (NOT EXISTS (SELECT 1 FROM promotion_service_rules x WHERE x.promotion_id = pr.promotion_id)
+                 OR EXISTS (SELECT 1 FROM promotion_service_rules x WHERE x.promotion_id = pr.promotion_id AND x.service_id = s.service_id))
+          ORDER BY pr.discount_value DESC LIMIT 1
+       ) promo ON TRUE
       WHERE s.service_id = ?`,
     [serviceId],
   );
@@ -52,9 +63,20 @@ async function findByTenant(
       `SELECT s.service_id, s.tenant_id, s.category_id, s.name, s.description, s.image_url,
               s.duration_minutes, s.base_price, s.deposit_required, s.deposit_amount,
               s.is_active, s.display_order, s.created_at,
-              sc.name AS category_name
+              sc.name AS category_name,
+              promo.discount_value AS promotion_percent,
+              CASE WHEN promo.discount_value IS NULL THEN s.base_price ELSE ROUND(s.base_price * (100 - promo.discount_value) / 100.0, 2) END AS current_price
          FROM services s
          LEFT JOIN service_categories sc ON sc.category_id = s.category_id
+         LEFT JOIN LATERAL (
+           SELECT pr.discount_value FROM promotions pr
+            WHERE pr.tenant_id = s.tenant_id AND pr.is_active = 1 AND pr.discount_type = 'percentage'
+              AND pr.applies_to IN ('all','services') AND pr.branch_id IS NULL
+              AND pr.valid_from <= CURRENT_TIMESTAMP AND pr.valid_to >= CURRENT_TIMESTAMP
+              AND (NOT EXISTS (SELECT 1 FROM promotion_service_rules x WHERE x.promotion_id = pr.promotion_id)
+                   OR EXISTS (SELECT 1 FROM promotion_service_rules x WHERE x.promotion_id = pr.promotion_id AND x.service_id = s.service_id))
+            ORDER BY pr.discount_value DESC LIMIT 1
+         ) promo ON TRUE
          ${where}
         ORDER BY s.display_order ASC, s.name ASC
         LIMIT ? OFFSET ?`,

@@ -20,7 +20,7 @@ const createPromotionBody = Joi.object({
     promoCode:        Joi.string().trim().uppercase().alphanum().max(50).optional(),
     branchId:         Joi.string().uuid().optional(),
     discountType:     Joi.string().valid('percentage','fixed','free_service').required(),
-    discountValue:    Joi.number().min(0).precision(2).required(),
+    discountValue:    Joi.number().min(0).precision(2).when('discountType', { is: 'percentage', then: Joi.number().max(100) }).required(),
     minOrderAmount:   Joi.number().min(0).precision(2).optional(),
     maxDiscountCap:   Joi.number().min(0).precision(2).optional(),
     usageLimit:       Joi.number().integer().min(1).optional(),
@@ -29,6 +29,7 @@ const createPromotionBody = Joi.object({
     validFrom:        Joi.string().isoDate().required(),
     validTo:          Joi.string().isoDate().required(),
     serviceIds:       Joi.array().items(Joi.string().uuid()).optional(),
+    productIds:       Joi.array().items(Joi.string().uuid()).optional(),
     tenantCustomerId: Joi.string().uuid().optional(),
   });
 

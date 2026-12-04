@@ -16,13 +16,14 @@ export default function InventoryPage() {
   const navigate = useNavigate()
   const [branches, setBranches] = useState([])
   const [search, setSearch] = useState('')
+  const [branchId, setBranchId] = useState('')
   const [adjust, setAdjust] = useState(null)
   const [busy, setBusy] = useState(false)
 
-  const fetchPage = useCallback((params) => inventoryApi.listProducts({ ...params, search: search.trim() || undefined, activeOnly: true }), [search])
+  const fetchPage = useCallback((params) => inventoryApi.listProducts({ ...params, search: search.trim() || undefined, branchId: branchId || undefined, activeOnly: true }), [search, branchId])
   const { rows, loading, error, setError, reload: load, pagination, meta } = useServerList(
     fetchPage,
-    { search: search.trim(), activeOnly: true },
+    { search: search.trim(), branchId: branchId || undefined, activeOnly: true },
     (items) => items.map((r) => ({ ...r, id: r.product_id })),
   )
 
@@ -85,6 +86,7 @@ export default function InventoryPage() {
         )}
       />
       {error && <ErrorState message={error.message || error} />}
+      <div className="max-w-xs"><Select aria-label="Inventory branch" value={branchId} onChange={(e) => setBranchId(e.target.value)}><option value="">All branch stock</option>{branches.map((b) => <option key={b.branch_id} value={b.branch_id}>{b.name}</option>)}</Select></div>
       <TableShell search={search} onSearch={setSearch}>
         {rows.length === 0 ? <EmptyState icon={RiArchiveLine} title="No inventory found." /> : <Table cols={cols} rows={rows} pagination={pagination} />}
       </TableShell>

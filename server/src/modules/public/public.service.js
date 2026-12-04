@@ -443,9 +443,21 @@ async function getCatalogueBySlug(ctx) {
     ),
     db.query(
       `SELECT s.service_id, s.name, s.description, s.image_url, s.duration_minutes, s.base_price,
+              s.base_price AS previous_price, promo.discount_value AS promotion_percent,
+              CASE WHEN promo.discount_value IS NULL THEN s.base_price
+                   ELSE ROUND(s.base_price * (100 - promo.discount_value) / 100.0, 2) END AS current_price,
               sc.name AS category_name
          FROM services s
          LEFT JOIN service_categories sc ON sc.category_id = s.category_id
+         LEFT JOIN LATERAL (
+           SELECT pr.discount_value FROM promotions pr
+            WHERE pr.tenant_id = s.tenant_id AND pr.is_active = 1 AND pr.discount_type = 'percentage'
+              AND pr.applies_to IN ('all','services') AND pr.branch_id IS NULL
+              AND pr.valid_from <= CURRENT_TIMESTAMP AND pr.valid_to >= CURRENT_TIMESTAMP
+              AND (NOT EXISTS (SELECT 1 FROM promotion_service_rules x WHERE x.promotion_id = pr.promotion_id)
+                   OR EXISTS (SELECT 1 FROM promotion_service_rules x WHERE x.promotion_id = pr.promotion_id AND x.service_id = s.service_id))
+            ORDER BY pr.discount_value DESC LIMIT 1
+         ) promo ON TRUE
         WHERE s.tenant_id = ? AND s.is_active = 1
         ORDER BY s.display_order ASC, s.name ASC`,
       [tenant.tenant_id],
@@ -458,10 +470,25 @@ async function getCatalogueBySlug(ctx) {
       [tenant.tenant_id],
     ),
     db.query(
-      `SELECT product_id, name, description, unit_price
-         FROM products
-        WHERE tenant_id = ? AND is_active = 1
-        ORDER BY name ASC`,
+      `SELECT p.product_id, p.name, p.description, p.image_url, p.unit_price,
+              pc.name AS category_name, COALESCE(i.quantity, 0) > 0 AS in_stock,
+              p.unit_price AS previous_price, promo.discount_value AS promotion_percent,
+              CASE WHEN promo.discount_value IS NULL THEN p.unit_price
+                   ELSE ROUND(p.unit_price * (100 - promo.discount_value) / 100.0, 2) END AS current_price
+         FROM products p
+         LEFT JOIN product_categories pc ON pc.category_id = p.category_id
+         LEFT JOIN inventory i ON i.product_id = p.product_id AND i.tenant_id = p.tenant_id
+         LEFT JOIN LATERAL (
+           SELECT pr.discount_value FROM promotions pr
+            WHERE pr.tenant_id = p.tenant_id AND pr.is_active = 1 AND pr.discount_type = 'percentage'
+              AND pr.applies_to IN ('all','products') AND pr.branch_id IS NULL
+              AND pr.valid_from <= CURRENT_TIMESTAMP AND pr.valid_to >= CURRENT_TIMESTAMP
+              AND (NOT EXISTS (SELECT 1 FROM promotion_product_rules x WHERE x.promotion_id = pr.promotion_id)
+                   OR EXISTS (SELECT 1 FROM promotion_product_rules x WHERE x.promotion_id = pr.promotion_id AND x.product_id = p.product_id))
+            ORDER BY pr.discount_value DESC LIMIT 1
+         ) promo ON TRUE
+        WHERE p.tenant_id = ? AND p.is_active = 1
+        ORDER BY p.name ASC`,
       [tenant.tenant_id],
     ),
     db.query(
@@ -475,6 +502,14 @@ async function getCatalogueBySlug(ctx) {
       [tenant.tenant_id],
     ),
   ]);
+
+  if (products.length) {
+    const imageRows = await db.query(`SELECT product_id, image_url FROM product_images WHERE tenant_id = ? AND product_id = ANY(?::text[]) ORDER BY display_order`,
+      [tenant.tenant_id, products.map((product) => product.product_id)]);
+    const imagesByProduct = new Map();
+    for (const row of imageRows) imagesByProduct.set(row.product_id, [...(imagesByProduct.get(row.product_id) || []), row.image_url]);
+    for (const product of products) product.images = imagesByProduct.get(product.product_id) || (product.image_url ? [product.image_url] : []);
+  }
 
   const packageIds = packages.map((pkg) => pkg.package_id);
   let packageItems = [];

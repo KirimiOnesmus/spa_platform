@@ -33,6 +33,16 @@ async function getPromotionStats(ctx) {
 async function createPromotion(ctx) {
   const { ctxTenantId, ctxUserId, ctxUserBranches, ctxRole, ctxParams, ctxQuery, ctxBody } = ctx;
 
+  if (ctxBody.appliesTo === 'services' && !ctxBody.serviceIds?.length) {
+    return { success: false, reason: 'PROMOTIONS_CREATEPROMOTION_TARGETS_2' };
+  }
+  if (ctxBody.appliesTo === 'products' && !ctxBody.productIds?.length) {
+    return { success: false, reason: 'PROMOTIONS_CREATEPROMOTION_TARGETS_2' };
+  }
+  if (!await promotionRepo.targetsBelongToTenant(ctxTenantId, { serviceIds: ctxBody.serviceIds, productIds: ctxBody.productIds })) {
+    return { success: false, reason: 'PROMOTIONS_CREATEPROMOTION_TARGETS_2' };
+  }
+
  if (ctxBody.promoCode) {
     const existing = await promotionRepo.findByCode(ctxTenantId, ctxBody.promoCode);
     if (existing) return { success: false, reason: 'PROMOTIONS_CREATEPROMOTION_CONFLICT_1' };

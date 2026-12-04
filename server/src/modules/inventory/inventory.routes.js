@@ -13,6 +13,9 @@ const { validate } = require('../../middleware/validateRequest');
 const router = Router();
 const common = [authenticate, requireTenantContext, resolveBranchScope];
 
+router.get('/categories', ...common, tenantStaff, validate({ query: validator.listProductCategoriesQuery }), asyncHandler(controller.listProductCategories));
+router.post('/categories', ...common, managerAndAbove, validate({ body: validator.createProductCategoryBody }), asyncHandler(controller.createProductCategory));
+
 router.get('/products', ...common, tenantStaff, validate({ query: validator.listProductsQuery }), asyncHandler(controller.listProducts));
 
 router.get('/products/low-stock', ...common, managerAndAbove, asyncHandler(controller.listLowStock));
