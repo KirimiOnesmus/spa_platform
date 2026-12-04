@@ -153,7 +153,7 @@ function Modal({ log, onClose }) {
 
   return (
     <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="w-full max-w-4xl max-h-[90vh] overflow-y-auto bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl">
+      <div className="flex max-h-[70vh] w-full max-w-4xl flex-col overflow-hidden bg-slate-900 border border-slate-700 rounded-2xl shadow-sm">
         <div className="px-6 py-5 border-b border-slate-800 flex items-center justify-between sticky top-0 bg-slate-900/95 backdrop-blur">
           <div>
             <p className="text-xs uppercase tracking-widest text-indigo-400">
@@ -175,7 +175,7 @@ function Modal({ log, onClose }) {
           </button>
         </div>
 
-        <div className="p-6 space-y-5">
+        <div className="min-h-0 overflow-y-auto overscroll-contain p-6 space-y-5">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Detail label="Time" value={formatDate(log.created_at)} />
 
