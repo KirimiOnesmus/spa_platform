@@ -45,7 +45,7 @@ async function findByPublicRef(tenantId, raw) {
   return row ? findById(row.appointment_id) : null;
 }
 
-async function findByTenant(tenantId, { branchId, branchIds, staffId, status, date, from, to, page = 1, limit = 20 } = {}) {
+async function findByTenant(tenantId, { branchId, branchIds, staffId, status, date, from, to, search, sort, page = 1, limit = 20 } = {}) {
   const offset     = (page - 1) * limit;
   const conditions = ['a.tenant_id = ?'];
   const params     = [tenantId];
@@ -57,10 +57,24 @@ async function findByTenant(tenantId, { branchId, branchIds, staffId, status, da
   if (date)     { conditions.push('a.scheduled_date = ?'); params.push(date); }
   if (from)     { conditions.push('a.scheduled_date >= ?'); params.push(from); }
   if (to)       { conditions.push('a.scheduled_date <= ?'); params.push(to); }
+  if (search) {
+    conditions.push(`(CAST(a.appointment_id AS TEXT) ILIKE ? OR EXISTS (
+      SELECT 1 FROM tenant_customers stc
+      JOIN customer_identities sci ON sci.customer_id = stc.customer_id
+      LEFT JOIN services ss ON ss.service_id = a.service_id
+      LEFT JOIN users su ON su.user_id = a.staff_id
+      LEFT JOIN branches sb ON sb.branch_id = a.branch_id
+      WHERE stc.tenant_customer_id = a.tenant_customer_id
+        AND (sci.name ILIKE ? OR COALESCE(sci.phone, '') ILIKE ? OR COALESCE(ss.name, '') ILIKE ? OR COALESCE(su.name, '') ILIKE ? OR COALESCE(sb.name, '') ILIKE ?)
+    ))`);
+    const term = `%${search}%`;
+    params.push(term, term, term, term, term, term);
+  }
 
   const where = `WHERE ${conditions.join(' AND ')}`;
 
-  const [rows, [{ total }]] = await Promise.all([
+  const orderBy = sort === 'upcoming' ? 'a.scheduled_date ASC, a.scheduled_time ASC' : 'a.scheduled_date DESC, a.scheduled_time DESC';
+  const [rows, [{ total }], [statusSummary = {}], dailyCounts] = await Promise.all([
     db.query(
       `SELECT a.appointment_id, a.branch_id, a.status, a.booking_source, a.scheduled_date, a.scheduled_time,
               a.duration_minutes, a.price, a.deposit_paid, a.created_at,
@@ -75,14 +89,22 @@ async function findByTenant(tenantId, { branchId, branchIds, staffId, status, da
          LEFT JOIN users u           ON u.user_id             = a.staff_id
          JOIN branches b             ON b.branch_id           = a.branch_id
          ${where}
-        ORDER BY a.scheduled_date DESC, a.scheduled_time DESC
+        ORDER BY ${orderBy}
         LIMIT ? OFFSET ?`,
       [...params, limit, offset],
     ),
     db.query(`SELECT COUNT(*) AS total FROM appointments a ${where}`, params),
+    db.query(`SELECT COUNT(*) FILTER (WHERE a.status = 'completed') AS completed,
+                     COUNT(*) FILTER (WHERE a.status NOT IN ('completed','cancelled','no_show')) AS remaining
+                FROM appointments a ${where}`, params),
+    date || (from && to)
+      ? db.query(`SELECT a.scheduled_date::text AS scheduled_date, COUNT(*)::int AS count
+                    FROM appointments a ${where}
+                   GROUP BY a.scheduled_date ORDER BY a.scheduled_date ASC`, params)
+      : Promise.resolve([]),
   ]);
 
-  return { rows, total };
+  return { rows, total, summary: { completed: Number(statusSummary.completed || 0), remaining: Number(statusSummary.remaining || 0), dailyCounts } };
 }
 
 async function checkStaffAvailability({ staffId, branchId, date, time, durationMinutes, excludeAppointmentId = null }) {

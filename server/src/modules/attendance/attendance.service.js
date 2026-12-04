@@ -177,21 +177,17 @@ async function scan(ctx) {
 
 async function listShifts(ctx) {
   const { ctxTenantId, ctxUserBranches, ctxQuery } = ctx;
-  const { branchId, userId, status, from, to, page, limit } = ctxQuery;
+  const { branchId, userId, status, from, to, search, page, limit } = ctxQuery;
 
   if (branchId && !hasBranchAccess(branchId, ctxUserBranches)) {
     return { success: false, reason: 'BRANCH_FORBIDDEN' };
   }
 
   const { rows, total } = await shiftRepo.findByTenant(ctxTenantId, {
-    branchId, userId, status, from, to, page, limit,
+    branchId, branchIds: ctxUserBranches, userId, status, from, to, search, page, limit,
   });
 
-  const visible = ctxUserBranches === null
-    ? rows
-    : rows.filter((row) => ctxUserBranches.includes(row.branch_id));
-
-  return { success: true, data: visible, meta: { total, page, limit } };
+  return { success: true, data: rows, meta: { total, page, limit } };
 }
 
 async function getShift(ctx) {

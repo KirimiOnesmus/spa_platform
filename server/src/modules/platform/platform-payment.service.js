@@ -35,15 +35,17 @@ async function listAccounts({ tenantId, provider, status, search, page = 1, limi
     conditions.push('pa.is_active = ?'); params.push(status === 'active' ? 1 : 0);
   }
   if (search) {
-    conditions.push('(t.name LIKE ? OR t.slug LIKE ? OR pa.account_name LIKE ? OR pa.provider LIKE ?)');
+    conditions.push('(t.name ILIKE ? OR t.slug ILIKE ? OR pa.account_name ILIKE ? OR pa.provider ILIKE ?)');
     const q = `%${search}%`;
     params.push(q, q, q, q);
   }
 
   const where = `WHERE ${conditions.join(' AND ')}`;
-  const offset = (page - 1) * limit;
+  const safePage = Math.max(1, Number(page) || 1);
+  const safeLimit = Math.min(9, Math.max(1, Number(limit) || 9));
+  const offset = (safePage - 1) * safeLimit;
 
-  const [rows, countRows, tenantRows] = await Promise.all([
+  const [rows, countRows, tenantRows, [summary = {}]] = await Promise.all([
     db.query(`
       SELECT pa.account_id, pa.tenant_id, t.name AS tenant_name, t.slug AS tenant_slug,
              pa.branch_id, b.name AS branch_name, pa.provider, pa.account_name,
@@ -53,7 +55,7 @@ async function listAccounts({ tenantId, provider, status, search, page = 1, limi
         LEFT JOIN branches b ON b.branch_id = pa.branch_id AND b.tenant_id = pa.tenant_id
        ${where}
        ORDER BY t.name ASC, pa.is_active DESC, pa.is_default DESC, pa.created_at DESC
-       LIMIT ? OFFSET ?`, [...params, limit, offset]),
+       LIMIT ? OFFSET ?`, [...params, safeLimit, offset]),
     db.query(`SELECT COUNT(*) AS total FROM payment_accounts pa JOIN tenants t ON t.tenant_id = pa.tenant_id ${where}`, params),
     db.query(`
       SELECT t.tenant_id, t.name, t.slug, t.status,
@@ -64,11 +66,19 @@ async function listAccounts({ tenantId, provider, status, search, page = 1, limi
        ${tenantId ? 'WHERE t.tenant_id = ?' : ''}
        GROUP BY t.tenant_id
        ORDER BY t.name ASC`, tenantId ? [tenantId] : []),
+    db.query(`SELECT
+        COUNT(*) FILTER (WHERE pa.is_active = 1) AS active,
+        COUNT(*) FILTER (WHERE pa.is_default = 1 AND pa.is_active = 1) AS defaults
+      FROM payment_accounts pa JOIN tenants t ON t.tenant_id = pa.tenant_id ${where}`, params),
   ]);
 
   return {
     rows: rows.map(normalizeAccount),
     total: Number(countRows[0]?.total ?? 0),
+    page: safePage,
+    limit: safeLimit,
+    pages: Math.max(1, Math.ceil(Number(countRows[0]?.total ?? 0) / safeLimit)),
+    summary: { active: Number(summary.active ?? 0), defaults: Number(summary.defaults ?? 0) },
     tenants: tenantRows.map(row => ({
       tenantId: row.tenant_id,
       name: row.name,

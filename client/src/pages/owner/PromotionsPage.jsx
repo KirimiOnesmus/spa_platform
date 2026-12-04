@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useState } from 'react'
 import { RiAddLine, RiPercentLine } from 'react-icons/ri'
 import { TableShell, Table } from '../../components/ui/DataTable'
 import Button from '../../components/ui/Button'
@@ -7,8 +7,9 @@ import StatusBadge from '../../components/ui/StatusBadge'
 import { EmptyState, ErrorState, LoadingState } from '../../components/ui/States'
 import { FormField, Input, Select, Textarea } from '../../components/ui/FormField'
 import Modal from '../../components/ui/Modal'
-import { ApiError, promotionsApi } from '../../lib/api'
-import { formatDate, unwrapList } from '../../lib/owner'
+import { promotionsApi } from '../../lib/api'
+import { formatDate } from '../../lib/owner'
+import { useServerList } from '../../lib/useServerList'
 
 const EMPTY = {
   name: '', description: '', promoCode: '', discountType: 'percentage', discountValue: 10,
@@ -16,25 +17,12 @@ const EMPTY = {
 }
 
 export default function PromotionsPage() {
-  const [rows, setRows] = useState([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState(null)
   const [search, setSearch] = useState('')
   const [form, setForm] = useState(null)
   const [busy, setBusy] = useState(false)
 
-  const load = useCallback(async () => {
-    try {
-      const res = await promotionsApi.list({ limit: 100 })
-      setRows(unwrapList(res).map((r) => ({ ...r, id: r.promotion_id })))
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Could not load promotions')
-    } finally {
-      setLoading(false)
-    }
-  }, [])
-
-  useEffect(() => { load() }, [load])
+  const fetchPage = useCallback((params) => promotionsApi.list(params), [])
+  const { rows, loading, error, setError, reload: load, pagination } = useServerList(fetchPage, { search: search.trim() }, (items) => items.map((r) => ({ ...r, id: r.promotion_id })))
 
   async function save(event) {
     event.preventDefault()
@@ -58,7 +46,6 @@ export default function PromotionsPage() {
     }
   }
 
-  const filtered = rows.filter((r) => r.name.toLowerCase().includes(search.toLowerCase()) || String(r.promo_code || '').toLowerCase().includes(search.toLowerCase()))
   const cols = [
     { key: 'name', label: 'Promotion', priority: 'primary', mobileSlot: 'title', render: (r) => <span className="font-medium text-slate-200">{r.name}</span> },
     { key: 'value', label: 'Value', priority: 'primary', mobileSlot: 'value', align: 'right', render: (r) => r.discount_type === 'percentage' ? `${r.discount_value}%` : `KES ${r.discount_value}` },
@@ -76,9 +63,9 @@ export default function PromotionsPage() {
         lede="Codes and discounts. Personal customer rewards also appear here."
         actions={<Button icon={RiAddLine} onClick={() => setForm({ ...EMPTY })}>Add promotion</Button>}
       />
-      {error && <ErrorState message={error} />}
+      {error && <ErrorState message={error.message || error} />}
       <TableShell search={search} onSearch={setSearch}>
-        {filtered.length === 0 ? <EmptyState icon={RiPercentLine} title="No promotions yet." /> : <Table cols={cols} rows={filtered} />}
+        {rows.length === 0 ? <EmptyState icon={RiPercentLine} title="No promotions yet." /> : <Table cols={cols} rows={rows} pagination={pagination} />}
       </TableShell>
       {form && (
         <Modal title="New promotion" eyebrow="Revenue" onClose={() => setForm(null)}>

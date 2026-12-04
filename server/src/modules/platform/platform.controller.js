@@ -375,8 +375,8 @@ async function getDetailedHealth(req, res) {
 
 
 async function listApiClients(req, res) {
-  const rows = await platformService.listApiClients(req.query);
-  return response.success(res, rows);
+  const result = await platformService.listApiClients(req.query);
+  return response.paginated(res, result.rows, result.meta);
 }
 
 async function getApiClient(req, res) {
@@ -444,8 +444,10 @@ async function postPlatformNotice(req, res) {
 
 async function listPlatformNotices(req, res) {
   const notificationService = require('../notifications/notification.service');
-  const result = await notificationService.listPlatformNotices();
-  return response.success(res, result.data);
+  const page = Math.max(1, Number(req.query.page) || 1);
+  const limit = Math.min(9, Math.max(1, Number(req.query.limit) || 9));
+  const result = await notificationService.listPlatformNotices({ page, limit });
+  return response.paginated(res, result.data, result.meta);
 }
 
 module.exports = {

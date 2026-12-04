@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { RiAddLine, RiArrowLeftLine, RiQrScanLine, RiRefreshLine } from 'react-icons/ri'
 import { TableShell, Table } from '../../components/ui/DataTable'
@@ -6,9 +6,10 @@ import Button from '../../components/ui/Button'
 import PageHeader from '../../components/ui/PageHeader'
 import StatusBadge from '../../components/ui/StatusBadge'
 import { EmptyState, ErrorState, LoadingState } from '../../components/ui/States'
-import { ApiError, devicesApi } from '../../lib/api'
+import { devicesApi } from '../../lib/api'
 import { useSession } from '../../stores/session'
 import { ROLES } from '../../lib/auth'
+import { useServerList } from '../../lib/useServerList'
 
 export default function DevicesPage() {
   const { tenantId } = useParams()
@@ -17,29 +18,9 @@ export default function DevicesPage() {
   const tenantQuery = tenantId ? { tenantId } : {}
   const isPlatform = user?.role === ROLES.SYSTEM_ADMIN
   const configurePath = tenantId ? `/platform/tenants/${tenantId}/scanners/new` : '/app/devices/new'
-  const [devices, setDevices] = useState([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState(null)
   const [search, setSearch] = useState('')
-
-  const load = useCallback(async () => {
-    setError(null)
-    try {
-      const devRes = await devicesApi.list({ limit: 50, ...tenantQuery })
-      setDevices(devRes.data ?? devRes)
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Could not load scanners')
-    } finally {
-      setLoading(false)
-    }
-  }, [tenantId])
-
-  useEffect(() => { load() }, [load])
-
-  const q = search.trim().toLowerCase()
-  const rows = (Array.isArray(devices) ? devices : [])
-    .filter((d) => !q || [d.name, d.branch_name, d.device_key].some((v) => String(v || '').toLowerCase().includes(q)))
-    .map((d) => ({ ...d, id: d.device_id }))
+  const fetchPage = useCallback((params) => devicesApi.list({ ...tenantQuery, ...params }), [tenantId])
+  const { rows, loading, error, setError, reload: load, pagination } = useServerList(fetchPage, { ...tenantQuery, search: search.trim() }, (items) => items.map((d) => ({ ...d, id: d.device_id })))
 
   async function revoke(device) {
     if (!window.confirm(`Revoke ${device.name}? It will stop accepting scans immediately.`)) return
@@ -111,7 +92,7 @@ export default function DevicesPage() {
         )}
       />
 
-      {error && <ErrorState message={error} />}
+      {error && <ErrorState message={error.message || 'Could not load scanners'} />}
 
       <TableShell search={search} onSearch={setSearch}>
         {rows.length === 0 ? (
@@ -121,7 +102,7 @@ export default function DevicesPage() {
             body="Run configuration, load credentials on the kiosk at /device, then wait for the handshake."
           />
         ) : (
-          <Table cols={cols} rows={rows} />
+          <Table cols={cols} rows={rows} pagination={pagination} />
         )}
       </TableShell>
     </div>

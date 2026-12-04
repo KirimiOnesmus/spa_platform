@@ -20,6 +20,7 @@ const listShiftsQuery = schemas.paginationQuery.keys({
   status:   Joi.string().valid(...Object.values(SHIFT_STATUS)).optional(),
   from:     Joi.date().iso().optional(),
   to:       Joi.date().iso().optional(),
+  search:   Joi.string().trim().max(150).allow('').optional(),
 });
 
 const editShiftBody = Joi.object({

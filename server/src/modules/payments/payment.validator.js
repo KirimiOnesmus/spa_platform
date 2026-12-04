@@ -14,6 +14,7 @@ const listPaymentsQuery = Joi.object({
     status:        Joi.string().valid('pending','confirmed','refunded','failed').optional(),
     paymentMethod: Joi.string().valid(...Object.values(PAYMENT_METHOD)).optional(),
     branchId:      Joi.string().uuid().optional(),
+    search:        Joi.string().trim().max(150).allow('').optional(),
     page:          Joi.number().integer().min(1).default(1),
     limit:         Joi.number().integer().min(1).max(100).default(20),
   });
@@ -44,8 +45,9 @@ const paymentIdParams = Joi.object({ paymentId: schemas.uuidParam });
 
 const listExceptionsQuery = Joi.object({
     status: Joi.string().valid('open','resolved','refunded').optional(),
+    search: Joi.string().trim().max(150).allow('').optional(),
     page:   Joi.number().integer().min(1).default(1),
-    limit:  Joi.number().integer().min(1).max(100).default(50),
+    limit:  Joi.number().integer().min(1).max(9).default(9),
   });
 
 const resolveExceptionParams = Joi.object({ exceptionId: schemas.uuidParam });

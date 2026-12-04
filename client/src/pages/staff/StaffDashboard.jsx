@@ -16,33 +16,34 @@ import PageHeader from '../../components/ui/PageHeader'
 import { ErrorState, LoadingState } from '../../components/ui/States'
 import InteractiveTrendChart from '../../components/ui/InteractiveTrendChart'
 import { appointmentsApi } from '../../lib/api'
-import { addDaysIso, formatClock, greeting, todayIso, todayLabel, unwrapList } from '../../lib/owner'
+import { addDaysIso, formatClock, greeting, todayIso, todayLabel } from '../../lib/owner'
 import { buildDailyCountSeries } from '../../lib/chartData'
+import { TablePagination } from '../../components/ui/DataTable'
+import { useServerList } from '../../lib/useServerList'
 
 export default function StaffDashboard() {
   const { user } = useSession()
   const navigate = useNavigate()
-  const [rows, setRows] = useState([])
-  const [week, setWeek] = useState([])
-  const [month, setMonth] = useState([])
+  const [weekSummary, setWeekSummary] = useState(null)
+  const [monthTotal, setMonthTotal] = useState(0)
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
   const [error, setError] = useState(null)
   const today = todayIso()
+  const fetchToday = useCallback((params) => appointmentsApi.list({ ...params, date: today, sort: 'upcoming' }), [today])
+  const { rows, meta: todayMeta, loading: todayLoading, error: todayError, pagination } = useServerList(fetchToday, { date: today })
 
   const load = useCallback(async (silent = false) => {
     if (silent) setRefreshing(true)
     else setLoading(true)
     const monthStart = `${today.slice(0, 8)}01`
     try {
-      const [dayRes, weekRes, monthRes] = await Promise.all([
-        appointmentsApi.list({ date: today, limit: 50 }),
-        appointmentsApi.list({ from: addDaysIso(today, -6), to: today, limit: 100 }),
-        appointmentsApi.list({ from: monthStart, to: today, limit: 200 }),
+      const [weekRes, monthRes] = await Promise.all([
+        appointmentsApi.list({ from: addDaysIso(today, -6), to: today, limit: 1 }),
+        appointmentsApi.list({ from: monthStart, to: today, limit: 1 }),
       ])
-      setRows(unwrapList(dayRes))
-      setWeek(unwrapList(weekRes))
-      setMonth(unwrapList(monthRes))
+      setWeekSummary(weekRes?.meta?.summary || null)
+      setMonthTotal(Number(monthRes?.meta?.total ?? 0))
       setError(null)
     } catch (err) {
       setError(err.message || 'Could not load your overview')
@@ -56,11 +57,13 @@ export default function StaffDashboard() {
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { load() }, [load])
 
-  const stats = useMemo(() => {
-    const completed = rows.filter((r) => r.status === 'completed').length
-    const remaining = rows.filter((r) => !['completed', 'cancelled', 'no_show'].includes(r.status)).length
-    return { day: rows.length, week: week.length, month: month.length, completed, remaining }
-  }, [rows, week, month])
+  const stats = useMemo(() => ({
+    day: todayMeta.total,
+    week: Number(weekSummary?.dailyCounts?.reduce((sum, item) => sum + Number(item.count || 0), 0) || 0),
+    month: monthTotal,
+    completed: Number(todayMeta.summary?.completed || 0),
+    remaining: Number(todayMeta.summary?.remaining || 0),
+  }), [todayMeta, weekSummary, monthTotal])
 
   const next = useMemo(() => {
     const currentTime = new Intl.DateTimeFormat('en-GB', {
@@ -74,9 +77,9 @@ export default function StaffDashboard() {
       .filter((r) => !r.scheduled_time || String(r.scheduled_time).slice(0, 5) >= currentTime)
       .sort((a, b) => String(a.scheduled_time).localeCompare(String(b.scheduled_time)))[0] || null
   }, [rows])
-  const weekChart = buildDailyCountSeries({ rows: week, startDate: addDaysIso(today, -6), days: 7, dateAccessor: (row) => row.scheduled_date })
+  const weekChart = buildDailyCountSeries({ rows: weekSummary?.dailyCounts || [], startDate: addDaysIso(today, -6), days: 7, dateAccessor: (row) => row.scheduled_date, valueAccessor: (row) => row.count })
 
-  if (loading) return <LoadingState label="Loading your day…" />
+  if (loading || todayLoading) return <LoadingState label="Loading your day…" />
 
   const metrics = [
     { label: "Today's appointments", value: stats.day, icon: RiCalendarLine },
@@ -95,7 +98,7 @@ export default function StaffDashboard() {
         lede={`${user?.tenant?.name || 'Your branch'} · ${todayLabel()}`}
         actions={<Button variant="secondary" icon={RiRefreshLine} loading={refreshing} onClick={() => load(true)}>Refresh</Button>}
       />
-      {error && <ErrorState message={error} action={<Button size="sm" variant="secondary" icon={RiRefreshLine} onClick={() => load(true)}>Try again</Button>} />}
+      {(error || todayError) && <ErrorState message={error || todayError?.message || 'Could not load your schedule'} action={<Button size="sm" variant="secondary" icon={RiRefreshLine} onClick={() => load(true)}>Try again</Button>} />}
 
       <section className="staff-metric-grid" aria-label="Appointment summary">
         {metrics.map(({ label, value, icon: Icon }) => (
@@ -140,6 +143,11 @@ export default function StaffDashboard() {
           </button>
         )) : error ? null : (
           <div className="staff-next-empty"><RiCalendarLine aria-hidden="true" /><strong>No appointments assigned today</strong><span>Your schedule is clear for today.</span></div>
+        )}
+        {pagination.pages > 1 && (
+          <div className="px-4 py-3">
+            <TablePagination page={pagination.page} pages={pagination.pages} onPageChange={pagination.onPageChange} label={`${((pagination.page - 1) * 9) + 1}–${Math.min(pagination.page * 9, pagination.total)} of ${pagination.total}`} />
+          </div>
         )}
       </section>
     </div>

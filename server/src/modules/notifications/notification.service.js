@@ -232,16 +232,18 @@ async function markInboxRead(ctx) {
   return { success: true, data: { messageId: ctxParams.messageId, read: true } };
 }
 
-async function listPlatformNotices() {
-  const rows = await db.query(
+async function listPlatformNotices({ page = 1, limit = 9 } = {}) {
+  const offset = (page - 1) * limit;
+  const [rows, [{ total }]] = await Promise.all([db.query(
     `SELECT m.message_id, m.title, m.body, m.link, m.created_at, u.name AS sender_name
        FROM inbox_messages m
        LEFT JOIN users u ON u.user_id = m.sender_id
       WHERE m.audience = 'platform'
       ORDER BY m.created_at DESC
-      LIMIT 100`,
-  );
-  return { success: true, data: rows, meta: { total: rows.length, unread: 0 } };
+      LIMIT ? OFFSET ?`, [limit, offset]),
+    db.query("SELECT COUNT(*) AS total FROM inbox_messages WHERE audience = 'platform'"),
+  ]);
+  return { success: true, data: rows, meta: { total, page, limit, unread: 0 } };
 }
 
 async function composeInbox(ctx) {

@@ -338,8 +338,9 @@ async function onHoldPaymentSettled({ paymentId, tenantId }) {
 }
 
 async function listExceptions(ctx) {
-  const rows = await exceptionRepo.findByTenant(ctx.ctxTenantId, ctx.ctxQuery || {});
-  return { success: true, data: rows };
+  const { rows, total } = await exceptionRepo.findByTenant(ctx.ctxTenantId, ctx.ctxQuery || {});
+  const { page = 1, limit = 9 } = ctx.ctxQuery || {};
+  return { success: true, data: rows, meta: { total, page, limit } };
 }
 
 async function resolveException(ctx) {

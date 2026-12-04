@@ -30,7 +30,7 @@ async function create({ tenantId, paymentId, holdId, appointmentId, reason, note
   return exceptionId;
 }
 
-async function findByTenant(tenantId, { status, page = 1, limit = 50 } = {}, conn = null) {
+async function findByTenant(tenantId, { status, search, page = 1, limit = 9 } = {}, conn = null) {
   const offset = (page - 1) * limit;
   const conditions = ['e.tenant_id = ?'];
   const params = [tenantId];
@@ -38,7 +38,14 @@ async function findByTenant(tenantId, { status, page = 1, limit = 50 } = {}, con
     conditions.push('e.status = ?');
     params.push(status);
   }
-  return db.query(
+  if (search) {
+    conditions.push('(CAST(e.exception_id AS TEXT) ILIKE ? OR e.reason ILIKE ? OR COALESCE(p.gateway_ref, \'\') ILIKE ? OR COALESCE(p.payer_phone, \'\') ILIKE ?)');
+    const term = `%${search}%`;
+    params.push(term, term, term, term);
+  }
+  const where = `WHERE ${conditions.join(' AND ')}`;
+  const [rows, [{ total }]] = await Promise.all([
+    db.query(
     `SELECT e.*, p.amount, p.currency, p.status AS payment_status, p.gateway_ref, p.payer_phone,
             h.scheduled_date, h.scheduled_time, h.staff_id, u.name AS staff_name, s.name AS service_name,
             b.name AS branch_name
@@ -48,12 +55,15 @@ async function findByTenant(tenantId, { status, page = 1, limit = 50 } = {}, con
        LEFT JOIN users u ON u.user_id = h.staff_id
        LEFT JOIN services s ON s.service_id = h.service_id
        LEFT JOIN branches b ON b.branch_id = h.branch_id
-      WHERE ${conditions.join(' AND ')}
+      ${where}
       ORDER BY e.created_at DESC
       LIMIT ? OFFSET ?`,
     [...params, limit, offset],
     conn,
-  );
+    ),
+    db.query(`SELECT COUNT(*) AS total FROM payment_exceptions e JOIN payments p ON p.payment_id = e.payment_id ${where}`, params, conn),
+  ]);
+  return { rows, total: Number(total ?? 0) };
 }
 
 async function findById(exceptionId, tenantId, conn = null) {

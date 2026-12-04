@@ -7,6 +7,8 @@ const { ROLES } = require('../../config/constants');
 const listUsersQuery = Joi.object({
   role:   Joi.string().valid(...Object.values(ROLES).filter((r) => r !== ROLES.SYSTEM_ADMIN)).optional(),
   status: Joi.string().valid('active', 'inactive', 'suspended').optional(),
+  search: Joi.string().trim().max(150).allow('').optional(),
+  excludeRole: Joi.string().valid(...Object.values(ROLES).filter((r) => r !== ROLES.SYSTEM_ADMIN)).optional(),
   page:   Joi.number().integer().min(1).default(1),
   limit:  Joi.number().integer().min(1).max(100).default(20),
 });

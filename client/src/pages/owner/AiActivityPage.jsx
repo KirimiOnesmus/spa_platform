@@ -3,32 +3,16 @@ import PageHeader from '../../components/ui/PageHeader'
 import StatusBadge from '../../components/ui/StatusBadge'
 import { Table, TableShell } from '../../components/ui/DataTable'
 import { ErrorState, LoadingState } from '../../components/ui/States'
-import { ApiError, aiApi } from '../../lib/api'
-import { unwrapList } from '../../lib/owner'
+import { aiApi } from '../../lib/api'
+import { useServerList } from '../../lib/useServerList'
 
 export default function AiActivityPage() {
-  const [rows, setRows] = useState([])
   const [status, setStatus] = useState(null)
-  const [error, setError] = useState(null)
-  const [loading, setLoading] = useState(true)
+  const [statusError, setStatusError] = useState(null)
+  const fetchPage = useCallback((params) => aiApi.activity(params), [])
+  const { rows, loading, error, pagination } = useServerList(fetchPage)
 
-  const load = useCallback(async () => {
-    try {
-      const [activity, aiStatus] = await Promise.all([
-        aiApi.activity({ limit: 50 }),
-        aiApi.status(),
-      ])
-      setRows(unwrapList(activity))
-      setStatus(aiStatus)
-      setError(null)
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Could not load AI activity')
-    } finally {
-      setLoading(false)
-    }
-  }, [])
-
-  useEffect(() => { load() }, [load])
+  useEffect(() => { aiApi.status().then(setStatus).catch((err) => setStatusError(err.message || 'Could not load AI status')) }, [])
 
   if (loading) return <LoadingState label="Loading AI activity…" />
 
@@ -38,7 +22,7 @@ export default function AiActivityPage() {
         title="AI activity"
         lede="The local assistant answers from live salon tools only. It cannot confirm a booking until payment is verified, and it cannot invent product stock."
       />
-      {error && <ErrorState message={error} />}
+      {(error || statusError) && <ErrorState message={error?.message || statusError} />}
       {status && (
         <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 grid sm:grid-cols-3 gap-4 text-sm">
           <div>
@@ -67,6 +51,7 @@ export default function AiActivityPage() {
             { key: 'result', label: 'Result', priority: 'supporting', mobileSlot: 'expand', render: (row) => row.result_summary || '—' },
           ]}
           rows={rows.map((row) => ({ ...row, id: row.tool_call_id }))}
+          pagination={pagination}
           emptyLabel="No tool calls yet. When a customer chats, each service, stock, availability, and hold check is listed here."
         />
       </TableShell>

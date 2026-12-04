@@ -15,6 +15,7 @@ const imageUrl = Joi.string().max(400000).allow('', null)
 const listPackagesQuery = Joi.object({
   activeOnly: Joi.boolean().default(false),
   branchId: Joi.string().uuid().optional(),
+  search: Joi.string().trim().max(150).allow('').optional(),
   page: Joi.number().integer().min(1).default(1),
   limit: Joi.number().integer().min(1).max(100).default(50),
 });

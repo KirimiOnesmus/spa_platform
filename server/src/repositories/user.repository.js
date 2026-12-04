@@ -140,13 +140,15 @@ async function listUserOptions() {
   return { tenants, branches };
 }
 
-async function findByTenant(tenantId, { role, status, branchIds, page = 1, limit = 20 } = {}) {
+async function findByTenant(tenantId, { role, status, search, excludeRole, branchIds, page = 1, limit = 20 } = {}) {
   const offset     = (page - 1) * limit;
   const conditions = ['u.tenant_id = ?'];
   const params     = [tenantId];
 
   if (role)   { conditions.push('u.role = ?');   params.push(role);   }
   if (status) { conditions.push('u.status = ?'); params.push(status); }
+  if (excludeRole) { conditions.push('u.role <> ?'); params.push(excludeRole); }
+  if (search) { conditions.push('(u.name ILIKE ? OR u.email ILIKE ? OR COALESCE(u.job_title, \'\') ILIKE ?)'); params.push(`%${search}%`, `%${search}%`, `%${search}%`); }
   if (branchIds !== null && branchIds !== undefined) {
     if (!branchIds.length) {
       conditions.push('1 = 0');

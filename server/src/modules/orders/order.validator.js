@@ -5,11 +5,17 @@ const { schemas } = require('../../middleware/validateRequest');
 
 const listOrdersQuery = Joi.object({
     branchId:  Joi.string().uuid().optional(),
-    status:    Joi.string().valid('pending_payment','confirmed','preparing','ready_for_pickup','out_for_delivery','in_transit','completed','cancelled','refunded','returned').optional(),
+    status:    Joi.string().valid('pending_payment','confirmed','preparing','ready_for_pickup','ready_for_release','out_for_delivery','in_transit','completed','cancelled','refunded','returned').optional(),
     orderType: Joi.string().valid('retail','delivery').optional(),
+    search:    Joi.string().trim().max(150).allow('').optional(),
     page:      Joi.number().integer().min(1).default(1),
     limit:     Joi.number().integer().min(1).max(100).default(20),
   });
+
+const listOrderItemsQuery = Joi.object({
+  page: Joi.number().integer().min(1).default(1),
+  limit: Joi.number().integer().min(1).max(9).default(9),
+});
 
 const getOrderParams = Joi.object({ orderId: schemas.uuidParam });
 
@@ -51,6 +57,7 @@ const handoffBody = Joi.object({
 
 module.exports = {
   listOrdersQuery,
+  listOrderItemsQuery,
   getOrderParams,
   createOrderBody,
   updateOrderStatusParams,

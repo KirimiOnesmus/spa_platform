@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useState } from 'react'
 import { RiRefreshLine, RiTimeLine } from 'react-icons/ri'
 import { TableShell, Table } from '../../components/ui/DataTable'
 import Button from '../../components/ui/Button'
@@ -8,6 +8,7 @@ import { EmptyState, ErrorState, LoadingState } from '../../components/ui/States
 import { FormField, Input, Textarea } from '../../components/ui/FormField'
 import Modal from '../../components/ui/Modal'
 import { ApiError, attendanceApi } from '../../lib/api'
+import { useServerList } from '../../lib/useServerList'
 
 function fmtWhen(value) {
   if (!value) return '—'
@@ -25,32 +26,13 @@ function toLocalInput(value) {
 }
 
 export default function AttendancePage() {
-  const [shifts, setShifts] = useState([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState(null)
   const [search, setSearch] = useState('')
   const [editing, setEditing] = useState(null)
   const [editReason, setEditReason] = useState('')
   const [saving, setSaving] = useState(false)
 
-  const load = useCallback(async () => {
-    setError(null)
-    try {
-      const res = await attendanceApi.listShifts({ limit: 50 })
-      setShifts(res.data ?? res)
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Could not load attendance')
-    } finally {
-      setLoading(false)
-    }
-  }, [])
-
-  useEffect(() => { load() }, [load])
-
-  const q = search.trim().toLowerCase()
-  const rows = (Array.isArray(shifts) ? shifts : [])
-    .filter((s) => !q || String(s.staff_name || '').toLowerCase().includes(q) || String(s.branch_name || '').toLowerCase().includes(q))
-    .map((s) => ({ ...s, id: s.shift_id }))
+  const fetchPage = useCallback((params) => attendanceApi.listShifts(params), [])
+  const { rows, loading, error, setError, reload: load, pagination } = useServerList(fetchPage, { search: search.trim() }, (items) => items.map((s) => ({ ...s, id: s.shift_id })))
 
   async function saveEdit() {
     if (!editing) return
@@ -108,13 +90,13 @@ export default function AttendancePage() {
         actions={<Button variant="secondary" icon={RiRefreshLine} onClick={load}>Refresh</Button>}
       />
 
-      {error && <ErrorState message={error} />}
+      {error && <ErrorState message={error.message || 'Could not load attendance'} />}
 
       <TableShell search={search} onSearch={setSearch}>
         {rows.length === 0 ? (
           <EmptyState icon={RiTimeLine} title="No shifts yet." body="Issue an ID card and scan it at a provisioned scanner to clock in." />
         ) : (
-          <Table cols={cols} rows={rows} />
+          <Table cols={cols} rows={rows} pagination={pagination} />
         )}
       </TableShell>
 

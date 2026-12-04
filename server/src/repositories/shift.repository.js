@@ -4,6 +4,7 @@ const db               = require('../config/database');
 const { enqueueWrite } = require('../utils/dualWrite');
 const { generateId }   = require('../utils/crypto');
 const { SHIFT_STATUS, SHIFT_SOURCE } = require('../config/constants');
+const { applyInFilter } = require('../utils/branchAccess');
 
 const SHIFT_COLUMNS = `
   s.shift_id, s.tenant_id, s.branch_id, s.user_id, s.card_id,
@@ -40,16 +41,18 @@ async function findById(shiftId, tenantId) {
   );
 }
 
-async function findByTenant(tenantId, { branchId, userId, status, from, to, page = 1, limit = 20 } = {}) {
+async function findByTenant(tenantId, { branchId, branchIds, userId, status, from, to, search, page = 1, limit = 20 } = {}) {
   const offset     = (page - 1) * limit;
   const conditions = ['s.tenant_id = ?'];
   const params     = [tenantId];
 
-  if (branchId) { conditions.push('s.branch_id = ?');    params.push(branchId); }
+  if (branchId) applyInFilter(conditions, params, 's.branch_id', [branchId]);
+  else applyInFilter(conditions, params, 's.branch_id', branchIds);
   if (userId)   { conditions.push('s.user_id = ?');      params.push(userId); }
   if (status)   { conditions.push('s.status = ?');       params.push(status); }
   if (from)     { conditions.push('s.clock_in_at >= ?'); params.push(from); }
   if (to)       { conditions.push('s.clock_in_at <= ?'); params.push(to); }
+  if (search) { conditions.push('(u.name ILIKE ? OR b.name ILIKE ?)'); params.push(`%${search}%`, `%${search}%`); }
 
   const where = `WHERE ${conditions.join(' AND ')}`;
 
@@ -66,7 +69,7 @@ async function findByTenant(tenantId, { branchId, userId, status, from, to, page
         LIMIT ? OFFSET ?`,
       [...params, limit, offset],
     ),
-    db.query(`SELECT COUNT(*) AS total FROM staff_shifts s ${where}`, params),
+    db.query(`SELECT COUNT(*) AS total FROM staff_shifts s JOIN users u ON u.user_id = s.user_id JOIN branches b ON b.branch_id = s.branch_id ${where}`, params),
   ]);
 
   return { rows, total };

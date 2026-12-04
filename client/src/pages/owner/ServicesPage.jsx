@@ -1,39 +1,20 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { RiAddLine, RiScissorsLine } from 'react-icons/ri'
-import { TableShell } from '../../components/ui/DataTable'
+import { TablePagination, TableShell } from '../../components/ui/DataTable'
 import StatusBadge from '../../components/ui/StatusBadge'
 import Button from '../../components/ui/Button'
 import PageHeader from '../../components/ui/PageHeader'
 import { EmptyState, ErrorState, LoadingState } from '../../components/ui/States'
-import { ApiError, servicesApi } from '../../lib/api'
-import { money, unwrapList } from '../../lib/owner'
+import { servicesApi } from '../../lib/api'
+import { money } from '../../lib/owner'
+import { useServerList } from '../../lib/useServerList'
 
 export default function ServicesPage() {
   const navigate = useNavigate()
-  const [rows, setRows] = useState([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState(null)
   const [search, setSearch] = useState('')
-
-  const load = useCallback(async () => {
-    try {
-      const list = await servicesApi.list({ limit: 100, activeOnly: false })
-      setRows(unwrapList(list).map((r) => ({ ...r, id: r.service_id })))
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Could not load services')
-    } finally {
-      setLoading(false)
-    }
-  }, [])
-
-  useEffect(() => { load() }, [load])
-
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase()
-    if (!q) return rows
-    return rows.filter((r) => [r.name, r.category_name].some((v) => String(v || '').toLowerCase().includes(q)))
-  }, [rows, search])
+  const fetchPage = useCallback((params) => servicesApi.list({ ...params, activeOnly: false }), [])
+  const { rows, loading, error, pagination, meta } = useServerList(fetchPage, { search: search.trim(), activeOnly: false }, (items) => items.map((r) => ({ ...r, id: r.service_id })))
 
   if (loading) return <LoadingState label="Loading services…" />
 
@@ -44,13 +25,13 @@ export default function ServicesPage() {
         lede="Open a row to edit. Deactivating hides a service but keeps history."
         actions={<Button icon={RiAddLine} onClick={() => navigate('/app/services/new')}>Add service</Button>}
       />
-      {error && <ErrorState message={error} />}
+      {error && <ErrorState message={error.message || 'Could not load services'} />}
       <TableShell search={search} onSearch={setSearch}>
-        {filtered.length === 0 ? (
+        {rows.length === 0 ? (
           <EmptyState icon={RiScissorsLine} title="No services found." />
         ) : (
           <div className="grid grid-cols-1 gap-4 p-4 md:grid-cols-2 md:p-5">
-            {filtered.map((service) => (
+            {rows.map((service) => (
               <button
                 key={service.service_id}
                 type="button"
@@ -81,6 +62,7 @@ export default function ServicesPage() {
             ))}
           </div>
         )}
+        {meta.pages > 1 && <div className="border-t border-slate-800 px-4 py-3 sm:px-5"><TablePagination page={pagination.page} pages={pagination.pages} onPageChange={pagination.onPageChange} label={`Showing ${((pagination.page - 1) * 9) + 1}–${Math.min(pagination.page * 9, meta.total)} of ${meta.total}`} /></div>}
       </TableShell>
     </div>
   )

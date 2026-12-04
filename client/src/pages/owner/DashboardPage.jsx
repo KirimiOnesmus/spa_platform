@@ -18,6 +18,7 @@ import { ROLES } from '../../lib/auth'
 import ManagerDashboard from './ManagerDashboard'
 import DispatchDashboard from '../dispatch/DispatchDashboard'
 import { reportsApi, appointmentsApi, ordersApi } from '../../lib/api'
+import { TablePagination } from '../../components/ui/DataTable'
 import StatusBadge from '../../components/ui/StatusBadge'
 import PageHeader from '../../components/ui/PageHeader'
 import AvatarStack from '../../components/ui/AvatarStack'
@@ -215,6 +216,8 @@ function OwnerDashboard() {
 
   const [kpis,         setKpis]         = useState(null)
   const [appointments, setAppointments] = useState([])
+  const [appointmentMeta, setAppointmentMeta] = useState({ total: 0, page: 1, pages: 1, limit: 9 })
+  const [appointmentPage, setAppointmentPage] = useState(1)
   const [orders,       setOrders]       = useState([])
   const [staffOnShift, setStaffOnShift] = useState([])
   const [revenueTrend, setRevenueTrend] = useState([])
@@ -235,13 +238,14 @@ function OwnerDashboard() {
 
       const [kpiData, apptData, orderData, trendData, serviceData] = await Promise.all([
         reportsApi.getDashboard(),
-        appointmentsApi.list({ from: today, to: horizon, limit: 50 }),
+        appointmentsApi.list({ from: today, to: horizon, sort: 'upcoming', page: appointmentPage, limit: 9 }),
         ordersApi.list({ limit: 5, sort: 'created_at', order: 'desc' }),
         reportsApi.getRevenueTrend({ from: addDaysIso(today, -180), to: today, granularity: 'monthly' }).catch(() => []),
         reportsApi.getRevenueByService({ from: monthStart, to: today }).catch(() => []),
       ])
 
       setKpis(kpiData)
+      setAppointmentMeta(apptData?.meta || { total: 0, page: appointmentPage, pages: 1, limit: 9 })
       setRevenueTrend(unwrapList(trendData))
       setServiceRevenue(unwrapList(serviceData))
 
@@ -270,7 +274,7 @@ function OwnerDashboard() {
     } finally {
       if (!silent) setLoading(false)
     }
-  }, [])
+  }, [appointmentPage])
 
   const refresh = useCallback(() => load(true), [load])
   // Fetch dashboard data asynchronously when the page opens.
@@ -282,7 +286,7 @@ function OwnerDashboard() {
 
   
   const todayAppts      = kpis?.today?.appointments ?? {}
-  const totalAppts      = todayAppts.total ?? appointments.length
+  const totalAppts      = todayAppts.total ?? appointmentMeta.total
   const confirmedAppts  = todayAppts.confirmed ?? appointments.filter(a => a.status === 'confirmed').length
   const thisMonthRev    = kpis?.thisMonth?.revenue ?? 0
   const revenueGrowth   = kpis?.thisMonth?.revenueGrowth ?? null
@@ -420,12 +424,22 @@ function OwnerDashboard() {
             }
           </div>
           <div className="flex items-center justify-between border-t border-slate-800 bg-slate-950/30 px-5 py-3">
-            <p className="text-xs text-slate-500">{appointments.length} upcoming in the next 30 days</p>
+            <p className="text-xs text-slate-500">{appointmentMeta.total} upcoming in the next 30 days</p>
             <div className="flex items-center gap-1 text-xs font-medium text-emerald-400">
               <RiCheckboxCircleLine aria-hidden="true" />
               {confirmedAppts} confirmed
             </div>
           </div>
+          {appointmentMeta.pages > 1 && (
+            <div className="border-t border-slate-800 px-4 py-3">
+              <TablePagination
+                page={appointmentMeta.page}
+                pages={appointmentMeta.pages}
+                onPageChange={setAppointmentPage}
+                label={`${((appointmentMeta.page - 1) * 9) + 1}–${Math.min(appointmentMeta.page * 9, appointmentMeta.total)} of ${appointmentMeta.total}`}
+              />
+            </div>
+          )}
         </div>
 
         {/* Recent orders */}

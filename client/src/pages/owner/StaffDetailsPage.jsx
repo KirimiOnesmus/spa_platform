@@ -25,6 +25,7 @@ import { formatDate, formatTime, initials, money, readPhotoFile, unwrapList } fr
 import { printStaffIdCard } from '../../lib/staffIdPrint'
 import { useSession } from '../../stores/session'
 import { ROLES } from '../../lib/auth'
+import { useServerList } from '../../lib/useServerList'
 
 const ROLE_LABEL = {
   owner: 'Owner',
@@ -52,8 +53,6 @@ export default function StaffDetailsPage() {
   const [cards, setCards] = useState([])
   const [branches, setBranches] = useState([])
   const [branding, setBranding] = useState(null)
-  const [appointments, setAppointments] = useState([])
-  const [shifts, setShifts] = useState([])
   const [holds, setHolds] = useState([])
   const [stats, setStats] = useState(null)
   const [error, setError] = useState(null)
@@ -64,16 +63,19 @@ export default function StaffDetailsPage() {
   const [branchId, setBranchId] = useState('')
   const [issued, setIssued] = useState(null)
 
+  const fetchAppointments = useCallback((params) => appointmentsApi.list({ ...params, staffId: userId }), [userId])
+  const { rows: appointments, pagination: appointmentPagination } = useServerList(fetchAppointments, { staffId: userId }, (items) => items.map((row) => ({ ...row, id: row.appointment_id })))
+  const fetchShifts = useCallback((params) => attendanceApi.listShifts({ ...params, userId }), [userId])
+  const { rows: shifts, pagination: shiftPagination } = useServerList(fetchShifts, { userId }, (items) => items.map((row) => ({ ...row, id: row.shift_id })))
+
   const load = useCallback(async () => {
     setError(null)
     try {
-      const [user, cardRes, branchesRes, tenant, apptsRes, shiftsRes, holdsRes, performance] = await Promise.all([
+      const [user, cardRes, branchesRes, tenant, holdsRes, performance] = await Promise.all([
         usersApi.get(userId),
         staffIdApi.getCard(userId).catch(() => []),
         branchesApi.list({ limit: 100 }),
         tenantsApi.me().catch(() => null),
-        appointmentsApi.list({ staffId: userId, limit: 20 }).catch(() => ({ data: [] })),
-        attendanceApi.listShifts({ userId, limit: 20 }).catch(() => ({ data: [] })),
         bookingHoldsApi.list({ staffId: userId }).catch(() => []),
         reportsApi.getStaffPerformance({}).catch(() => []),
       ])
@@ -81,8 +83,6 @@ export default function StaffDetailsPage() {
       setCards(Array.isArray(cardRes) ? cardRes : unwrapList(cardRes))
       setBranches(unwrapList(branchesRes))
       setBranding(tenant)
-      setAppointments(unwrapList(apptsRes))
-      setShifts(unwrapList(shiftsRes))
       setHolds(Array.isArray(holdsRes) ? holdsRes : unwrapList(holdsRes))
       const perfList = Array.isArray(performance) ? performance : unwrapList(performance)
       setStats(perfList.find((row) => row.user_id === userId) || null)
@@ -356,7 +356,8 @@ export default function StaffDetailsPage() {
           ) : (
             <Table
               cols={appointmentCols}
-              rows={appointments.map((r) => ({ ...r, id: r.appointment_id }))}
+              rows={appointments}
+              pagination={appointmentPagination}
               onRowClick={(r) => navigate(`/app/appointments/${r.appointment_id}`)}
             />
           )}
@@ -369,7 +370,7 @@ export default function StaffDetailsPage() {
           {shifts.length === 0 ? (
             <EmptyState title="No shifts yet." body="Shifts appear when this person scans their ID at a branch scanner." />
           ) : (
-            <Table cols={shiftCols} rows={shifts.map((r) => ({ ...r, id: r.shift_id }))} />
+            <Table cols={shiftCols} rows={shifts} pagination={shiftPagination} />
           )}
         </TableShell>
       </section>

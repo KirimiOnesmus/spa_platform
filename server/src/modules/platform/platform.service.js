@@ -260,18 +260,21 @@ async function getDetailedHealth() {
 }
 
 
-async function listApiClients({ search, tenantId, status } = {}) {
+async function listApiClients({ search, tenantId, status, page = 1, limit = 9 } = {}) {
   const conditions = [];
   const params = [];
   if (tenantId) { conditions.push('c.tenant_id = ?'); params.push(tenantId); }
   if (status === 'active') conditions.push('c.is_active = 1');
   if (status === 'revoked') conditions.push('c.is_active = 0');
   if (search) {
-    conditions.push('(c.name LIKE ? OR c.client_key LIKE ? OR t.name LIKE ?)');
+    conditions.push('(c.name ILIKE ? OR c.client_key ILIKE ? OR t.name ILIKE ?)');
     const q = `%${search}%`; params.push(q, q, q);
   }
   const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
-  return db.query(
+  const safePage = Math.max(1, Number(page) || 1);
+  const safeLimit = Math.min(9, Math.max(1, Number(limit) || 9));
+  const offset = (safePage - 1) * safeLimit;
+  const [rows, [{ total }], [summary = {}]] = await Promise.all([db.query(
     `SELECT c.client_id AS clientId, c.tenant_id AS tenantId, t.name AS tenantName,
             c.name, c.environment, c.client_key AS clientKey, c.allowed_origins AS allowedOrigins,
             c.scopes, c.is_active AS isActive, c.last_used_at AS lastUsedAt,
@@ -279,9 +282,14 @@ async function listApiClients({ search, tenantId, status } = {}) {
        FROM tenant_api_clients c
        JOIN tenants t ON t.tenant_id = c.tenant_id
        ${where}
-      ORDER BY c.created_at DESC`,
-    params,
-  ).then(rows => rows.map(row => ({ ...row, isActive: Boolean(row.isActive), allowedOrigins: parseOrigins(row.allowedOrigins), scopes: parseScopeColumn(row.scopes) })));
+      ORDER BY c.created_at DESC LIMIT ? OFFSET ?`,
+    [...params, safeLimit, offset],
+  ), db.query(`SELECT COUNT(*) AS total FROM tenant_api_clients c JOIN tenants t ON t.tenant_id = c.tenant_id ${where}`, params),
+  db.query(`SELECT COUNT(*) FILTER (WHERE c.is_active = 1) AS active, COUNT(*) FILTER (WHERE c.is_active = 0) AS revoked FROM tenant_api_clients c JOIN tenants t ON t.tenant_id = c.tenant_id ${where}`, params)]);
+  return {
+    rows: rows.map(row => ({ ...row, isActive: Boolean(row.isActive), allowedOrigins: parseOrigins(row.allowedOrigins), scopes: parseScopeColumn(row.scopes) })),
+    meta: { total, page: safePage, limit: safeLimit, pages: Math.max(1, Math.ceil(total / safeLimit)), summary },
+  };
 }
 
 function parseScopeColumn(value) {

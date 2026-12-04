@@ -262,25 +262,26 @@ function rowIdentity(row, index) {
   return String(row.id ?? row.user_id ?? row.userId ?? row.tenant_id ?? index)
 }
 
-export function Table({ cols, rows, emptyLabel = 'No records found.', onRowClick, pageSize = 9 }) {
+export function Table({ cols, rows, emptyLabel = 'No records found.', onRowClick, pageSize = 9, pagination }) {
   const baseId = useId()
   const normalized = useMemo(() => normalizeCols(cols), [cols])
   const [openId, setOpenId] = useState(null)
   const [page, setPage] = useState(1)
   const safePageSize = Math.max(1, Number(pageSize) || 9)
-  const pages = Math.max(1, Math.ceil(rows.length / safePageSize))
-  const currentPage = Math.min(page, pages)
-  const startIndex = (currentPage - 1) * safePageSize
-  const visibleRows = rows.slice(startIndex, startIndex + safePageSize)
+  const pages = pagination ? Math.max(1, Number(pagination.pages) || 1) : Math.max(1, Math.ceil(rows.length / safePageSize))
+  const currentPage = pagination ? Math.min(Number(pagination.page) || 1, pages) : Math.min(page, pages)
+  const startIndex = pagination ? ((currentPage - 1) * safePageSize) : ((currentPage - 1) * safePageSize)
+  const visibleRows = pagination ? rows : rows.slice(startIndex, startIndex + safePageSize)
+  const totalRows = pagination ? Number(pagination.total) || rows.length : rows.length
   const rowsKey = rows.map((row, index) => rowIdentity(row, index)).join('\u001f')
 
   useEffect(() => {
-    setPage(1)
-  }, [rowsKey])
+    if (!pagination) setPage(1)
+  }, [rowsKey, pagination])
 
   useEffect(() => {
-    if (page > pages) setPage(pages)
-  }, [page, pages])
+    if (!pagination && page > pages) setPage(pages)
+  }, [page, pages, pagination])
 
   return (
     <div className="@container/table">
@@ -316,8 +317,8 @@ export function Table({ cols, rows, emptyLabel = 'No records found.', onRowClick
           <TablePagination
             page={currentPage}
             pages={pages}
-            onPageChange={setPage}
-            label={`Showing ${startIndex + 1}–${Math.min(startIndex + safePageSize, rows.length)} of ${rows.length}`}
+            onPageChange={pagination?.onPageChange || setPage}
+            label={`Showing ${startIndex + 1}–${Math.min(startIndex + visibleRows.length, totalRows)} of ${totalRows}`}
           />
         </div>
       )}

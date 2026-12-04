@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { RiAddLine, RiGiftLine } from 'react-icons/ri'
 import { TableShell, Table } from '../../components/ui/DataTable'
@@ -6,30 +6,15 @@ import Button from '../../components/ui/Button'
 import PageHeader from '../../components/ui/PageHeader'
 import StatusBadge from '../../components/ui/StatusBadge'
 import { EmptyState, ErrorState, LoadingState } from '../../components/ui/States'
-import { ApiError, catalogueApi } from '../../lib/api'
-import { labelize, money, unwrapList } from '../../lib/owner'
+import { catalogueApi } from '../../lib/api'
+import { labelize, money } from '../../lib/owner'
+import { useServerList } from '../../lib/useServerList'
 
 export default function PackagesPage() {
   const navigate = useNavigate()
-  const [rows, setRows] = useState([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState(null)
   const [search, setSearch] = useState('')
-
-  const load = useCallback(async () => {
-    try {
-      const list = await catalogueApi.list({ limit: 100, activeOnly: false })
-      setRows(unwrapList(list).map((r) => ({ ...r, id: r.package_id })))
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Could not load packages')
-    } finally {
-      setLoading(false)
-    }
-  }, [])
-
-  useEffect(() => { load() }, [load])
-
-  const filtered = rows.filter((r) => r.name.toLowerCase().includes(search.toLowerCase()) || String(r.package_type || '').includes(search.toLowerCase()))
+  const fetchPage = useCallback((params) => catalogueApi.list({ ...params, activeOnly: false }), [])
+  const { rows, loading, error, reload: load, pagination } = useServerList(fetchPage, { search: search.trim(), activeOnly: false }, (items) => items.map((r) => ({ ...r, id: r.package_id })))
   const cols = [
     { key: 'image', label: '', priority: 'supporting', mobileSlot: 'expand', render: (r) => r.image_url ? <img src={r.image_url} alt="" className="h-10 w-14 rounded-lg object-cover" /> : <span className="h-10 w-14 rounded-lg bg-slate-800 inline-block" /> },
     { key: 'name', label: 'Package', priority: 'primary', mobileSlot: 'title', render: (r) => <span className="font-medium text-slate-200">{r.name}</span> },
@@ -59,12 +44,12 @@ export default function PackagesPage() {
         lede="Wedding, ruracio and other bundles. Open a row to edit. The photo appears on the public website."
         actions={<Button icon={RiAddLine} onClick={() => navigate('/app/packages/new')}>Add package</Button>}
       />
-      {error && <ErrorState message={error} />}
+      {error && <ErrorState message={error.message || 'Could not load packages'} />}
       <TableShell search={search} onSearch={setSearch}>
-        {filtered.length === 0 ? (
+        {rows.length === 0 ? (
           <EmptyState icon={RiGiftLine} title="No packages yet." />
         ) : (
-          <Table cols={cols} rows={filtered} onRowClick={(r) => navigate(`/app/packages/${r.package_id}`)} />
+          <Table cols={cols} rows={rows} pagination={pagination} onRowClick={(r) => navigate(`/app/packages/${r.package_id}`)} />
         )}
       </TableShell>
     </div>

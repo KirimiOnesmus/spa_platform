@@ -6,8 +6,8 @@ const { AUDIT_ACTION } = require('../../config/constants');
 const response = require('../../utils/response');
 
 async function listUsers(req, res) {
-  const { role, status, page, limit } = req.query;
-  const { rows, total } = await userService.listUsers(req.tenant.tenantId, { role, status, page, limit }, req.userBranches ?? null);
+  const { role, status, search, excludeRole, page, limit } = req.query;
+  const { rows, total } = await userService.listUsers(req.tenant.tenantId, { role, status, search, excludeRole, page, limit }, req.userBranches ?? null);
   return response.paginated(res, rows, { total, page, limit });
 }
 

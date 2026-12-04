@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { RiAddLine, RiBankCardLine, RiPrinterLine } from 'react-icons/ri'
-import { TableShell, Table } from '../../components/ui/DataTable'
+import { TableShell, Table, TablePagination } from '../../components/ui/DataTable'
 import StatusBadge from '../../components/ui/StatusBadge'
 import Button from '../../components/ui/Button'
 import PageHeader from '../../components/ui/PageHeader'
@@ -11,6 +11,7 @@ import { ApiError, appointmentsApi, ordersApi, paymentsApi } from '../../lib/api
 import { formatDate, money, todayIso, unwrapList } from '../../lib/owner'
 import { useSession } from '../../stores/session'
 import { ROLES } from '../../lib/auth'
+import { useServerList } from '../../lib/useServerList'
 
 const EMPTY_CASH = { referenceType: 'appointment', referenceId: '', amount: '', paymentPurpose: 'full' }
 
@@ -18,52 +19,42 @@ export default function PaymentsPage() {
   const { user } = useSession()
   const isManager = user?.role === ROLES.MANAGER
   const [accounts, setAccounts] = useState([])
-  const [rows, setRows] = useState([])
   const [appointments, setAppointments] = useState([])
   const [orders, setOrders] = useState([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState(null)
   const [search, setSearch] = useState('')
   const [form, setForm] = useState(null)
   const [busy, setBusy] = useState(false)
-  const [exceptions, setExceptions] = useState([])
   const [receipt, setReceipt] = useState(null)
 
-  const load = useCallback(async () => {
+  const fetchPayments = useCallback((params) => paymentsApi.list({ ...params, search: search.trim() }), [search])
+  const { rows, loading, error, setError, reload: load, pagination, meta } = useServerList(fetchPayments, { search: search.trim() })
+  const fetchExceptions = useCallback((params) => paymentsApi.listExceptions(params), [])
+  const { rows: exceptions, pagination: exceptionPagination, reload: reloadExceptions } = useServerList(fetchExceptions, { status: 'open' })
+
+  const loadOptions = useCallback(async () => {
     try {
-      const [acc, list, appts, ords, ex] = await Promise.all([
+      const [acc, appts, ords] = await Promise.all([
         paymentsApi.listAccounts().catch(() => []),
-        paymentsApi.list({ limit: 100 }),
         appointmentsApi.list({ limit: 50, from: todayIso(), to: todayIso() }).catch(() => []),
         ordersApi.list({ limit: 50 }).catch(() => []),
-        paymentsApi.listExceptions({ status: 'open' }).catch(() => []),
       ])
       setAccounts(Array.isArray(acc) ? acc : acc?.data ?? [])
-      setRows(unwrapList(list).map((r) => ({ ...r, id: r.payment_id })))
       setAppointments(unwrapList(appts))
       setOrders(unwrapList(ords))
-      setExceptions(Array.isArray(ex) ? ex : unwrapList(ex))
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not load payments')
-    } finally {
-      setLoading(false)
     }
   }, [])
 
-  useEffect(() => { load() }, [load])
+  useEffect(() => { loadOptions() }, [loadOptions])
 
   const stats = useMemo(() => {
-    const confirmed = rows.filter((r) => r.status === 'confirmed')
-    const cash = confirmed.filter((r) => r.payment_method === 'cash')
-    const today = todayIso()
-    const cashToday = cash.filter((r) => String(r.created_at || r.confirmed_at || '').slice(0, 10) === today)
-    const sum = (list) => list.reduce((acc, r) => acc + Number(r.amount || 0), 0)
     return {
-      confirmed: sum(confirmed),
-      cashToday: sum(cashToday),
-      pending: sum(rows.filter((r) => r.status === 'pending')),
+      confirmed: Number(meta.summary?.confirmed_total || 0),
+      cashToday: Number(meta.summary?.cash_today || 0),
+      pending: Number(meta.summary?.pending_total || 0),
     }
-  }, [rows])
+  }, [meta.summary])
 
   async function saveCash(event) {
     event.preventDefault()
@@ -132,7 +123,7 @@ export default function PaymentsPage() {
           })}>Record cash</Button>
         }
       />
-      {error && <ErrorState message={error} />}
+      {error && <ErrorState message={error.message || error} />}
       {exceptions.length > 0 && (
         <section className="dashboard-card space-y-3 p-5">
           <div>
@@ -150,7 +141,7 @@ export default function PaymentsPage() {
                   setBusy(true)
                   try {
                     await paymentsApi.resolveException(row.exception_id, { status: 'resolved' })
-                    await load()
+                    await Promise.all([load(), reloadExceptions()])
                   } catch (err) {
                     setError(err instanceof ApiError ? err.message : 'Could not close exception')
                   } finally {
@@ -160,6 +151,14 @@ export default function PaymentsPage() {
               </li>
             ))}
           </ul>
+          {exceptionPagination.pages > 1 && (
+            <TablePagination
+              page={exceptionPagination.page}
+              pages={exceptionPagination.pages}
+              onPageChange={exceptionPagination.onPageChange}
+              label={`${((exceptionPagination.page - 1) * 9) + 1}–${Math.min(exceptionPagination.page * 9, exceptionPagination.total)} of ${exceptionPagination.total}`}
+            />
+          )}
         </section>
       )}
       <div className="grid md:grid-cols-3 gap-4">
@@ -191,7 +190,7 @@ export default function PaymentsPage() {
         </div>
       )}
       <TableShell search={search} onSearch={setSearch}>
-        {rows.length === 0 ? <EmptyState icon={RiBankCardLine} title="No payments yet." /> : <Table cols={cols} rows={rows.filter((r) => String(r.payment_id).includes(search) || String(r.payment_method).includes(search.toLowerCase()) || String(r.branch_name || '').toLowerCase().includes(search.toLowerCase()))} />}
+        {rows.length === 0 ? <EmptyState icon={RiBankCardLine} title="No payments yet." /> : <Table cols={cols} rows={rows} pagination={pagination} />}
       </TableShell>
       {form && (
         <Modal title="Record cash payment" eyebrow="Walk-in" onClose={() => setForm(null)}>

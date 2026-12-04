@@ -5,46 +5,34 @@ import PageHeader from '../../components/ui/PageHeader'
 import { Table, TableShell } from '../../components/ui/DataTable'
 import { FormField, Input, Select } from '../../components/ui/FormField'
 import { ErrorState, LoadingState } from '../../components/ui/States'
-import { ApiError, branchesApi, downloadCsv, reportsApi } from '../../lib/api'
+import { branchesApi, downloadCsv, reportsApi } from '../../lib/api'
 import { addDaysIso, todayIso, unwrapList } from '../../lib/owner'
 import { useSession } from '../../stores/session'
 import { ROLES } from '../../lib/auth'
+import { useServerList } from '../../lib/useServerList'
 
 export default function MyReportsPage() {
   const { user } = useSession()
   const isDispatch = user?.role === ROLES.DISPATCH
   const [branches, setBranches] = useState([])
-  const [report, setReport] = useState(null)
   const [from, setFrom] = useState(() => addDaysIso(todayIso(), -30))
   const [to, setTo] = useState(todayIso())
   const [branchId, setBranchId] = useState('')
   const [status, setStatus] = useState('')
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState(null)
-
-  const params = { from, to, branchId: branchId || undefined, status: status || undefined, limit: 200 }
-  const load = useCallback(async () => {
-    setLoading(true)
-    setError(null)
-    try {
-      const result = await reportsApi.getMyReport(params)
-      setReport(result?.data ?? result)
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Could not generate your report')
-    } finally {
-      setLoading(false)
-    }
-  // params are intentionally keyed by their primitive filters.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [from, to, branchId, status])
+  const filters = { from, to, branchId: branchId || undefined, status: status || undefined }
+  const fetchPage = useCallback((params) => reportsApi.getMyReport(params), [])
+  const { rows, meta, loading, error, reload: load, pagination } = useServerList(
+    fetchPage,
+    filters,
+    (items) => items.map((row, index) => ({ ...row, id: `${row.activity_type}-${row.activity_date}-${index}` })),
+  )
+  const report = { summary: meta.summary, rows, total: meta.total }
 
   useEffect(() => {
     branchesApi.list({ limit: 100 }).then((result) => setBranches(unwrapList(result))).catch(() => setBranches([]))
-    load()
-  }, [load])
+  }, [])
 
   const summary = report?.summary ?? {}
-  const rows = report?.rows ?? []
   const metrics = isDispatch
     ? [
         { label: 'Orders handled', value: summary.orderCount ?? 0, icon: RiFileChartLine },
@@ -78,11 +66,11 @@ export default function MyReportsPage() {
         actions={(
           <div className="flex flex-wrap gap-2">
             <Button variant="secondary" icon={RiRefreshLine} loading={loading} onClick={load}>Generate report</Button>
-            <Button variant="secondary" icon={RiDownloadLine} disabled={!report} onClick={() => downloadCsv('/reports/my', params, isDispatch ? 'dispatch-activity' : 'my-activity')}>Download CSV</Button>
+            <Button variant="secondary" icon={RiDownloadLine} disabled={!meta.total} onClick={() => downloadCsv('/reports/my', { ...filters, limit: 100 }, isDispatch ? 'dispatch-activity' : 'my-activity')}>Download CSV</Button>
           </div>
         )}
       />
-      {error && <ErrorState message={error} />}
+      {error && <ErrorState message={error.message || 'Could not generate your report'} />}
       <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="Report filters">
         <FormField label="From"><Input type="date" value={from} max={to || undefined} onChange={(event) => setFrom(event.target.value)} /></FormField>
         <FormField label="To"><Input type="date" value={to} min={from || undefined} onChange={(event) => setTo(event.target.value)} /></FormField>
@@ -110,8 +98,8 @@ export default function MyReportsPage() {
               </article>
             ))}
           </section>
-          <TableShell title="Activity" description={`${rows.length} records in the selected range`}>
-            <Table cols={columns} rows={rows.map((row, index) => ({ ...row, id: `${row.activity_type}-${row.activity_date}-${index}` }))} emptyLabel="No activity matches these filters." />
+          <TableShell title="Activity" description={`${meta.total} records in the selected range`}>
+            <Table cols={columns} rows={rows} pagination={pagination} emptyLabel="No activity matches these filters." />
           </TableShell>
         </>
       )}

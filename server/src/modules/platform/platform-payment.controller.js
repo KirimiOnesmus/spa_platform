@@ -11,9 +11,9 @@ async function listAccounts(req, res) {
     status: req.query.status,
     search: req.query.search,
     page: Number(req.query.page || 1),
-    limit: Number(req.query.limit || 25),
+    limit: Number(req.query.limit || 9),
   });
-  return response.success(res, result.rows, { meta: { total: result.total, page: Number(req.query.page || 1), limit: Number(req.query.limit || 25), tenants: result.tenants } });
+  return response.success(res, result.rows, { meta: { total: result.total, page: result.page, limit: result.limit, pages: result.pages, summary: result.summary, tenants: result.tenants } });
 }
 
 async function createAccount(req, res) {

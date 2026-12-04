@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useState } from 'react'
 import { RiChatQuoteLine } from 'react-icons/ri'
 import { TableShell, Table } from '../../components/ui/DataTable'
 import Button from '../../components/ui/Button'
@@ -7,30 +7,18 @@ import StatusBadge from '../../components/ui/StatusBadge'
 import { EmptyState, ErrorState, LoadingState } from '../../components/ui/States'
 import { FormField, Textarea } from '../../components/ui/FormField'
 import Modal from '../../components/ui/Modal'
-import { ApiError, reviewsApi } from '../../lib/api'
-import { formatDate, unwrapList } from '../../lib/owner'
+import { reviewsApi } from '../../lib/api'
+import { formatDate } from '../../lib/owner'
+import { useServerList } from '../../lib/useServerList'
 
 export default function ReviewsPage() {
-  const [rows, setRows] = useState([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState(null)
   const [search, setSearch] = useState('')
   const [active, setActive] = useState(null)
   const [reply, setReply] = useState('')
   const [busy, setBusy] = useState(false)
 
-  const load = useCallback(async () => {
-    try {
-      const res = await reviewsApi.list({ limit: 100 })
-      setRows(unwrapList(res).map((r) => ({ ...r, id: r.rating_id })))
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Could not load reviews')
-    } finally {
-      setLoading(false)
-    }
-  }, [])
-
-  useEffect(() => { load() }, [load])
+  const fetchPage = useCallback((params) => reviewsApi.list(params), [])
+  const { rows, loading, error, setError, reload: load, pagination } = useServerList(fetchPage, { search: search.trim() }, (items) => items.map((r) => ({ ...r, id: r.rating_id })))
 
   async function save() {
     setBusy(true)
@@ -45,7 +33,6 @@ export default function ReviewsPage() {
     }
   }
 
-  const filtered = rows.filter((r) => [r.customer_name, r.comment, r.subject_name].some((v) => String(v || '').toLowerCase().includes(search.toLowerCase())))
   const cols = [
     { key: 'customer', label: 'Customer', priority: 'primary', mobileSlot: 'title', render: (r) => r.customer_name },
     { key: 'score', label: 'Score', priority: 'primary', mobileSlot: 'value', align: 'right', render: (r) => `${r.score}/5` },
@@ -63,10 +50,10 @@ export default function ReviewsPage() {
         title="Reviews"
         lede="Reply to feedback and choose which reviews to publish as testimonials."
       />
-      {error && <ErrorState message={error} />}
+      {error && <ErrorState message={error.message || error} />}
       <TableShell search={search} onSearch={setSearch}>
-        {filtered.length === 0 ? <EmptyState icon={RiChatQuoteLine} title="No reviews yet." /> : (
-          <Table cols={cols} rows={filtered} onRowClick={(r) => { setActive({ ...r, publish: Boolean(r.published_as_testimonial) }); setReply(r.owner_response || '') }} />
+        {rows.length === 0 ? <EmptyState icon={RiChatQuoteLine} title="No reviews yet." /> : (
+          <Table cols={cols} rows={rows} pagination={pagination} onRowClick={(r) => { setActive({ ...r, publish: Boolean(r.published_as_testimonial) }); setReply(r.owner_response || '') }} />
         )}
       </TableShell>
       {active && (

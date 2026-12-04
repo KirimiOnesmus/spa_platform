@@ -5,6 +5,7 @@ const { schemas } = require('../../middleware/validateRequest');
 
 const listPromotionsQuery = Joi.object({
     activeOnly: Joi.boolean().default(false),
+    search:     Joi.string().trim().max(150).allow('').optional(),
     page:       Joi.number().integer().min(1).default(1),
     limit:      Joi.number().integer().min(1).max(100).default(20),
   });

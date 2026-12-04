@@ -18,6 +18,7 @@ const common = [authenticate, requireTenantContext, resolveBranchScope];
 
 const listQuery = Joi.object({
   published: Joi.boolean().optional(),
+  search: Joi.string().trim().max(150).allow('').optional(),
   page: Joi.number().integer().min(1).default(1),
   limit: Joi.number().integer().min(1).max(100).default(50),
 });

@@ -21,10 +21,11 @@ async function createCategory(ctx) {
 
 async function listServices(ctx) {
   const { ctxTenantId, ctxQuery } = ctx;
-  const { categoryId, activeOnly, page, limit } = ctxQuery;
+  const { categoryId, activeOnly, search, page, limit } = ctxQuery;
   const { rows, total } = await serviceRepo.findByTenant(ctxTenantId, {
     categoryId,
     activeOnly,
+    search,
     page,
     limit,
   });

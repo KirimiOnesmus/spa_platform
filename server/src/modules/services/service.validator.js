@@ -20,6 +20,7 @@ const createCategoryBody = Joi.object({
 const listServicesQuery = Joi.object({
     categoryId: Joi.string().uuid().optional(),
     activeOnly: Joi.boolean().default(true),
+    search:     Joi.string().trim().max(150).allow('').optional(),
     page:       Joi.number().integer().min(1).default(1),
     limit:      Joi.number().integer().min(1).max(100).default(20),
   });

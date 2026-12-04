@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { RiAddLine, RiTruckLine } from 'react-icons/ri'
 import { TableShell, Table } from '../../components/ui/DataTable'
@@ -6,10 +6,11 @@ import Button from '../../components/ui/Button'
 import PageHeader from '../../components/ui/PageHeader'
 import StatusBadge from '../../components/ui/StatusBadge'
 import { EmptyState, ErrorState, LoadingState } from '../../components/ui/States'
-import { ApiError, inventoryApi } from '../../lib/api'
-import { formatDate, unwrapList, useAutoRefresh } from '../../lib/owner'
+import { inventoryApi } from '../../lib/api'
+import { formatDate, useAutoRefresh } from '../../lib/owner'
 import { useSession } from '../../stores/session'
 import { ROLES } from '../../lib/auth'
+import { useServerList } from '../../lib/useServerList'
 
 const TRANSFER_FILTERS = [
   { id: '', label: 'All' },
@@ -22,33 +23,17 @@ const TRANSFER_FILTERS = [
 export default function TransfersPage() {
   const { user } = useSession()
   const navigate = useNavigate()
-  const [rows, setRows] = useState([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState(null)
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState('')
-
-  const load = useCallback(async () => {
-    try {
-      const list = await inventoryApi.listTransfers({ limit: 100, status: status || undefined })
-      setRows(unwrapList(list).map((r) => ({ ...r, id: r.transfer_id })))
-      setError(null)
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Could not load transfers')
-    } finally {
-      setLoading(false)
-    }
-  }, [status])
-
-  // Data loading is an external effect; its async completion updates the view.
-  // eslint-disable-next-line react-hooks/set-state-in-effect
-  useEffect(() => { load() }, [load])
+  const fetchPage = useCallback((params) => inventoryApi.listTransfers(params), [])
+  const { rows, loading, error, pagination, reload: load } = useServerList(
+    fetchPage,
+    { status: status || undefined, search: search.trim() },
+    (items) => items.map((r) => ({ ...r, id: r.transfer_id })),
+  )
   useAutoRefresh(load, 8000)
 
-  const filtered = rows.filter((r) =>
-    String(r.transfer_id).includes(search) || String(r.status).includes(search.toLowerCase())
-      || String(r.item_summary || '').toLowerCase().includes(search.toLowerCase()),
-  )
+  const filtered = rows
   const cols = [
     { key: 'route', label: 'Transfer', priority: 'primary', mobileSlot: 'title', render: (r) => (
       <span className="font-medium text-slate-200">{r.from_branch_name || 'Warehouse'} → {r.to_branch_name}</span>
@@ -82,7 +67,7 @@ export default function TransfersPage() {
         }
         actions={<Button icon={RiAddLine} onClick={() => navigate('/app/transfers/new')}>New transfer</Button>}
       />
-      {error && <ErrorState message={error} />}
+      {error && <ErrorState message={error.message || 'Could not load transfers'} />}
       <div className="flex flex-wrap gap-2" role="tablist" aria-label="Transfer status">
         {TRANSFER_FILTERS.map((tab) => (
           <button
@@ -98,7 +83,7 @@ export default function TransfersPage() {
         ))}
       </div>
       <TableShell search={search} onSearch={setSearch}>
-        {filtered.length === 0 ? <EmptyState icon={RiTruckLine} title="No transfers yet." /> : <Table cols={cols} rows={filtered} onRowClick={(row) => navigate(`/app/transfers/${row.transfer_id}`)} />}
+        {filtered.length === 0 ? <EmptyState icon={RiTruckLine} title="No transfers yet." /> : <Table cols={cols} rows={filtered} pagination={pagination} onRowClick={(row) => navigate(`/app/transfers/${row.transfer_id}`)} />}
       </TableShell>
     </div>
   )

@@ -24,18 +24,20 @@ export default function DispatchDashboard() {
   const { user } = useSession()
   const navigate = useNavigate()
   const [transfers, setTransfers] = useState([])
-  const [orders, setOrders] = useState([])
+  const [transferSummary, setTransferSummary] = useState({})
+  const [orderSummary, setOrderSummary] = useState({})
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
 
   const load = useCallback(async () => {
     try {
       const [t, o] = await Promise.all([
-        inventoryApi.listTransfers({ limit: 30 }),
-        ordersApi.list({ limit: 20 }),
+        inventoryApi.listTransfers({ limit: 9 }),
+        ordersApi.list({ limit: 1 }),
       ])
       setTransfers(unwrapList(t))
-      setOrders(unwrapList(o))
+      setTransferSummary(t?.meta?.summary || {})
+      setOrderSummary(o?.meta?.summary || {})
       setError(null)
     } catch (err) {
       setError(err.message || 'Could not load dispatch dashboard')
@@ -50,11 +52,7 @@ export default function DispatchDashboard() {
   if (loading) return <LoadingState label="Loading dispatch overview…" />
 
   const today = todayIso()
-  const todays = transfers.filter((row) => String(row.created_at || '').slice(0, 10) === today)
-  const completed = transfers.filter((row) => ['received', 'closed'].includes(row.status))
-  const pendingPickup = orders.filter((o) => o.status === 'out_for_delivery' && !o.pickup_verified_at)
-  const inTransitOrders = orders.filter((o) => o.status === 'in_transit')
-  const transferChart = buildDailyCountSeries({ rows: transfers, startDate: addDaysIso(today, -6), days: 7, dateAccessor: (row) => row.created_at })
+  const transferChart = buildDailyCountSeries({ rows: transferSummary.dailyCounts || [], startDate: addDaysIso(today, -6), days: 7, dateAccessor: (row) => row.transfer_date, valueAccessor: (row) => row.count })
 
   return (
     <div className="dispatch-dashboard mx-auto w-full max-w-[1200px]">
@@ -67,12 +65,12 @@ export default function DispatchDashboard() {
       {error && <ErrorState message={error} />}
 
       <section className="dispatch-metrics" aria-label="Dispatch summary">
-        <Metric icon={RiBarcodeLine} label="Created today" value={todays.length} hint="Stock transfers" />
-        <Metric icon={RiBox3Line} label="Awaiting dispatch" value={transfers.filter((row) => row.status === 'draft').length} hint="Manifest scan required" />
-        <Metric icon={RiTruckLine} label="Stock in transit" value={transfers.filter((row) => row.status === 'dispatched').length} hint="Awaiting branch receipt" />
-        <Metric icon={RiCheckboxCircleLine} label="Completed transfers" value={completed.length} hint="Received in full" />
-        <Metric icon={RiBarcodeLine} label="Orders to verify" value={pendingPickup.length} hint="Scan before pickup" />
-        <Metric icon={RiTimeLine} label="Orders in transit" value={inTransitOrders.length} hint="Courier handoff complete" />
+        <Metric icon={RiBarcodeLine} label="Created today" value={transferSummary.createdToday || 0} hint="Stock transfers" />
+        <Metric icon={RiBox3Line} label="Awaiting dispatch" value={transferSummary.pendingDispatch || 0} hint="Manifest scan required" />
+        <Metric icon={RiTruckLine} label="Stock in transit" value={transferSummary.inTransit || 0} hint="Awaiting branch receipt" />
+        <Metric icon={RiCheckboxCircleLine} label="Completed transfers" value={transferSummary.completed || 0} hint="Received in full" />
+        <Metric icon={RiBarcodeLine} label="Orders to verify" value={orderSummary.pickupUnverified || 0} hint="Scan before pickup" />
+        <Metric icon={RiTimeLine} label="Orders in transit" value={orderSummary.inTransit || 0} hint="Courier handoff complete" />
       </section>
 
       <InteractiveTrendChart

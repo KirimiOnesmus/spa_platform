@@ -2,10 +2,12 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import Button from '../../components/ui/Button'
 import PageHeader from '../../components/ui/PageHeader'
 import StatusBadge from '../../components/ui/StatusBadge'
+import { TablePagination } from '../../components/ui/DataTable'
 import { Textarea } from '../../components/ui/FormField'
 import { EmptyState, ErrorState, LoadingState } from '../../components/ui/States'
 import { ApiError, conversationsApi } from '../../lib/api'
 import { unwrapList } from '../../lib/owner'
+import { useServerList } from '../../lib/useServerList'
 
 function titleOf(row) {
   return row.customer_name || row.display_name || row.channel_identifier || 'Conversation'
@@ -18,26 +20,15 @@ function preview(text) {
 }
 
 export default function ConversationsPage() {
-  const [rows, setRows] = useState([])
   const [selectedId, setSelectedId] = useState(null)
   const [thread, setThread] = useState(null)
   const [draft, setDraft] = useState('')
   const [error, setError] = useState(null)
-  const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   const bottomRef = useRef(null)
 
-  const loadList = useCallback(async () => {
-    try {
-      const res = await conversationsApi.list({ limit: 50 })
-      setRows(unwrapList(res))
-      setError(null)
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Could not load conversations')
-    } finally {
-      setLoading(false)
-    }
-  }, [])
+  const fetchPage = useCallback((params) => conversationsApi.list(params), [])
+  const { rows, loading, error: listError, pagination, reload: loadList } = useServerList(fetchPage)
 
   const loadThread = useCallback(async (id) => {
     if (!id) return
@@ -48,8 +39,6 @@ export default function ConversationsPage() {
       setError(err instanceof ApiError ? err.message : 'Could not load the conversation')
     }
   }, [])
-
-  useEffect(() => { loadList() }, [loadList])
 
   useEffect(() => {
     if (!selectedId) return undefined
@@ -114,7 +103,7 @@ export default function ConversationsPage() {
         title="Conversations"
         lede="WhatsApp and website chat share this inbox. Scripted replies never confirm a booking."
       />
-      {error && <ErrorState message={error} />}
+      {(error || listError) && <ErrorState message={listError?.message || error} />}
       <div className="grid lg:grid-cols-[320px_minmax(0,1fr)] gap-4 min-h-[560px]">
         <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden">
           {rows.length === 0 && (
@@ -137,6 +126,7 @@ export default function ConversationsPage() {
               </button>
             ))}
           </div>
+          {pagination.pages > 1 && <div className="border-t border-slate-800 p-3"><TablePagination page={pagination.page} pages={pagination.pages} onPageChange={pagination.onPageChange} label={`${((pagination.page - 1) * 9) + 1}–${Math.min(pagination.page * 9, pagination.total)} of ${pagination.total}`} /></div>}
         </div>
         <div className="bg-slate-900 border border-slate-800 rounded-2xl flex flex-col min-h-[560px]">
           {!selectedId && (
