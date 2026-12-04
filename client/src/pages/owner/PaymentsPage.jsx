@@ -249,7 +249,7 @@ function PaymentReceiptModal({ receipt, onClose }) {
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto bg-slate-950/80 p-4 print:static print:block print:bg-white print:p-0">
       <style>{`@media print { body * { visibility: hidden !important; } #payment-receipt-print, #payment-receipt-print * { visibility: visible !important; } #payment-receipt-print { position: fixed; inset: 0; width: 100%; margin: 0; padding: 36px; border: 0; border-radius: 0; background: #fff; color: #0f172a; box-shadow: none; } .receipt-actions { display: none !important; } }`}</style>
-      <section id="payment-receipt-print" className="w-full max-w-xl rounded-2xl border border-slate-700 bg-slate-900 p-6 text-slate-100 print:max-w-none">
+      <section id="payment-receipt-print" className="max-h-[70vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-slate-700 bg-slate-900 p-6 text-slate-100 print:max-h-none print:max-w-none print:overflow-visible">
         <div className="flex items-start justify-between gap-4 border-b border-dashed border-slate-600 pb-5">
           <div>
             <p className="text-xs font-semibold uppercase tracking-[0.2em] text-indigo-300">Payment receipt</p>

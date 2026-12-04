@@ -12,7 +12,7 @@ export default function Modal({ title, eyebrow, children, onClose, wide = false 
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/40 backdrop-blur-[2px] flex items-center justify-center p-4 overflow-y-auto"
+      className="fixed inset-0 z-50 bg-black/50 backdrop-blur-[2px] flex items-center justify-center p-4 overflow-y-auto"
       role="presentation"
       onClick={(event) => {
         if (event.target === event.currentTarget) onClose?.()
@@ -22,9 +22,9 @@ export default function Modal({ title, eyebrow, children, onClose, wide = false 
         role="dialog"
         aria-modal="true"
         aria-labelledby="modal-title"
-        className={`w-full ${wide ? 'max-w-5xl' : 'max-w-xl'} bg-slate-900 border border-slate-700 rounded-xl my-4 shadow-sm`}
+        className={`flex max-h-[70vh] w-full flex-col overflow-hidden ${wide ? 'max-w-5xl' : 'max-w-xl'} bg-slate-900 border border-slate-700 rounded-2xl shadow-sm`}
       >
-        <div className="px-6 py-4 border-b border-slate-800 flex items-center justify-between gap-4">
+        <div className="flex shrink-0 items-center justify-between gap-4 border-b border-slate-800 px-5 py-4">
           <div>
             {eyebrow && <p className="text-xs font-medium uppercase tracking-widest text-indigo-400">{eyebrow}</p>}
             <h2 id="modal-title" className="text-lg font-semibold tracking-tight text-white mt-1">{title}</h2>
@@ -38,7 +38,7 @@ export default function Modal({ title, eyebrow, children, onClose, wide = false 
             <X className="h-5 w-5" strokeWidth={1.5} aria-hidden="true" />
           </button>
         </div>
-        <div className="px-6 py-5">{children}</div>
+        <div className="min-h-0 overflow-y-auto overscroll-contain px-5 py-4">{children}</div>
       </div>
     </div>
   )
