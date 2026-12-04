@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { RiArrowLeftLine } from 'react-icons/ri'
+import { RiArrowLeftLine, RiFileTextLine } from 'react-icons/ri'
 import Button from '../../components/ui/Button'
 import PageHeader from '../../components/ui/PageHeader'
 import StatusBadge from '../../components/ui/StatusBadge'
@@ -126,6 +126,7 @@ export default function OrderDetailsPage() {
         </div>
       )}
       <div className="flex flex-wrap gap-2">
+        {[ROLES.OWNER, ROLES.MANAGER].includes(user?.role) && <Button variant="secondary" icon={RiFileTextLine} onClick={() => navigate(`/app/orders/${orderId}/invoice`)}>View invoice</Button>}
         {canRelease && <Button loading={busy} onClick={async () => {
           try {
             const list = await usersApi.list({ role: 'dispatch_officer', limit: 50 })

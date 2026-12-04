@@ -32,6 +32,7 @@ import PackageFormPage from './pages/owner/PackageFormPage'
 import ProductFormPage from './pages/owner/ProductFormPage'
 import ProductCategoryFormPage from './pages/owner/ProductCategoryFormPage'
 import OrderDetailsPage from './pages/owner/OrderDetailsPage'
+import OrderInvoicePage from './pages/owner/OrderInvoicePage'
 import PackagesPage from './pages/owner/PackagesPage'
 import ProductsPage from './pages/owner/ProductsPage'
 import TransfersPage from './pages/owner/TransfersPage'
@@ -175,6 +176,7 @@ export default function App() {
         <Route path="/app/transfers/new" element={<AppShell roles={[...OWNER_MANAGER, ROLES.DISPATCH]}><CreateTransferPage /></AppShell>} />
         <Route path="/app/transfers/:transferId" element={<AppShell roles={[...OWNER_MANAGER, ROLES.DISPATCH]}><TransferDetailsPage /></AppShell>} />
         <Route path="/app/orders" element={<AppShell roles={OWNER_MANAGER}><OrdersPage /></AppShell>} />
+        <Route path="/app/orders/:orderId/invoice" element={<AppShell roles={OWNER_MANAGER}><OrderInvoicePage /></AppShell>} />
         <Route path="/app/orders/:orderId" element={<AppShell roles={[...OWNER_MANAGER, ROLES.DISPATCH]}><OrderDetailsPage /></AppShell>} />
         <Route path="/app/payments" element={<AppShell roles={OWNER_MANAGER} />}>
           <Route index element={<PaymentsPage />} />

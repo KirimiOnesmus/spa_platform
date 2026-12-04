@@ -284,8 +284,21 @@ async function getReceipt(paymentId, tenantId) {
             ci.name AS customer_name, ci.phone AS customer_phone,
             COALESCE(s.name, o.order_type, INITCAP(p.reference_type)) AS item_description,
             a.booking_source AS appointment_type,
+            a.scheduled_date AS appointment_date, a.scheduled_time AS appointment_time,
+            a.duration_minutes AS appointment_duration,
+            staff.name AS appointment_staff,
             COALESCE(a.price, o.total_amount, p.amount) AS invoice_total,
             COALESCE(a.price, o.subtotal, p.amount) AS subtotal,
+            COALESCE(o.discount_amount, 0) AS discount_amount,
+            CASE
+              WHEN p.reference_type = 'appointment' THEN (
+                SELECT COALESCE(SUM(pay.amount), 0) FROM payments pay
+                 WHERE pay.tenant_id = p.tenant_id AND pay.reference_type = p.reference_type
+                   AND pay.reference_id = p.reference_id AND pay.status = 'confirmed'
+              )
+              WHEN p.reference_type = 'order' THEN COALESCE(o.amount_paid, 0)
+              ELSE p.amount
+            END AS invoice_paid,
             0::numeric AS tax_amount,
             CASE
               WHEN p.reference_type = 'appointment' THEN jsonb_build_array(jsonb_build_object(
@@ -312,6 +325,7 @@ async function getReceipt(paymentId, tenantId) {
        LEFT JOIN tenant_customers tc ON tc.tenant_customer_id = p.tenant_customer_id AND tc.tenant_id = p.tenant_id
        LEFT JOIN customer_identities ci ON ci.customer_id = tc.customer_id
        LEFT JOIN appointments a ON p.reference_type = 'appointment' AND a.appointment_id = p.reference_id AND a.tenant_id = p.tenant_id
+       LEFT JOIN users staff ON staff.user_id = a.staff_id AND staff.tenant_id = p.tenant_id
        LEFT JOIN services s ON s.service_id = a.service_id AND s.tenant_id = p.tenant_id
        LEFT JOIN orders o ON p.reference_type = 'order' AND o.order_id = p.reference_id AND o.tenant_id = p.tenant_id
       WHERE p.payment_id = ? AND p.tenant_id = ?
