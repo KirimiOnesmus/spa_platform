@@ -11,6 +11,7 @@ import { PasswordField } from '../../components/ui/PasswordField'
 import Modal from '../../components/ui/Modal'
 import { ApiError, branchesApi, staffIdApi, tenantsApi, usersApi } from '../../lib/api'
 import { initials, readPhotoFile, unwrapList } from '../../lib/owner'
+import { useServerList } from '../../lib/useServerList'
 import { printStaffIdCard } from '../../lib/staffIdPrint'
 import { useSession } from '../../stores/session'
 import { ROLES } from '../../lib/auth'
@@ -22,12 +23,9 @@ const EMPTY_STAFF = {
 export default function StaffPage() {
   const { user } = useSession()
   const navigate = useNavigate()
-  const [staff, setStaff] = useState([])
   const [cards, setCards] = useState([])
   const [branches, setBranches] = useState([])
   const [branding, setBranding] = useState(null)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState(null)
   const [search, setSearch] = useState('')
   const [busyId, setBusyId] = useState(null)
   const [issued, setIssued] = useState(null)
@@ -35,27 +33,21 @@ export default function StaffPage() {
   const [branchId, setBranchId] = useState('')
   const [form, setForm] = useState(null)
 
-  const load = useCallback(async () => {
-    setError(null)
-    try {
-      const [usersRes, cardsRes, branchesRes, tenant] = await Promise.all([
-        usersApi.list({ limit: 100, status: 'active' }),
-        staffIdApi.listCards({ limit: 100 }),
-        branchesApi.list({ limit: 100 }),
-        tenantsApi.me().catch(() => null),
-      ])
-      setStaff(unwrapList(usersRes))
-      setCards(unwrapList(cardsRes))
-      setBranches(unwrapList(branchesRes))
-      setBranding(tenant)
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Could not load staff')
-    } finally {
-      setLoading(false)
-    }
-  }, [])
+  const fetchPage = useCallback((params) => usersApi.list({ ...params, status: 'active', excludeRole: 'owner' }), [])
+  const { rows: staff, loading, error, setError, reload: load, pagination } = useServerList(fetchPage, { status: 'active', excludeRole: 'owner', search: search.trim() })
 
-  useEffect(() => { load() }, [load])
+  useEffect(() => {
+    Promise.all([branchesApi.list({ limit: 100 }), tenantsApi.me().catch(() => null)])
+      .then(([branchesRes, tenant]) => { setBranches(unwrapList(branchesRes)); setBranding(tenant) })
+      .catch((err) => setError(err instanceof ApiError ? err.message : 'Could not load staff options'))
+  }, [setError])
+
+  useEffect(() => {
+    let active = true
+    Promise.all(staff.map((member) => staffIdApi.listCards({ userId: member.user_id, limit: 9 }).then(unwrapList).catch(() => [])))
+      .then((pages) => { if (active) setCards(pages.flat()) })
+    return () => { active = false }
+  }, [staff])
 
   const cardByUser = useMemo(() => {
     const map = new Map()
@@ -65,13 +57,7 @@ export default function StaffPage() {
     return map
   }, [cards])
 
-  const rows = useMemo(() => {
-    const q = search.trim().toLowerCase()
-    return staff
-      .filter((u) => u.role !== 'owner')
-      .filter((u) => !q || [u.name, u.email, u.role, u.job_title].some((v) => String(v || '').toLowerCase().includes(q)))
-      .map((u) => ({ ...u, id: u.user_id, card: cardByUser.get(u.user_id) }))
-  }, [staff, search, cardByUser])
+  const rows = useMemo(() => staff.map((u) => ({ ...u, id: u.user_id, card: cardByUser.get(u.user_id) })), [staff, cardByUser])
 
   async function saveStaff(event) {
     event.preventDefault()
@@ -228,13 +214,13 @@ export default function StaffPage() {
         }
       />
 
-      {error && <ErrorState message={error} />}
+      {error && <ErrorState message={error.message || error} />}
 
       <TableShell search={search} onSearch={setSearch}>
         {rows.length === 0 ? (
           <EmptyState icon={RiTeamLine} title="No staff found." body="Add a manager or general staff member to get started." />
         ) : (
-          <Table cols={cols} rows={rows} onRowClick={(r) => navigate(`/app/staff/${r.user_id}`)} />
+          <Table cols={cols} rows={rows} pagination={pagination} onRowClick={(r) => navigate(`/app/staff/${r.user_id}`)} />
         )}
       </TableShell>
 

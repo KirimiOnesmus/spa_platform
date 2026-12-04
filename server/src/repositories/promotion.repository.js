@@ -24,7 +24,7 @@ async function findById(promotionId, tenantId) {
 
 async function findByTenant(
   tenantId,
-  { activeOnly = false, page = 1, limit = 20 } = {},
+  { activeOnly = false, search, page = 1, limit = 20 } = {},
 ) {
   const offset = (page - 1) * limit;
   const conditions = ["tenant_id = ?"];
@@ -33,6 +33,7 @@ async function findByTenant(
     conditions.push("is_active = 1");
     conditions.push("valid_to >= NOW()");
   }
+  if (search) { conditions.push('(name ILIKE ? OR COALESCE(promo_code, \'\') ILIKE ?)'); params.push(`%${search}%`, `%${search}%`); }
   const where = `WHERE ${conditions.join(" AND ")}`;
 
   const [rows, [{ total }]] = await Promise.all([

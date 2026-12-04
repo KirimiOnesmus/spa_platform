@@ -22,13 +22,14 @@ function noContent(res) {
   return res.status(HTTP.NO_CONTENT).end();
 }
 
-function paginated(res, data, { total, page, limit }) {
+function paginated(res, data, { total, page, limit, ...extraMeta }) {
   return success(res, data, {
     meta: {
       total,
       page,
       limit,
       pages: Math.ceil(total / limit),
+      ...extraMeta,
     },
   });
 }

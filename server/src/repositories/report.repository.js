@@ -671,8 +671,10 @@ async function getDashboardKPIs(tenantId, { branchId, branchIds } = {}) {
 }
 
 async function getMyReport(tenantId, userId, role, filters = {}) {
-  const { branchId, branchIds, from, to, status, limit = 200 } = filters;
-  const safeLimit = Math.min(Math.max(Number(limit) || 200, 1), 500);
+  const { branchId, branchIds, from, to, status, page = 1, limit = 9, format } = filters;
+  const pageLimit = Math.min(Math.max(Number(limit) || 9, 1), 100);
+  const safeLimit = format === 'csv' ? 500 : Math.min((Number(page) - 1) * pageLimit + pageLimit, 5000);
+  const offset = (Number(page) - 1) * pageLimit;
 
   if (role === 'staff') {
     const appointmentConditions = ['a.tenant_id = ?', 'a.staff_id = ?'];
@@ -688,7 +690,7 @@ async function getMyReport(tenantId, userId, role, filters = {}) {
     if (from) { shiftConditions.push('sh.clock_in_at::date >= ?'); shiftParams.push(from); }
     if (to) { shiftConditions.push('sh.clock_in_at::date <= ?'); shiftParams.push(to); }
 
-    const [appointments, shifts] = await Promise.all([
+    const [appointments, shifts, [appointmentStats = {}], [shiftStats = {}]] = await Promise.all([
       db.query(
         `SELECT 'Appointment' AS activity_type, a.scheduled_date::text AS activity_date,
                 a.scheduled_time::text AS start_time, NULL::text AS end_time,
@@ -715,16 +717,23 @@ async function getMyReport(tenantId, userId, role, filters = {}) {
           LIMIT ?`,
         [...shiftParams, safeLimit],
       ),
+      db.query(`SELECT COUNT(*) AS total, COUNT(*) FILTER (WHERE a.status = 'completed') AS completed FROM appointments a WHERE ${appointmentConditions.join(' AND ')}`, appointmentParams),
+      db.query(`SELECT COUNT(*) AS total, COUNT(*) FILTER (WHERE sh.status IN ('closed','edited')) AS attended, COALESCE(SUM(sh.duration_minutes), 0) AS minutes FROM staff_shifts sh WHERE ${shiftConditions.join(' AND ')}`, shiftParams),
     ]);
-    const rows = [...appointments, ...shifts].sort((a, b) => String(b.activity_date).localeCompare(String(a.activity_date)));
+    const mergedRows = [...appointments, ...shifts].sort((a, b) => String(b.activity_date).localeCompare(String(a.activity_date)) || String(b.start_time || '').localeCompare(String(a.start_time || '')));
+    const rows = format === 'csv' ? mergedRows : mergedRows.slice(offset, offset + pageLimit);
+    const total = Number(appointmentStats.total || 0) + Number(shiftStats.total || 0);
     return {
       summary: {
-        appointmentCount: appointments.length,
-        completedAppointments: appointments.filter((row) => row.status === 'completed').length,
-        attendedShifts: shifts.filter((row) => ['closed', 'edited'].includes(row.status)).length,
-        workedMinutes: shifts.reduce((sum, row) => sum + Number(row.duration_minutes || 0), 0),
+        appointmentCount: Number(appointmentStats.total || 0),
+        completedAppointments: Number(appointmentStats.completed || 0),
+        attendedShifts: Number(shiftStats.attended || 0),
+        workedMinutes: Number(shiftStats.minutes || 0),
       },
       rows,
+      total,
+      page: Number(page),
+      limit: pageLimit,
     };
   }
 
@@ -752,7 +761,7 @@ async function getMyReport(tenantId, userId, role, filters = {}) {
     if (to) { transferConditions.push('tr.created_at::date <= ?'); transferParams.push(to); }
     if (status) { transferConditions.push('tr.status = ?'); transferParams.push(status); }
 
-    const [orders, transfers] = await Promise.all([
+    const [orders, transfers, [orderStats = {}], [transferStats = {}]] = await Promise.all([
       db.query(
         `SELECT 'Order' AS activity_type, o.created_at::date::text AS activity_date,
                 o.dispatched_at::text AS start_time, o.completed_at::text AS end_time,
@@ -780,20 +789,27 @@ async function getMyReport(tenantId, userId, role, filters = {}) {
           LIMIT ?`,
         [...transferParams, safeLimit],
       ),
+      db.query(`SELECT COUNT(*) AS total, COUNT(*) FILTER (WHERE o.status = 'completed') AS completed FROM orders o WHERE ${orderConditions.join(' AND ')}`, orderParams),
+      db.query(`SELECT COUNT(*) AS total, COUNT(*) FILTER (WHERE tr.status IN ('received','closed')) AS completed FROM stock_transfers tr WHERE ${transferConditions.join(' AND ')}`, transferParams),
     ]);
-    const rows = [...orders, ...transfers].sort((a, b) => String(b.activity_date).localeCompare(String(a.activity_date)));
+    const mergedRows = [...orders, ...transfers].sort((a, b) => String(b.activity_date).localeCompare(String(a.activity_date)) || String(b.start_time || '').localeCompare(String(a.start_time || '')));
+    const rows = format === 'csv' ? mergedRows : mergedRows.slice(offset, offset + pageLimit);
+    const total = Number(orderStats.total || 0) + Number(transferStats.total || 0);
     return {
       summary: {
-        orderCount: orders.length,
-        completedOrders: orders.filter((row) => row.status === 'completed').length,
-        transferCount: transfers.length,
-        completedTransfers: transfers.filter((row) => ['received', 'closed'].includes(row.status)).length,
+        orderCount: Number(orderStats.total || 0),
+        completedOrders: Number(orderStats.completed || 0),
+        transferCount: Number(transferStats.total || 0),
+        completedTransfers: Number(transferStats.completed || 0),
       },
       rows,
+      total,
+      page: Number(page),
+      limit: pageLimit,
     };
   }
 
-  return { summary: {}, rows: [] };
+  return { summary: {}, rows: [], total: 0, page: Number(page), limit: pageLimit };
 }
 
 function getPrevMonthStart() {

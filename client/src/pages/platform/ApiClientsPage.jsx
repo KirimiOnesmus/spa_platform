@@ -1,4 +1,4 @@
-import { useEffect, useState,useMemo,useCallback } from "react";
+import { useEffect, useState,useCallback } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
   RiAddLine,
@@ -14,6 +14,8 @@ import { Input, Select } from "../../components/ui/FormField";
 import StatusBadge from "../../components/ui/StatusBadge";
 import { platformApi } from "../../lib/api";
 import { tenantIdOf } from "../../lib/records";
+import { useServerList } from "../../lib/useServerList";
+import { TablePagination } from "../../components/ui/DataTable";
 import {
   ErrorBox,
   EmptyState,
@@ -22,63 +24,25 @@ import {
 } from "./api/apiManagementShared";
 
 export default function ApiClientsPage() {
-  const [loading, setLoading] = useState(true);
   const navigate = useNavigate();
-  const [clients, setClients] = useState([]);
   const [tenants, setTenants] = useState([]);
   const [filters, setFilters] = useState({
     search: "",
     tenantId: "",
     status: "",
   });
-  const [error, setError] = useState(null);
-    
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const query = {
-        tenantId: filters.tenantId || undefined,
-        status: filters.status || undefined,
-        search: filters.search.trim() || undefined,
-      };
-      const [clientResult, tenantResult] = await Promise.all([
-        platformApi.listApiClients(query),
-        platformApi.listTenants({ limit: 100 }),
-      ]);
-      const clientData = clientResult?.data ?? clientResult;
-      setClients(Array.isArray(clientData) ? clientData : []);
-      const tenantData = tenantResult?.data ?? tenantResult;
-      setTenants(Array.isArray(tenantData) ? tenantData : []);
-    } catch (e) {
-      setError(e.message || "Unable to load API clients.");
-    } finally {
-      setLoading(false);
-    }
-  }, [filters.tenantId, filters.status]);
+  const fetchPage = useCallback((params) => platformApi.listApiClients(params), []);
+  const { rows: clients, loading, error, reload: load, pagination, meta } = useServerList(fetchPage, {
+    tenantId: filters.tenantId || undefined,
+    status: filters.status || undefined,
+    search: filters.search.trim(),
+  });
 
   useEffect(() => {
-    load();
-  }, [load]);
+    platformApi.listTenants({ limit: 100 }).then((result) => setTenants(result?.data ?? result ?? [])).catch(() => setTenants([]));
+  }, []);
 
-  const visibleClients = useMemo(() => {
-    const q = filters.search.trim().toLowerCase();
-    if (!q) return clients;
-    return clients.filter((c) =>
-      [c.name, c.tenantName, c.clientKey, c.clientId]
-        .some((v) => String(v ?? "").toLowerCase().includes(q)),
-    );
-  }, [clients, filters.search]);
-
-  const stats = useMemo(
-    () => ({
-      total: clients.length,
-      active: clients.filter((c) => c.isActive !== false).length,
-      revoked: clients.filter((c) => c.isActive === false).length,
-    }),
-    [clients],
-  );
+  const stats = { total: meta.total, active: Number(meta.summary?.active || 0), revoked: Number(meta.summary?.revoked || 0) };
 
 
 
@@ -112,7 +76,7 @@ export default function ApiClientsPage() {
         />
       </div>
 
-      <ErrorBox error={error} retry={load} />
+      <ErrorBox error={error?.message || error} retry={load} />
 
       <section className="space-y-4">
         <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 grid md:grid-cols-3 gap-3">
@@ -166,7 +130,7 @@ export default function ApiClientsPage() {
             <div className="p-8 text-sm text-slate-500">
               Loading API clients…
             </div>
-          ) : visibleClients.length === 0 ? (
+          ) : clients.length === 0 ? (
             <EmptyState
               icon={RiKey2Line}
               title="No API clients"
@@ -182,7 +146,7 @@ export default function ApiClientsPage() {
             />
           ) : (
             <div className="divide-y divide-slate-800">
-              {visibleClients.map((client) => (
+              {clients.map((client) => (
                 <div
                   key={client.clientId}
                   className="px-5 py-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4 hover:bg-slate-800/30"
@@ -227,6 +191,7 @@ export default function ApiClientsPage() {
               ))}
             </div>
           )}
+          {pagination.pages > 1 && <div className="border-t border-slate-800 px-5 py-3"><TablePagination page={pagination.page} pages={pagination.pages} onPageChange={pagination.onPageChange} label={`${((pagination.page - 1) * 9) + 1}–${Math.min(pagination.page * 9, pagination.total)} of ${pagination.total}`} /></div>}
         </div>
       </section>
     </div>

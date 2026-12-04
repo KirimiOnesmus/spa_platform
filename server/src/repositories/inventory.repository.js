@@ -18,7 +18,7 @@ async function findProductById(productId) {
   );
 }
 
-async function findProductsByTenant(tenantId, { categoryId, sku, activeOnly = true, page = 1, limit = 20 } = {}) {
+async function findProductsByTenant(tenantId, { categoryId, sku, search, activeOnly = true, page = 1, limit = 20 } = {}) {
   const offset     = (page - 1) * limit;
   const conditions = ['p.tenant_id = ?'];
   const params     = [tenantId];
@@ -26,10 +26,11 @@ async function findProductsByTenant(tenantId, { categoryId, sku, activeOnly = tr
   if (activeOnly)  { conditions.push('p.is_active = 1'); }
   if (categoryId)  { conditions.push('p.category_id = ?'); params.push(categoryId); }
   if (sku) { conditions.push('LOWER(p.sku) = LOWER(?)'); params.push(sku); }
+  if (search) { conditions.push('(p.name ILIKE ? OR COALESCE(p.sku, \'\') ILIKE ?)'); params.push(`%${search}%`, `%${search}%`); }
 
   const where = `WHERE ${conditions.join(' AND ')}`;
 
-  const [rows, [{ total }]] = await Promise.all([
+  const [rows, [{ total }], [summary = {}]] = await Promise.all([
     db.query(
       `SELECT p.product_id, p.tenant_id, p.category_id, p.name, p.sku,
               p.description, p.unit_price, p.is_serialized, p.is_active,
@@ -46,9 +47,11 @@ async function findProductsByTenant(tenantId, { categoryId, sku, activeOnly = tr
       [...params, limit, offset],
     ),
     db.query(`SELECT COUNT(*) AS total FROM products p ${where}`, params),
+    db.query(`SELECT COUNT(*) FILTER (WHERE COALESCE(i.quantity, 0) <= COALESCE(i.low_stock_threshold, 5)) AS low_stock
+      FROM products p LEFT JOIN inventory i ON i.product_id = p.product_id AND i.tenant_id = p.tenant_id ${where}`, params),
   ]);
 
-  return { rows, total };
+  return { rows, total, summary: { lowStock: Number(summary.low_stock ?? 0) } };
 }
 
 async function createProduct({ tenantId, categoryId, name, sku, description, unitPrice, isSerialized }) {
@@ -256,11 +259,19 @@ async function findTransferById(transferId, tenantId) {
   return { ...transfer, items };
 }
 
-async function findTransfersByTenant(tenantId, { status, branchIds, page = 1, limit = 20 } = {}) {
+async function findTransfersByTenant(tenantId, { status, branchIds, search, page = 1, limit = 20 } = {}) {
   const offset     = (page - 1) * limit;
   const conditions = ['st.tenant_id = ?'];
   const params     = [tenantId];
   if (status) { conditions.push('st.status = ?'); params.push(status); }
+  if (search) {
+    conditions.push(`(CAST(st.transfer_id AS TEXT) ILIKE ? OR st.status ILIKE ? OR COALESCE(st.notes, '') ILIKE ? OR EXISTS (
+      SELECT 1 FROM stock_transfer_items si JOIN products sp ON sp.product_id = si.product_id
+       WHERE si.transfer_id = st.transfer_id AND (sp.name ILIKE ? OR COALESCE(sp.sku, '') ILIKE ?)
+    ) OR EXISTS (SELECT 1 FROM branches sb WHERE sb.branch_id IN (st.from_branch_id, st.to_branch_id) AND sb.name ILIKE ?))`);
+    const term = `%${search}%`;
+    params.push(term, term, term, term, term, term);
+  }
   if (branchIds !== null && branchIds !== undefined) {
     if (!branchIds.length) {
       conditions.push('1 = 0');
@@ -271,8 +282,9 @@ async function findTransfersByTenant(tenantId, { status, branchIds, page = 1, li
     }
   }
   const where = `WHERE ${conditions.join(' AND ')}`;
+  const chartConditions = [...conditions, "st.created_at >= (((NOW() AT TIME ZONE 'Africa/Nairobi')::date - INTERVAL '6 days') AT TIME ZONE 'Africa/Nairobi')"];
 
-  const [rows, [{ total }]] = await Promise.all([
+  const [rows, [{ total }], [statusSummary = {}], dailyCounts] = await Promise.all([
     db.query(
       `SELECT st.transfer_id, st.from_branch_id, st.to_branch_id, st.status, st.notes, st.created_at, st.dispatched_at, st.received_at,
               fb.name AS from_branch_name, tb.name AS to_branch_name,
@@ -289,9 +301,24 @@ async function findTransfersByTenant(tenantId, { status, branchIds, page = 1, li
       [...params, limit, offset],
     ),
     db.query(`SELECT COUNT(*) AS total FROM stock_transfers st ${where}`, params),
+    db.query(`SELECT
+        COUNT(*) FILTER (WHERE st.status = 'draft') AS pending_dispatch,
+        COUNT(*) FILTER (WHERE st.status = 'dispatched') AS in_transit,
+        COUNT(*) FILTER (WHERE st.status IN ('received','closed')) AS completed,
+        COUNT(*) FILTER (WHERE (st.created_at AT TIME ZONE 'Africa/Nairobi')::date = (NOW() AT TIME ZONE 'Africa/Nairobi')::date) AS created_today
+      FROM stock_transfers st ${where}`, params),
+    db.query(`SELECT (st.created_at AT TIME ZONE 'Africa/Nairobi')::date::text AS transfer_date, COUNT(*)::int AS count
+      FROM stock_transfers st WHERE ${chartConditions.join(' AND ')}
+      GROUP BY (st.created_at AT TIME ZONE 'Africa/Nairobi')::date ORDER BY transfer_date ASC`, params),
   ]);
 
-  return { rows, total };
+  return { rows, total, summary: {
+    pendingDispatch: Number(statusSummary.pending_dispatch || 0),
+    inTransit: Number(statusSummary.in_transit || 0),
+    completed: Number(statusSummary.completed || 0),
+    createdToday: Number(statusSummary.created_today || 0),
+    dailyCounts,
+  } };
 }
 
 async function processTransferScan(transferId, tenantId, { status, userId, receivedItems = [] }) {

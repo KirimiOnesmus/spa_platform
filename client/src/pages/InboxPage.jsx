@@ -10,32 +10,20 @@ import { ApiError, inboxApi, platformApi, usersApi } from '../lib/api'
 import { unwrapList } from '../lib/owner'
 import { useSession } from '../stores/session'
 import { ROLES } from '../lib/auth'
+import { TablePagination } from '../components/ui/DataTable'
+import { useServerList } from '../lib/useServerList'
 
 export default function InboxPage({ platform = false }) {
   const { user } = useSession()
   const navigate = useNavigate()
-  const [rows, setRows] = useState([])
-  const [unread, setUnread] = useState(0)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState(null)
+  const [actionError, setActionError] = useState(null)
   const [compose, setCompose] = useState(null)
   const [people, setPeople] = useState([])
   const canCompose = platform || [ROLES.OWNER, ROLES.MANAGER].includes(user?.role)
 
-  const load = useCallback(async () => {
-    try {
-      const res = platform ? await platformApi.listNotices() : await inboxApi.list({ limit: 50 })
-      setRows(unwrapList(res))
-      setUnread(res?.meta?.unread || 0)
-      setError(null)
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Could not load inbox')
-    } finally {
-      setLoading(false)
-    }
-  }, [])
-
-  useEffect(() => { load() }, [load])
+  const fetchPage = useCallback((params) => platform ? platformApi.listNotices(params) : inboxApi.list(params), [platform])
+  const { rows, loading, error: listError, pagination, meta, reload: load } = useServerList(fetchPage)
+  const unread = Number(meta.unread || 0)
 
   async function open(row) {
     try {
@@ -63,7 +51,7 @@ export default function InboxPage({ platform = false }) {
       setCompose(null)
       await load()
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Could not send notice')
+      setActionError(err instanceof ApiError ? err.message : 'Could not send notice')
     }
   }
 
@@ -88,7 +76,7 @@ export default function InboxPage({ platform = false }) {
         lede={`${unread} unread`}
         actions={canCompose ? <Button onClick={startCompose}>{platform ? 'Send notice' : 'Message team'}</Button> : null}
       />
-      {error && <ErrorState message={error} />}
+      {(listError || actionError) && <ErrorState message={listError?.message || actionError} />}
       {rows.length === 0 ? (
         <EmptyState icon={RiBellLine} title="No messages yet." body="Notices from your salon and the platform appear here." />
       ) : rows.map((row) => (
@@ -98,6 +86,7 @@ export default function InboxPage({ platform = false }) {
           <p className="mt-2 text-xs text-slate-500">{row.sender_name || 'System'} · {row.audience}</p>
         </button>
       ))}
+      {pagination.pages > 1 && <div className="dashboard-card px-4 py-3 sm:px-5"><TablePagination page={pagination.page} pages={pagination.pages} onPageChange={pagination.onPageChange} label={`${((pagination.page - 1) * 9) + 1}–${Math.min(pagination.page * 9, pagination.total)} of ${pagination.total}`} /></div>}
       {compose && (
         <Modal title={platform ? 'Platform notice' : 'Send message'} onClose={() => setCompose(null)}>
           <form className="space-y-4" onSubmit={send}>

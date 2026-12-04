@@ -6,6 +6,7 @@ const { schemas } = require('../../middleware/validateRequest');
 const listProductsQuery = Joi.object({
     categoryId: Joi.string().uuid().optional(),
     sku:        Joi.string().trim().max(100).optional(),
+    search:     Joi.string().trim().max(150).allow('').optional(),
     activeOnly: Joi.boolean().default(true),
     page:       Joi.number().integer().min(1).default(1),
     limit:      Joi.number().integer().min(1).max(100).default(20),
@@ -52,6 +53,7 @@ const listMovementsQuery = Joi.object({
 
 const listTransfersQuery = Joi.object({
     status: Joi.string().valid('draft','dispatched','partially_received','received','discrepancy_flagged','closed').optional(),
+    search: Joi.string().trim().max(150).allow('').optional(),
     page:   Joi.number().integer().min(1).default(1),
     limit:  Joi.number().integer().min(1).max(100).default(20),
   });

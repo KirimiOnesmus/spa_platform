@@ -33,8 +33,8 @@ async function getCustomerHistory(ctx) {
   const { tenantCustomerId } = ctxParams;
   const customer = await customerRepo.findTenantCustomerById(tenantCustomerId, ctxTenantId);
   if (!customer) return { success: false, reason: 'CUSTOMERS_GETCUSTOMERHISTORY_NOTFOUND_1' };
-  const history = await customerRepo.getAppointmentHistory(tenantCustomerId, ctxTenantId, ctxQuery);
-  return { success: true, data: history };
+  const { rows, total } = await customerRepo.getAppointmentHistory(tenantCustomerId, ctxTenantId, ctxQuery);
+  return { success: true, data: rows, meta: { total, page: ctxQuery.page, limit: ctxQuery.limit } };
 }
 
 async function createCustomer(ctx) {

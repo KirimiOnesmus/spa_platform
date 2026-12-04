@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   RiCalendarLine,
@@ -11,8 +11,10 @@ import Button from '../../components/ui/Button'
 import PageHeader from '../../components/ui/PageHeader'
 import { ErrorState, LoadingState } from '../../components/ui/States'
 import { appointmentsApi } from '../../lib/api'
-import { addDaysIso, formatDate, formatClock, todayIso, unwrapList } from '../../lib/owner'
+import { addDaysIso, formatDate, formatClock, todayIso } from '../../lib/owner'
 import ClockCard from '../../components/ops/ClockCard'
+import { TablePagination } from '../../components/ui/DataTable'
+import { useServerList } from '../../lib/useServerList'
 
 const RANGE_OPTIONS = [
   { id: 'today', label: 'Today' },
@@ -23,10 +25,6 @@ const RANGE_OPTIONS = [
 export default function SchedulePage() {
   const navigate = useNavigate()
   const [range, setRange] = useState('today')
-  const [rows, setRows] = useState([])
-  const [loading, setLoading] = useState(true)
-  const [refreshing, setRefreshing] = useState(false)
-  const [error, setError] = useState(null)
 
   const query = useMemo(() => {
     const today = todayIso()
@@ -35,25 +33,11 @@ export default function SchedulePage() {
     return { date: today }
   }, [range])
 
-  const load = useCallback(async (silent = false) => {
-    if (silent) setRefreshing(true)
-    else setLoading(true)
-    try {
-      const result = await appointmentsApi.list({ ...query, limit: 100 })
-      setRows(unwrapList(result).sort((left, right) => {
-        const byDate = String(left.scheduled_date || '').localeCompare(String(right.scheduled_date || ''))
-        return byDate || String(left.scheduled_time || '').localeCompare(String(right.scheduled_time || ''))
-      }))
-      setError(null)
-    } catch (loadError) {
-      setError(loadError.message || 'Could not load schedule')
-    } finally {
-      setLoading(false)
-      setRefreshing(false)
-    }
-  }, [query])
-
-  useEffect(() => { load() }, [load])
+  const fetchPage = useCallback((params) => appointmentsApi.list(params), [])
+  const { rows, loading, error, pagination, meta, reload: load } = useServerList(fetchPage, query, (items) => items.sort((left, right) => {
+    const byDate = String(left.scheduled_date || '').localeCompare(String(right.scheduled_date || ''))
+    return byDate || String(left.scheduled_time || '').localeCompare(String(right.scheduled_time || ''))
+  }))
 
   const completed = rows.filter((row) => row.status === 'completed').length
   const remaining = rows.filter((row) => !['completed', 'cancelled', 'no_show'].includes(row.status)).length
@@ -68,7 +52,7 @@ export default function SchedulePage() {
       <PageHeader
         title="My schedule"
         lede="Your assigned appointments, arranged by start time."
-        actions={<Button variant="secondary" icon={RiRefreshLine} loading={refreshing} onClick={() => load(true)}>Refresh</Button>}
+        actions={<Button variant="secondary" icon={RiRefreshLine} loading={loading} onClick={load}>Refresh</Button>}
       />
 
       <div className="staff-schedule-toolbar">
@@ -96,7 +80,7 @@ export default function SchedulePage() {
 
       <div className="staff-schedule-content">
         <section className="staff-appointments-list" aria-label="Appointments">
-          {error ? <ErrorState message={error} action={<Button size="sm" variant="secondary" icon={RiRefreshLine} onClick={() => load(true)}>Try again</Button>} /> : null}
+          {error ? <ErrorState message={error.message || 'Could not load schedule'} action={<Button size="sm" variant="secondary" icon={RiRefreshLine} onClick={load}>Try again</Button>} /> : null}
           {loading ? <LoadingState label="Loading schedule…" /> : rows.length ? rows.map((row) => (
             <button
               key={row.appointment_id}
@@ -123,6 +107,7 @@ export default function SchedulePage() {
               <span>When a booking is assigned to you, it will appear here.</span>
             </div>
           )}
+          {!loading && meta.pages > 1 ? <div className="mt-3"><TablePagination page={pagination.page} pages={pagination.pages} onPageChange={pagination.onPageChange} label={`Showing ${((pagination.page - 1) * 9) + 1}–${Math.min(pagination.page * 9, meta.total)} of ${meta.total}`} /></div> : null}
         </section>
         <aside className="staff-clock-column" aria-label="Shift time tracking"><ClockCard /></aside>
       </div>

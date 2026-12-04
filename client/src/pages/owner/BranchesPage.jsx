@@ -1,13 +1,13 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { RiAddLine, RiBuildingLine, RiEditLine, RiMapPinLine } from 'react-icons/ri'
 import Button from '../../components/ui/Button'
 import PageHeader from '../../components/ui/PageHeader'
 import StatusBadge from '../../components/ui/StatusBadge'
 import { EmptyState, ErrorState, LoadingState } from '../../components/ui/States'
-import { ApiError, branchesApi } from '../../lib/api'
-import { unwrapList } from '../../lib/owner'
-import { notifyError } from '../../lib/toast'
+import { branchesApi } from '../../lib/api'
+import { useServerList } from '../../lib/useServerList'
+import { TablePagination } from '../../components/ui/DataTable'
 
 function locationLabel(type) {
   if (type === 'main') return 'Main branch'
@@ -17,25 +17,8 @@ function locationLabel(type) {
 
 export default function BranchesPage() {
   const navigate = useNavigate()
-  const [branches, setBranches] = useState([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState(null)
-
-  const load = useCallback(async () => {
-    setError(null)
-    try {
-      const res = await branchesApi.list({ limit: 100 })
-      setBranches(unwrapList(res))
-    } catch (err) {
-      const message = err instanceof ApiError ? err.message : 'Could not load branches'
-      setError(message)
-      notifyError(message)
-    } finally {
-      setLoading(false)
-    }
-  }, [])
-
-  useEffect(() => { load() }, [load])
+  const fetchPage = useCallback((params) => branchesApi.list(params), [])
+  const { rows: branches, loading, error, pagination, meta } = useServerList(fetchPage)
 
   if (loading) return <LoadingState label="Loading branches…" />
 
@@ -43,11 +26,11 @@ export default function BranchesPage() {
     <div className="space-y-5">
       <PageHeader
         title="Branches"
-        lede={`${branches.length} locations. Mark one as the main branch for the public website. Warehouses stay off the public site.`}
+        lede={`${meta.total} locations. Mark one as the main branch for the public website. Warehouses stay off the public site.`}
         actions={<Button icon={RiAddLine} onClick={() => navigate('/app/branches/new')}>Add Branch</Button>}
       />
 
-      {error && <ErrorState message={error} />}
+      {error && <ErrorState message={error.message || 'Could not load branches'} />}
 
       {branches.length === 0 ? (
         <EmptyState
@@ -135,6 +118,7 @@ export default function BranchesPage() {
           })}
         </div>
       )}
+      {meta.pages > 1 && <div className="dashboard-card px-4 py-3 sm:px-5"><TablePagination page={pagination.page} pages={pagination.pages} onPageChange={pagination.onPageChange} label={`Showing ${((pagination.page - 1) * 9) + 1}–${Math.min(pagination.page * 9, meta.total)} of ${meta.total}`} /></div>}
     </div>
   )
 }

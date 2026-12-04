@@ -57,6 +57,19 @@ async function getOrder(req, res) {
   return response.success(res, result.data);
 }
 
+async function listOrderItems(req, res) {
+  const result = await orderService.listOrderItems({
+    ctxTenantId: req.tenant?.tenantId,
+    ctxUserId: req.user?.userId,
+    ctxRole: req.user?.role,
+    ctxUserBranches: req.userBranches ?? null,
+    ctxParams: req.params,
+    ctxQuery: req.query,
+  });
+  if (!result.success) return sendFailure(res, result);
+  return response.paginated(res, result.data, result.meta);
+}
+
 async function createOrder(req, res) {
   const result = await orderService.createOrder({
     ctxTenantId: req.tenant?.tenantId,
@@ -120,6 +133,7 @@ async function handoffCourier(req, res) {
 module.exports = {
   listOrders,
   getOrder,
+  listOrderItems,
   createOrder,
   updateOrderStatus,
   releaseOrder,

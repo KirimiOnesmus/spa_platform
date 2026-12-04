@@ -12,6 +12,7 @@ import { useSession } from '../../stores/session'
 import { ROLES } from '../../lib/auth'
 import Modal from '../../components/ui/Modal'
 import { FormField, Select } from '../../components/ui/FormField'
+import { useServerList } from '../../lib/useServerList'
 
 const NEXT = {
   pending_payment: 'confirmed',
@@ -31,10 +32,12 @@ export default function OrderDetailsPage() {
   const [officers, setOfficers] = useState([])
   const [releaseTo, setReleaseTo] = useState('')
   const [showRelease, setShowRelease] = useState(false)
+  const fetchItems = useCallback((params) => ordersApi.items(orderId, params), [orderId])
+  const { rows: orderItems, pagination: itemPagination } = useServerList(fetchItems)
 
   const load = useCallback(async () => {
     try {
-      setOrder(await ordersApi.get(orderId))
+      setOrder(await ordersApi.get(orderId, { includeItems: false }))
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not load order')
     }
@@ -99,7 +102,8 @@ export default function OrderDetailsPage() {
             { key: 'qty', label: 'Qty', priority: 'secondary', mobileSlot: 'meta', align: 'right', render: (item) => `× ${item.quantity}` },
             { key: 'unit', label: 'Unit price', priority: 'supporting', mobileSlot: 'expand', align: 'right', render: (item) => money(item.unit_price ?? item.price) },
           ]}
-          rows={(order.items || []).map((item) => ({ ...item, id: item.item_id }))}
+          rows={orderItems}
+          pagination={itemPagination}
           emptyLabel="No items on this order."
         />
       </TableShell>

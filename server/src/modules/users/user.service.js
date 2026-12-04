@@ -10,9 +10,9 @@ function tenantOf(args) {
   return args.ctxTenantId ?? args.tenantId;
 }
 
-async function listUsers(ctxTenantId, { role, status, page, limit }, userBranches) {
+async function listUsers(ctxTenantId, { role, status, search, excludeRole, page, limit }, userBranches) {
   const branchIds = userBranches === null ? undefined : userBranches;
-  const { rows, total } = await userRepo.findByTenant(ctxTenantId, { role, status, branchIds, page, limit });
+  const { rows, total } = await userRepo.findByTenant(ctxTenantId, { role, status, search, excludeRole, branchIds, page, limit });
   return { rows, total };
 }
 

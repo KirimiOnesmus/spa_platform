@@ -4,7 +4,7 @@ const Joi = require('joi');
 const { schemas } = require('../../middleware/validateRequest');
 
 const listCustomersQuery = Joi.object({
-    search: Joi.string().trim().min(2).max(100).optional(),
+    search: Joi.string().trim().min(1).max(100).allow('').optional(),
     status: Joi.string().valid('active','blocked','deleted').optional(),
     page:   Joi.number().integer().min(1).default(1),
     limit:  Joi.number().integer().min(1).max(100).default(20),

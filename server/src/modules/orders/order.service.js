@@ -43,29 +43,39 @@ function codesMatchItems(codes, items) {
 async function listOrders(ctx) {
   const { ctxTenantId, ctxUserId, ctxUserBranches, ctxRole, ctxQuery } = ctx;
 
-  const { branchId, status, orderType, page, limit } = ctxQuery;
+  const { branchId, status, orderType, search, page, limit } = ctxQuery;
   const assignedDispatchId = ctxRole === ROLES.DISPATCH_OFFICER ? ctxUserId : undefined;
   // Dispatch officers collect and drop at every branch. Do not hide assigned
   // orders just because the officer is not on that branch's assignment list.
   const branchIds = ctxRole === ROLES.DISPATCH_OFFICER
     ? null
     : resolveScopedBranchIds(branchId, ctxUserBranches);
-  const { rows, total } = await orderRepo.findByTenant(ctxTenantId, {
-    branchIds, status, orderType, assignedDispatchId, page, limit,
+  const { rows, total, summary } = await orderRepo.findByTenant(ctxTenantId, {
+    branchIds, status, orderType, assignedDispatchId, search, page, limit,
   });
-  return { success: true, data: rows, meta: { total, page, limit } };
+  return { success: true, data: rows, meta: { total, page, limit, summary } };
 }
 
 async function getOrder(ctx) {
   const { ctxTenantId, ctxUserId, ctxUserBranches, ctxRole, ctxParams, ctxQuery, ctxBody } = ctx;
 
-  const order = await orderRepo.findById(ctxParams.orderId, ctxTenantId);
+  const order = await orderRepo.findById(ctxParams.orderId, ctxTenantId, { includeItems: ctxQuery.includeItems !== 'false' });
   if (!order) return { success: false, reason: 'ORDERS_GETORDER_NOTFOUND_1' };
   const assignedToMe = ctxRole === ROLES.DISPATCH_OFFICER && order.assigned_dispatch_id === ctxUserId;
   if (!assignedToMe && !hasBranchAccess(order.branch_id, ctxUserBranches)) {
     return { success: false, reason: 'ORDERS_GETORDER_FORBIDDEN_2' };
   }
   return { success: true, data: order };
+}
+
+async function listOrderItems(ctx) {
+  const { ctxTenantId, ctxUserId, ctxUserBranches, ctxRole, ctxParams, ctxQuery } = ctx;
+  const order = await orderRepo.findAccessById(ctxParams.orderId, ctxTenantId);
+  if (!order) return { success: false, reason: 'ORDERS_GETORDER_NOTFOUND_1' };
+  const assignedToMe = ctxRole === ROLES.DISPATCH_OFFICER && order.assigned_dispatch_id === ctxUserId;
+  if (!assignedToMe && !hasBranchAccess(order.branch_id, ctxUserBranches)) return { success: false, reason: 'ORDERS_GETORDER_FORBIDDEN_2' };
+  const { rows, total } = await orderRepo.findOrderItems(ctxParams.orderId, ctxTenantId, ctxQuery);
+  return { success: true, data: rows, meta: { total, page: ctxQuery.page, limit: ctxQuery.limit } };
 }
 
 async function createOrder(ctx) {
@@ -268,6 +278,7 @@ async function handoffCourier(ctx) {
 module.exports = {
   listOrders,
   getOrder,
+  listOrderItems,
   createOrder,
   updateOrderStatus,
   releaseOrder,

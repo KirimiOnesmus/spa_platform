@@ -117,7 +117,7 @@ async function update(tenantCustomerId, tenantId, fields) {
 
 async function getAppointmentHistory(tenantCustomerId, tenantId, { page = 1, limit = 10 } = {}) {
   const offset = (page - 1) * limit;
-  return db.query(
+  const [rows, [{ total }]] = await Promise.all([db.query(
     `SELECT a.appointment_id, a.scheduled_date, a.scheduled_time,
             a.status, a.price, a.deposit_paid,
             s.name AS service_name,
@@ -131,7 +131,8 @@ async function getAppointmentHistory(tenantCustomerId, tenantId, { page = 1, lim
       ORDER BY a.scheduled_date DESC
       LIMIT ? OFFSET ?`,
     [tenantCustomerId, tenantId, limit, offset],
-  );
+  ), db.query('SELECT COUNT(*) AS total FROM appointments WHERE tenant_customer_id = ? AND tenant_id = ?', [tenantCustomerId, tenantId])]);
+  return { rows, total };
 }
 
 module.exports = {

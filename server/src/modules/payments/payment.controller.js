@@ -133,7 +133,7 @@ function paymentCtx(req) {
 async function listExceptions(req, res) {
   const result = await holdPayment.listExceptions(paymentCtx(req));
   if (!result.success) return sendFailure(res, result);
-  return response.success(res, result.data);
+  return response.paginated(res, result.data, result.meta);
 }
 
 async function resolveException(req, res) {

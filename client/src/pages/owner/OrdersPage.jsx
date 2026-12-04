@@ -6,38 +6,28 @@ import StatusBadge from '../../components/ui/StatusBadge'
 import { EmptyState, ErrorState, LoadingState } from '../../components/ui/States'
 import { FormField, Select } from '../../components/ui/FormField'
 import PageHeader from '../../components/ui/PageHeader'
-import { ApiError, branchesApi, ordersApi } from '../../lib/api'
+import { branchesApi, ordersApi } from '../../lib/api'
 import { formatDate, money, unwrapList, useAutoRefresh } from '../../lib/owner'
+import { useServerList } from '../../lib/useServerList'
 
 export default function OrdersPage() {
   const navigate = useNavigate()
-  const [rows, setRows] = useState([])
   const [branches, setBranches] = useState([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState(null)
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState('')
   const [branchId, setBranchId] = useState('')
 
-  const load = useCallback(async () => {
-    try {
-      const [list, branchRes] = await Promise.all([
-        ordersApi.list({ limit: 100, status: status || undefined, branchId: branchId || undefined }),
-        branchesApi.list({ limit: 100 }),
-      ])
-      setRows(unwrapList(list).map((r) => ({ ...r, id: r.order_id })))
-      setBranches(unwrapList(branchRes))
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Could not load orders')
-    } finally {
-      setLoading(false)
-    }
-  }, [status, branchId])
+  const fetchPage = useCallback((params) => ordersApi.list(params), [])
+  const { rows, loading, error, pagination, meta, reload: load } = useServerList(
+    fetchPage,
+    { status: status || undefined, branchId: branchId || undefined, search: search.trim() || undefined },
+    (items) => items.map((r) => ({ ...r, id: r.order_id })),
+  )
 
-  useEffect(() => { load() }, [load])
+  useEffect(() => { branchesApi.list({ limit: 100 }).then((res) => setBranches(unwrapList(res))) }, [])
   useAutoRefresh(load, 8000)
 
-  const filtered = rows.filter((r) => !search || r.customer_name?.toLowerCase().includes(search.toLowerCase()) || String(r.order_id).includes(search))
+  const filtered = rows
   const cols = [
     { key: 'customer', label: 'Customer', priority: 'primary', mobileSlot: 'title', render: (r) => <span className="font-medium text-slate-200">{r.customer_name}</span> },
     { key: 'amount', label: 'Amount', priority: 'primary', mobileSlot: 'value', align: 'right', render: (r) => <span className="text-emerald-400 font-medium">{money(r.total_amount)}</span> },
@@ -53,9 +43,9 @@ export default function OrdersPage() {
     <div className="space-y-5">
       <PageHeader
         title="Orders"
-        lede={`${filtered.length} orders · auto-refreshing`}
+        lede={`${meta.total} orders · auto-refreshing`}
       />
-      {error && <ErrorState message={error} />}
+      {error && <ErrorState message={error.message || 'Could not load orders'} />}
       <div className="grid gap-4 sm:grid-cols-2">
         <FormField label="Branch">
           <Select value={branchId} onChange={(e) => setBranchId(e.target.value)}>
@@ -72,7 +62,7 @@ export default function OrdersPage() {
       </div>
       <TableShell search={search} onSearch={setSearch}>
         {filtered.length === 0 ? <EmptyState icon={RiShoppingCartLine} title="No orders found." /> : (
-          <Table cols={cols} rows={filtered} onRowClick={(r) => navigate(`/app/orders/${r.order_id}`)} />
+          <Table cols={cols} rows={filtered} pagination={pagination} onRowClick={(r) => navigate(`/app/orders/${r.order_id}`)} />
         )}
       </TableShell>
     </div>

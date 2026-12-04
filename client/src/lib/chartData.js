@@ -1,6 +1,6 @@
 import { addDaysIso } from './owner'
 
-export function buildDailyCountSeries({ rows = [], startDate, days = 7, dateAccessor }) {
+export function buildDailyCountSeries({ rows = [], startDate, days = 7, dateAccessor, valueAccessor = () => 1 }) {
   const counts = new Map()
   for (const row of rows) {
     const raw = String(dateAccessor(row) || '')
@@ -9,7 +9,7 @@ export function buildDailyCountSeries({ rows = [], startDate, days = 7, dateAcce
       : raw
         ? new Date(raw).toLocaleDateString('en-CA', { timeZone: 'Africa/Nairobi' })
         : ''
-    if (date) counts.set(date, (counts.get(date) || 0) + 1)
+    if (date) counts.set(date, (counts.get(date) || 0) + Number(valueAccessor(row) || 0))
   }
   return Array.from({ length: days }, (_, index) => {
     const date = addDaysIso(startDate, index)

@@ -8,8 +8,8 @@ const { hasBranchAccess, resolveScopedBranchIds } = require('../../utils/branchA
 async function listProducts(ctx) {
   const { ctxTenantId, ctxUserId, ctxUserBranches, ctxRole, ctxParams, ctxQuery, ctxBody } = ctx;
 
-  const { rows, total } = await inventoryRepo.findProductsByTenant(ctxTenantId, ctxQuery);
-  return { success: true, data: rows, meta: { total, page: ctxQuery.page, limit: ctxQuery.limit } };
+  const { rows, total, summary } = await inventoryRepo.findProductsByTenant(ctxTenantId, ctxQuery);
+  return { success: true, data: rows, meta: { total, page: ctxQuery.page, limit: ctxQuery.limit, summary } };
 }
 
 async function listLowStock(ctx) {
@@ -85,8 +85,8 @@ async function listTransfers(ctx) {
   const branchIds = ctxRole === ROLES.DISPATCH_OFFICER
     ? null
     : resolveScopedBranchIds(undefined, ctxUserBranches);
-  const { rows, total } = await inventoryRepo.findTransfersByTenant(ctxTenantId, { ...ctxQuery, branchIds });
-  return { success: true, data: rows, meta: { total, page: ctxQuery.page, limit: ctxQuery.limit } };
+  const { rows, total, summary } = await inventoryRepo.findTransfersByTenant(ctxTenantId, { ...ctxQuery, branchIds });
+  return { success: true, data: rows, meta: { total, page: ctxQuery.page, limit: ctxQuery.limit, summary } };
 }
 
 async function getTransfer(ctx) {

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { RiAddLine, RiUserLine } from 'react-icons/ri'
 import { TableShell, Table } from '../../components/ui/DataTable'
@@ -8,30 +8,22 @@ import StatusBadge from '../../components/ui/StatusBadge'
 import { EmptyState, ErrorState, LoadingState } from '../../components/ui/States'
 import { FormField, Input } from '../../components/ui/FormField'
 import Modal from '../../components/ui/Modal'
-import { ApiError, customersApi } from '../../lib/api'
-import { formatDate, initials, unwrapList } from '../../lib/owner'
+import { customersApi } from '../../lib/api'
+import { formatDate, initials } from '../../lib/owner'
+import { useServerList } from '../../lib/useServerList'
 
 export default function CustomersPage() {
   const navigate = useNavigate()
-  const [rows, setRows] = useState([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState(null)
   const [search, setSearch] = useState('')
   const [form, setForm] = useState(null)
   const [busy, setBusy] = useState(false)
 
-  const load = useCallback(async () => {
-    try {
-      const res = await customersApi.list({ limit: 100, search: search.trim() || undefined })
-      setRows(unwrapList(res).map((r) => ({ ...r, id: r.tenant_customer_id })))
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Could not load customers')
-    } finally {
-      setLoading(false)
-    }
-  }, [search])
-
-  useEffect(() => { load() }, [load])
+  const fetchPage = useCallback((params) => customersApi.list({ ...params, search: search.trim() || undefined }), [search])
+  const { rows, loading, error, setError, reload: load, pagination, meta } = useServerList(
+    fetchPage,
+    { search: search.trim() },
+    (items) => items.map((r) => ({ ...r, id: r.tenant_customer_id })),
+  )
 
   async function save(event) {
     event.preventDefault()
@@ -69,15 +61,15 @@ export default function CustomersPage() {
     <div className="space-y-5">
       <PageHeader
         title="Customers"
-        lede={`${rows.length} registered customers`}
+        lede={`${meta.total} registered customers`}
         actions={<Button icon={RiAddLine} onClick={() => setForm({ name: '', phone: '', email: '', marketingConsent: true })}>Add customer</Button>}
       />
-      {error && <ErrorState message={error} />}
+      {error && <ErrorState message={error.message || error} />}
       <TableShell search={search} onSearch={setSearch}>
         {rows.length === 0 ? (
           <EmptyState icon={RiUserLine} title="No customers found." />
         ) : (
-          <Table cols={cols} rows={rows} onRowClick={(r) => navigate(`/app/customers/${r.tenant_customer_id}`)} />
+          <Table cols={cols} rows={rows} pagination={pagination} onRowClick={(r) => navigate(`/app/customers/${r.tenant_customer_id}`)} />
         )}
       </TableShell>
       {form && (

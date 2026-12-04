@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { RiArrowRightLine, RiBarcodeLine, RiBox3Line, RiTruckLine } from 'react-icons/ri'
 import Button from '../../components/ui/Button'
@@ -9,14 +9,13 @@ import CodeScanner, { PRODUCT_SCAN_FORMATS } from '../../components/ops/CodeScan
 import { ErrorState, LoadingState } from '../../components/ui/States'
 import { ApiError, inventoryApi, ordersApi } from '../../lib/api'
 import { unwrapList } from '../../lib/owner'
+import { useServerList } from '../../lib/useServerList'
+import { TablePagination } from '../../components/ui/DataTable'
 
 const COURIERS = ['G4S', 'Wells Fargo', 'Fargo', 'Sendy', 'Pickup Mtaani', 'Other']
 
 export default function DispatchReviewPage() {
   const navigate = useNavigate()
-  const [orders, setOrders] = useState([])
-  const [transfers, setTransfers] = useState([])
-  const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
   const [scan, setScan] = useState(null)
   const [codes, setCodes] = useState([])
@@ -24,25 +23,12 @@ export default function DispatchReviewPage() {
   const [handoff, setHandoff] = useState(null)
   const [busy, setBusy] = useState(false)
 
-  const load = useCallback(async () => {
-    try {
-      const [orderRes, transferRes] = await Promise.all([
-        ordersApi.list({ limit: 50 }),
-        inventoryApi.listTransfers({ limit: 50 }),
-      ])
-      setOrders(unwrapList(orderRes))
-      setTransfers(unwrapList(transferRes))
-      setError(null)
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Could not load dispatch work')
-    } finally {
-      setLoading(false)
-    }
-  }, [])
-
-  // Data loading is an external effect; its async completion updates the view.
-  // eslint-disable-next-line react-hooks/set-state-in-effect
-  useEffect(() => { load() }, [load])
+  const fetchOrders = useCallback((params) => ordersApi.list({ ...params, status: 'out_for_delivery' }), [])
+  const { rows: orders, loading: ordersLoading, error: orderError, pagination: orderPagination, reload: reloadOrders } = useServerList(fetchOrders, { status: 'out_for_delivery' })
+  const fetchTransfers = useCallback((params) => inventoryApi.listTransfers({ ...params, status: 'draft' }), [])
+  const { rows: transfers, loading: transfersLoading, error: transferError, pagination: transferPagination, reload: reloadTransfers } = useServerList(fetchTransfers, { status: 'draft' })
+  const loading = ordersLoading || transfersLoading
+  const load = useCallback(() => Promise.all([reloadOrders(), reloadTransfers()]), [reloadOrders, reloadTransfers])
 
   const scanItems = scan?.items || []
   const scannedCounts = useMemo(() => codes.reduce((counts, code) => {
@@ -122,18 +108,18 @@ export default function DispatchReviewPage() {
 
   if (loading) return <LoadingState label="Loading dispatch queue…" />
 
-  const pickup = orders.filter((o) => o.status === 'out_for_delivery')
-  const drafts = transfers.filter((t) => t.status === 'draft')
+  const pickup = orders
+  const drafts = transfers
 
   return (
     <div className="space-y-6">
       <PageHeader title="Scan & dispatch" lede="Verify assigned order items before courier handoff, and scan each stock transfer against its manifest before it leaves." />
-      {error && <ErrorState message={error} />}
+      {(error || orderError || transferError) && <ErrorState message={error || orderError?.message || transferError?.message || 'Could not load the dispatch queue'} />}
 
       <div className="grid gap-3 sm:grid-cols-3">
-        <div className="dashboard-card flex items-center gap-3 p-4"><span className="rounded-xl bg-indigo-500/10 p-2.5 text-indigo-300"><RiBarcodeLine /></span><div><p className="text-xs text-slate-500">Orders to verify</p><p className="text-xl font-semibold text-white">{pickup.filter((o) => !o.pickup_verified_at).length}</p></div></div>
-        <div className="dashboard-card flex items-center gap-3 p-4"><span className="rounded-xl bg-amber-500/10 p-2.5 text-amber-300"><RiBox3Line /></span><div><p className="text-xs text-slate-500">Transfers to dispatch</p><p className="text-xl font-semibold text-white">{drafts.length}</p></div></div>
-        <div className="dashboard-card flex items-center gap-3 p-4"><span className="rounded-xl bg-emerald-500/10 p-2.5 text-emerald-300"><RiTruckLine /></span><div><p className="text-xs text-slate-500">Orders awaiting courier</p><p className="text-xl font-semibold text-white">{pickup.filter((o) => o.pickup_verified_at).length}</p></div></div>
+        <div className="dashboard-card flex items-center gap-3 p-4"><span className="rounded-xl bg-indigo-500/10 p-2.5 text-indigo-300"><RiBarcodeLine /></span><div><p className="text-xs text-slate-500">Orders to verify (page)</p><p className="text-xl font-semibold text-white">{pickup.filter((o) => !o.pickup_verified_at).length}</p></div></div>
+        <div className="dashboard-card flex items-center gap-3 p-4"><span className="rounded-xl bg-amber-500/10 p-2.5 text-amber-300"><RiBox3Line /></span><div><p className="text-xs text-slate-500">Draft transfers (page)</p><p className="text-xl font-semibold text-white">{drafts.length}</p></div></div>
+        <div className="dashboard-card flex items-center gap-3 p-4"><span className="rounded-xl bg-emerald-500/10 p-2.5 text-emerald-300"><RiTruckLine /></span><div><p className="text-xs text-slate-500">Awaiting courier (page)</p><p className="text-xl font-semibold text-white">{pickup.filter((o) => o.pickup_verified_at).length}</p></div></div>
       </div>
 
       <section className="dashboard-card overflow-hidden">
@@ -152,6 +138,7 @@ export default function DispatchReviewPage() {
             </div>
           </div>
         ))}
+        {orderPagination.pages > 1 && <div className="border-t border-slate-800 p-4"><TablePagination page={orderPagination.page} pages={orderPagination.pages} onPageChange={orderPagination.onPageChange} label={`${((orderPagination.page - 1) * 9) + 1}–${Math.min(orderPagination.page * 9, orderPagination.total)} of ${orderPagination.total}`} /></div>}
       </section>
 
       <section className="dashboard-card overflow-hidden">
@@ -166,6 +153,7 @@ export default function DispatchReviewPage() {
             <Button size="sm" onClick={() => navigate(`/app/transfers/${row.transfer_id}`)}>Review manifest</Button>
           </div>
         ))}
+        {transferPagination.pages > 1 && <div className="border-t border-slate-800 p-4"><TablePagination page={transferPagination.page} pages={transferPagination.pages} onPageChange={transferPagination.onPageChange} label={`${((transferPagination.page - 1) * 9) + 1}–${Math.min(transferPagination.page * 9, transferPagination.total)} of ${transferPagination.total}`} /></div>}
       </section>
 
       {scan && <section className="dashboard-card space-y-4 p-5">

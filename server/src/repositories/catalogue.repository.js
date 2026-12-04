@@ -4,11 +4,12 @@ const db = require('../config/database');
 const { enqueueWrite } = require('../utils/dualWrite');
 const { generateId } = require('../utils/crypto');
 
-async function findByTenant(tenantId, { activeOnly = true, branchIds, page = 1, limit = 50 } = {}) {
+async function findByTenant(tenantId, { activeOnly = true, branchIds, search, page = 1, limit = 50 } = {}) {
   const offset = (page - 1) * limit;
   const conditions = ['p.tenant_id = ?'];
   const params = [tenantId];
   if (activeOnly) conditions.push('p.is_active = 1');
+  if (search) { conditions.push('(p.name ILIKE ? OR p.package_type ILIKE ?)'); params.push(`%${search}%`, `%${search}%`); }
   if (branchIds !== null && branchIds !== undefined) {
     if (!branchIds.length) {
       conditions.push('1 = 0');

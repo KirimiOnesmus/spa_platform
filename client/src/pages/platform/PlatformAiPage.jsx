@@ -5,8 +5,10 @@ import StatusBadge from '../../components/ui/StatusBadge'
 import { EmptyState, ErrorState, LoadingState } from '../../components/ui/States'
 import { ApiError, aiApi } from '../../lib/api'
 import { unwrapList } from '../../lib/owner'
+import { TablePagination } from '../../components/ui/DataTable'
+import { useServerList } from '../../lib/useServerList'
 
-const ACTIVITY_PAGE_SIZE = 20
+const ACTIVITY_PAGE_SIZE = 9
 
 export default function PlatformAiPage() {
   const [status, setStatus] = useState(null)
@@ -14,23 +16,15 @@ export default function PlatformAiPage() {
   const [activityPage, setActivityPage] = useState(1)
   const [activityMeta, setActivityMeta] = useState({ total: 0, page: 1, pages: 1, limit: ACTIVITY_PAGE_SIZE })
   const [activityLoading, setActivityLoading] = useState(false)
-  const [tenants, setTenants] = useState([])
-  const [handoffs, setHandoffs] = useState([])
   const [error, setError] = useState(null)
+  const fetchTenants = useCallback((params) => aiApi.platformTenants(params), [])
+  const { rows: tenants, pagination: tenantPagination, meta: tenantMeta, error: tenantError } = useServerList(fetchTenants)
+  const fetchHandoffs = useCallback((params) => aiApi.platformHandoffs({ ...params, status: 'pending' }), [])
+  const { rows: handoffs, pagination: handoffPagination, meta: handoffMeta, error: handoffError } = useServerList(fetchHandoffs, { status: 'pending' })
 
   const load = useCallback(async () => {
     try {
-      const [statusRes, tenantRes, handoffRes] = await Promise.allSettled([
-        aiApi.platformStatus(),
-        aiApi.platformTenants({ limit: 50 }),
-        aiApi.platformHandoffs({ limit: 40, status: 'pending' }),
-      ])
-      if (statusRes.status === 'rejected') {
-        throw statusRes.reason
-      }
-      setStatus(statusRes.value)
-      setTenants(tenantRes.status === 'fulfilled' ? unwrapList(tenantRes.value) : [])
-      setHandoffs(handoffRes.status === 'fulfilled' ? unwrapList(handoffRes.value) : [])
+      setStatus(await aiApi.platformStatus())
       setError(null)
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not load AI status')
@@ -67,7 +61,7 @@ export default function PlatformAiPage() {
         title="AI assistant"
         lede="Swap vendor and model names in environment variables. The assistant never confirms payments, invents stock, or chooses a tenant."
       />
-      {error && <ErrorState message={error} />}
+      {(error || tenantError || handoffError) && <ErrorState message={error || tenantError?.message || handoffError?.message || 'Could not load AI activity'} />}
       {status && (
         <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
           <div className="flex gap-2">
@@ -131,6 +125,7 @@ export default function PlatformAiPage() {
             </div>
           ))}
         </div>
+        {tenantMeta.pages > 1 && <div className="px-5 py-3 border-t border-slate-800"><TablePagination page={tenantPagination.page} pages={tenantPagination.pages} onPageChange={tenantPagination.onPageChange} label={`${((tenantPagination.page - 1) * 9) + 1}–${Math.min(tenantPagination.page * 9, tenantMeta.total)} of ${tenantMeta.total}`} /></div>}
       </div>
 
       <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden">
@@ -153,6 +148,7 @@ export default function PlatformAiPage() {
             </div>
           ))}
         </div>
+        {handoffMeta.pages > 1 && <div className="px-5 py-3 border-t border-slate-800"><TablePagination page={handoffPagination.page} pages={handoffPagination.pages} onPageChange={handoffPagination.onPageChange} label={`${((handoffPagination.page - 1) * 9) + 1}–${Math.min(handoffPagination.page * 9, handoffMeta.total)} of ${handoffMeta.total}`} /></div>}
       </div>
 
       <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden">

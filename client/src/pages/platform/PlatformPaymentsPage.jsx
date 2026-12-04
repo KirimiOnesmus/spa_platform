@@ -23,6 +23,7 @@ import {
 } from "../../components/ui/FormField";
 import StatusBadge from "../../components/ui/StatusBadge";
 import Skeleton from "../../components/ui/Skeleton";
+import { TablePagination } from "../../components/ui/DataTable";
 import { platformApi } from "../../lib/api";
 
 const PROVIDERS = [
@@ -630,13 +631,11 @@ export default function PlatformPaymentsPage() {
         (tenant) => tenant.accountCount > 0,
       ).length,
 
-      active: accounts.filter((account) => account.isActive).length,
+      active: Number(meta?.summary?.active ?? 0),
 
-      defaults: accounts.filter(
-        (account) => account.isDefault && account.isActive,
-      ).length,
+      defaults: Number(meta?.summary?.defaults ?? 0),
     }),
-    [tenants, accounts],
+    [tenants, meta],
   );
 
   return (
@@ -915,6 +914,16 @@ export default function PlatformPaymentsPage() {
             </div>
           )}
         </div>
+        {meta?.pages > 1 && (
+          <div className="rounded-xl border border-slate-800 bg-slate-900 px-4 py-3 sm:px-5">
+            <TablePagination
+              page={meta.page}
+              pages={meta.pages}
+              onPageChange={(page) => setFilters((current) => ({ ...current, page }))}
+              label={`${((meta.page - 1) * meta.limit) + 1}–${Math.min(meta.page * meta.limit, meta.total)} of ${meta.total}`}
+            />
+          </div>
+        )}
       </section>
 
       <div className="grid lg:grid-cols-3 gap-5">

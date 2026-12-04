@@ -13,14 +13,14 @@ const { evaluateSlot, listStaffForSlot, normalizeTime } = require('../../utils/a
 
 async function listAppointments(ctx) {
   const { ctxTenantId, ctxUserId, ctxUserBranches, ctxRole, ctxQuery } = ctx;
-  const { branchId, staffId, status, date, from, to, page, limit } = ctxQuery;
+  const { branchId, staffId, status, date, from, to, search, sort, page, limit } = ctxQuery;
   const resolvedStaffId = ctxRole === ROLES.STAFF ? ctxUserId : staffId;
   const branchIds = resolveScopedBranchIds(branchId, ctxUserBranches);
 
-  const { rows, total } = await appointmentRepo.findByTenant(ctxTenantId, {
-    branchIds, staffId: resolvedStaffId, status, date, from, to, page, limit,
+  const { rows, total, summary } = await appointmentRepo.findByTenant(ctxTenantId, {
+    branchIds, staffId: resolvedStaffId, status, date, from, to, search, sort, page, limit,
   });
-  return { success: true, data: rows, meta: { total, page, limit } };
+  return { success: true, data: rows, meta: { total, page, limit, summary } };
 }
 
 async function getAppointment(ctx) {

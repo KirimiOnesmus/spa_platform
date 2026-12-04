@@ -5,7 +5,7 @@ const { enqueueWrite } = require('../utils/dualWrite');
 const { generateId }   = require('../utils/crypto');
 const { applyInFilter } = require('../utils/branchAccess');
 
-async function findById(orderId, tenantId) {
+async function findById(orderId, tenantId, { includeItems = true } = {}) {
   const order = await db.queryOne(
     `SELECT o.*,
             ci.name   AS customer_name,
@@ -21,14 +21,14 @@ async function findById(orderId, tenantId) {
 
   if (!order) return null;
 
-  const items = await db.query(
+  const items = includeItems ? await db.query(
     `SELECT oi.item_id, oi.product_id, oi.quantity, oi.unit_price, oi.total_price,
             p.name AS product_name, p.sku
        FROM order_items oi
        JOIN products p ON p.product_id = oi.product_id
       WHERE oi.order_id = ?`,
     [orderId],
-  );
+  ) : [];
 
   const history = await db.query(
     `SELECT h.history_id, h.previous_status, h.new_status, h.notes, h.created_at,
@@ -56,6 +56,25 @@ async function findById(orderId, tenantId) {
   return { ...order, items, history, ratings };
 }
 
+async function findOrderItems(orderId, tenantId, { page = 1, limit = 9 } = {}) {
+  const offset = (page - 1) * limit;
+  const [rows, [{ total }], [summary = {}]] = await Promise.all([
+    db.query(`SELECT oi.item_id, oi.product_id, oi.quantity, oi.unit_price, oi.total_price,
+                    p.name AS product_name, p.sku
+               FROM order_items oi
+               JOIN products p ON p.product_id = oi.product_id
+               JOIN orders o ON o.order_id = oi.order_id AND o.tenant_id = ?
+              WHERE oi.order_id = ?
+              ORDER BY p.name ASC LIMIT ? OFFSET ?`, [tenantId, orderId, limit, offset]),
+    db.query('SELECT COUNT(*) AS total FROM order_items oi JOIN orders o ON o.order_id = oi.order_id AND o.tenant_id = ? WHERE oi.order_id = ?', [tenantId, orderId]),
+  ]);
+  return { rows, total };
+}
+
+async function findAccessById(orderId, tenantId) {
+  return db.queryOne('SELECT order_id, branch_id, assigned_dispatch_id FROM orders WHERE order_id = ? AND tenant_id = ?', [orderId, tenantId]);
+}
+
 async function findRecentByCustomer(tenantId, tenantCustomerId, { page = 1, limit = 10 } = {}) {
   const offset = (page - 1) * limit;
   const [rows, [{ total }]] = await Promise.all([
@@ -78,16 +97,18 @@ async function findRecentByCustomer(tenantId, tenantCustomerId, { page = 1, limi
   return { rows, total };
 }
 
-async function findByTenant(tenantId, { branchId, branchIds, status, orderType, assignedDispatchId, page = 1, limit = 20 } = {}) {
+async function findByTenant(tenantId, { branchId, branchIds, status, orderType, assignedDispatchId, search, page = 1, limit = 20 } = {}) {
   const offset     = (page - 1) * limit;
   const conditions = ['o.tenant_id = ?'];
   const params     = [tenantId];
 
   if (branchId) applyInFilter(conditions, params, 'o.branch_id', [branchId]);
   else applyInFilter(conditions, params, 'o.branch_id', branchIds);
-  if (status)     { conditions.push('o.status     = ?'); params.push(status); }
+  if (status === 'ready_for_release') conditions.push("o.status IN ('confirmed','preparing','ready_for_pickup')");
+  else if (status) { conditions.push('o.status = ?'); params.push(status); }
   if (orderType)  { conditions.push('o.order_type = ?'); params.push(orderType); }
   if (assignedDispatchId) { conditions.push('o.assigned_dispatch_id = ?'); params.push(assignedDispatchId); }
+  if (search) { conditions.push('(ci.name ILIKE ? OR COALESCE(ci.phone, \'\') ILIKE ? OR CAST(o.order_id AS TEXT) ILIKE ?)'); params.push(`%${search}%`, `%${search}%`, `%${search}%`); }
 
   const where = `WHERE ${conditions.join(' AND ')}`;
 
@@ -109,10 +130,20 @@ async function findByTenant(tenantId, { branchId, branchIds, status, orderType, 
         LIMIT ? OFFSET ?`,
       [...params, limit, offset],
     ),
-    db.query(`SELECT COUNT(*) AS total FROM orders o ${where}`, params),
+    db.query(`SELECT COUNT(*) AS total FROM orders o JOIN tenant_customers tc ON tc.tenant_customer_id = o.tenant_customer_id JOIN customer_identities ci ON ci.customer_id = tc.customer_id ${where}`, params),
+    db.query(`SELECT COUNT(*) FILTER (WHERE o.status IN ('confirmed','preparing','ready_for_pickup')) AS ready_for_release,
+                     COUNT(*) FILTER (WHERE o.status = 'out_for_delivery' AND o.pickup_verified_at IS NULL) AS pickup_unverified,
+                     COUNT(*) FILTER (WHERE o.status = 'out_for_delivery' AND o.pickup_verified_at IS NOT NULL) AS pickup_verified,
+                     COUNT(*) FILTER (WHERE o.status = 'in_transit') AS in_transit
+      FROM orders o JOIN tenant_customers tc ON tc.tenant_customer_id = o.tenant_customer_id JOIN customer_identities ci ON ci.customer_id = tc.customer_id ${where}`, params),
   ]);
 
-  return { rows, total };
+  return { rows, total, summary: {
+    readyForRelease: Number(summary.ready_for_release ?? 0),
+    pickupUnverified: Number(summary.pickup_unverified ?? 0),
+    pickupVerified: Number(summary.pickup_verified ?? 0),
+    inTransit: Number(summary.in_transit ?? 0),
+  } };
 }
 
 async function create({ tenantId, branchId, tenantCustomerId, orderType, items,
@@ -229,4 +260,4 @@ async function updateFulfillment(orderId, tenantId, fields) {
   return true;
 }
 
-module.exports = { findById, findByTenant, findRecentByCustomer, create, updateStatus, updateAmountPaid, updateFulfillment };
+module.exports = { findById, findByTenant, findOrderItems, findAccessById, findRecentByCustomer, create, updateStatus, updateAmountPaid, updateFulfillment };

@@ -3,11 +3,15 @@
 const db = require('../config/database');
 const { enqueueWrite } = require('../utils/dualWrite');
 
-async function findByTenant(tenantId, { published, page = 1, limit = 50 } = {}) {
+async function findByTenant(tenantId, { published, search, page = 1, limit = 50 } = {}) {
   const offset = (page - 1) * limit;
   const conditions = ['r.tenant_id = ?'];
   const params = [tenantId];
   if (published === true || published === 'true') conditions.push('r.published_as_testimonial = 1');
+  if (search) {
+    conditions.push(`(ci.name ILIKE ? OR COALESCE(r.comment, '') ILIKE ? OR COALESCE(s.name, p.name, '') ILIKE ?)`);
+    params.push(`%${search}%`, `%${search}%`, `%${search}%`);
+  }
   const where = `WHERE ${conditions.join(' AND ')}`;
 
   const [rows, [{ total }]] = await Promise.all([
@@ -27,7 +31,7 @@ async function findByTenant(tenantId, { published, page = 1, limit = 50 } = {}) 
         LIMIT ? OFFSET ?`,
       [...params, limit, offset],
     ),
-    db.query(`SELECT COUNT(*) AS total FROM ratings r ${where}`, params),
+    db.query(`SELECT COUNT(*) AS total FROM ratings r JOIN tenant_customers tc ON tc.tenant_customer_id = r.tenant_customer_id JOIN customer_identities ci ON ci.customer_id = tc.customer_id LEFT JOIN services s ON r.rating_type = 'service' AND s.service_id = r.reference_id LEFT JOIN products p ON r.rating_type = 'product' AND p.product_id = r.reference_id ${where}`, params),
   ]);
 
   return { rows, total };

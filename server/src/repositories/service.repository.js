@@ -27,7 +27,7 @@ async function findById(serviceId) {
 
 async function findByTenant(
   tenantId,
-  { categoryId, activeOnly = true, page = 1, limit = 20 } = {},
+  { categoryId, search, activeOnly = true, page = 1, limit = 20 } = {},
 ) {
   const offset = (page - 1) * limit;
   const conditions = ["s.tenant_id = ?"];
@@ -39,6 +39,10 @@ async function findByTenant(
   if (categoryId) {
     conditions.push("s.category_id = ?");
     params.push(categoryId);
+  }
+  if (search) {
+    conditions.push('(s.name ILIKE ? OR EXISTS (SELECT 1 FROM service_categories sc WHERE sc.category_id = s.category_id AND sc.name ILIKE ?))');
+    params.push(`%${search}%`, `%${search}%`);
   }
 
   const where = `WHERE ${conditions.join(" AND ")}`;

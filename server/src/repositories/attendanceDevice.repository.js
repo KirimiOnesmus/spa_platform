@@ -4,6 +4,7 @@ const db               = require('../config/database');
 const { enqueueWrite } = require('../utils/dualWrite');
 const { generateId }   = require('../utils/crypto');
 const { ATTENDANCE_DEVICE_STATUS } = require('../config/constants');
+const { applyInFilter } = require('../utils/branchAccess');
 
 const DEVICE_COLUMNS = `
   d.device_id, d.tenant_id, d.branch_id, d.name, d.device_key, d.status,
@@ -36,13 +37,15 @@ async function findById(deviceId, tenantId) {
   );
 }
 
-async function findByTenant(tenantId, { branchId, status, page = 1, limit = 20 } = {}) {
+async function findByTenant(tenantId, { branchId, branchIds, status, search, page = 1, limit = 20 } = {}) {
   const offset     = (page - 1) * limit;
   const conditions = ['d.tenant_id = ?'];
   const params     = [tenantId];
 
-  if (branchId) { conditions.push('d.branch_id = ?'); params.push(branchId); }
+  if (branchId) applyInFilter(conditions, params, 'd.branch_id', [branchId]);
+  else applyInFilter(conditions, params, 'd.branch_id', branchIds);
   if (status)   { conditions.push('d.status = ?');    params.push(status); }
+  if (search) { conditions.push('(d.name ILIKE ? OR b.name ILIKE ? OR d.device_key ILIKE ?)'); params.push(`%${search}%`, `%${search}%`, `%${search}%`); }
 
   const where = `WHERE ${conditions.join(' AND ')}`;
 
@@ -56,7 +59,7 @@ async function findByTenant(tenantId, { branchId, status, page = 1, limit = 20 }
         LIMIT ? OFFSET ?`,
       [...params, limit, offset],
     ),
-    db.query(`SELECT COUNT(*) AS total FROM attendance_devices d ${where}`, params),
+    db.query(`SELECT COUNT(*) AS total FROM attendance_devices d JOIN branches b ON b.branch_id = d.branch_id ${where}`, params),
   ]);
 
   return { rows, total };

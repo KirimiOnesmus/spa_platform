@@ -11,6 +11,7 @@ import Drawer from '../../components/ui/Drawer'
 import Modal from '../../components/ui/Modal'
 import { ApiError, appointmentsApi, bookingHoldsApi, branchesApi, servicesApi } from '../../lib/api'
 import { formatDate, formatTime, initials, money, nowTime, printHtml, publicBookingRef, todayIso, addDaysIso, unwrapList, useAutoRefresh } from '../../lib/owner'
+import { useServerList } from '../../lib/useServerList'
 
 const EMPTY_APPT = {
   bookingSource: 'walk_in',
@@ -28,10 +29,7 @@ const EMPTY_APPT = {
 export default function AppointmentsPage() {
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
-  const [rows, setRows] = useState([])
   const [branches, setBranches] = useState([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState(null)
   const [search, setSearch] = useState('')
   const [branchId, setBranchId] = useState('')
   const [availBranch, setAvailBranch] = useState('')
@@ -44,21 +42,16 @@ export default function AppointmentsPage() {
   const [holds, setHolds] = useState([])
   const [stkNotice, setStkNotice] = useState(null)
 
-  const load = useCallback(async () => {
-    setError(null)
-    try {
-      const [apptRes, holdRes] = await Promise.all([
-        appointmentsApi.list({ limit: 200, branchId: branchId || undefined, from, to }),
-        bookingHoldsApi.list({ branchId: branchId || undefined }).catch(() => []),
-      ])
-      setRows(unwrapList(apptRes).map((r) => ({ ...r, id: r.appointment_id })))
-      setHolds(unwrapList(holdRes))
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Could not load appointments')
-    } finally {
-      setLoading(false)
-    }
-  }, [branchId, from, to])
+  const fetchPage = useCallback((params) => appointmentsApi.list(params), [])
+  const { rows, loading, error, setError, reload: load, pagination, meta } = useServerList(
+    fetchPage,
+    { branchId: branchId || undefined, from, to, search: search.trim() },
+    (items) => items.map((r) => ({ ...r, id: r.appointment_id })),
+  )
+
+  useEffect(() => {
+    bookingHoldsApi.list({ branchId: branchId || undefined }).then((result) => setHolds(unwrapList(result))).catch(() => setHolds([]))
+  }, [branchId])
 
   useEffect(() => {
     branchesApi.list({ limit: 100 }).then((branchRes) => {
@@ -70,7 +63,6 @@ export default function AppointmentsPage() {
     })
   }, [])
 
-  useEffect(() => { load() }, [load])
   useAutoRefresh(load, 8000)
 
   useEffect(() => {
@@ -110,11 +102,7 @@ export default function AppointmentsPage() {
     }).catch(() => setBranchServices([]))
   }, [form?.branchId])
 
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase()
-    if (!q) return rows
-    return rows.filter((r) => [r.customer_name, r.service_name, r.staff_name, r.branch_name, publicBookingRef(r.appointment_id), r.appointment_id].some((v) => String(v || '').toLowerCase().includes(q)))
-  }, [rows, search])
+  const filtered = rows
 
   const cols = [
     { key: 'id', label: 'Ref', priority: 'supporting', mobileSlot: 'expand', render: (r) => <span className="font-mono text-xs text-indigo-300">{publicBookingRef(r.appointment_id)}</span> },
@@ -218,7 +206,7 @@ export default function AppointmentsPage() {
     <div className="space-y-5">
       <PageHeader
         title="Appointments"
-        lede={`${filtered.length} bookings in this range · auto-refreshing`}
+        lede={`${meta.total} bookings in this range · auto-refreshing`}
         actions={
           <>
             <Button variant="secondary" icon={RiDownloadLine} onClick={downloadReport}>Report</Button>
@@ -228,7 +216,7 @@ export default function AppointmentsPage() {
           </>
         }
       />
-      {error && <ErrorState message={error} />}
+      {error && <ErrorState message={error.message || 'Could not load appointments'} />}
       {holds.length > 0 && (
         <section className="dashboard-card space-y-3 p-5">
           <div>
@@ -309,7 +297,7 @@ export default function AppointmentsPage() {
         {filtered.length === 0 ? (
           <EmptyState icon={RiCalendarLine} title="No appointments in this range." body="Website bookings often sit on a future date. Widen From / To to see them." />
         ) : (
-          <Table cols={cols} rows={filtered} onRowClick={(r) => navigate(`/app/appointments/${r.appointment_id}`)} />
+          <Table cols={cols} rows={filtered} pagination={pagination} onRowClick={(r) => navigate(`/app/appointments/${r.appointment_id}`)} />
         )}
       </TableShell>
 

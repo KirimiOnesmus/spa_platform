@@ -33,7 +33,15 @@ async function getMyReport(req, res) {
     ctxQuery: req.query,
     ctxBody: req.body,
   });
-  if (result.report) return sendReport(res, result.data, result.report);
+  if (result.report) {
+    if (result.report.format === 'csv') return sendReport(res, result.data, result.report);
+    return response.paginated(res, result.data.rows, {
+      total: result.data.total,
+      page: result.data.page,
+      limit: result.data.limit,
+      summary: result.data.summary,
+    });
+  }
   return response.success(res, result.data);
 }
 

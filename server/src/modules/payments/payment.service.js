@@ -32,10 +32,10 @@ async function createAccount(ctx) {
 
 async function listPayments(ctx) {
   const { ctxTenantId, ctxUserBranches, ctxQuery } = ctx;
-  const { status, paymentMethod, branchId, page, limit } = ctxQuery;
+  const { status, paymentMethod, branchId, search, page, limit } = ctxQuery;
   const branchIds = resolveScopedBranchIds(branchId, ctxUserBranches);
-  const { rows, total } = await paymentRepo.findByTenant(ctxTenantId, { status, paymentMethod, branchIds, page, limit });
-  return { success: true, data: rows, meta: { total, page, limit } };
+  const { rows, total, summary } = await paymentRepo.findByTenant(ctxTenantId, { status, paymentMethod, branchIds, search, page, limit });
+  return { success: true, data: rows, meta: { total, page, limit, summary } };
 }
 
 async function createPayment(ctx) {

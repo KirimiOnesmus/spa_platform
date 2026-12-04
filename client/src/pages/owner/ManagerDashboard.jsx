@@ -39,7 +39,10 @@ export default function ManagerDashboard() {
   const [kpis, setKpis] = useState(null)
   const [floor, setFloor] = useState([])
   const [appointments, setAppointments] = useState([])
+  const [appointmentsTotal, setAppointmentsTotal] = useState(0)
+  const [appointmentDailyCounts, setAppointmentDailyCounts] = useState([])
   const [orders, setOrders] = useState([])
+  const [readyOrderCount, setReadyOrderCount] = useState(0)
   const [error, setError] = useState(null)
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
@@ -49,16 +52,20 @@ export default function ManagerDashboard() {
     else setLoading(true)
     try {
       const today = todayIso()
-      const [kpi, floorRows, appts, orderRows] = await Promise.all([
+      const [kpi, floorRows, appts, chartResult, orderRows] = await Promise.all([
         reportsApi.getDashboard(),
         attendanceApi.floor(),
-        appointmentsApi.list({ from: today, to: addDaysIso(today, 30), limit: 50 }),
-        ordersApi.list({ limit: 20 }),
+        appointmentsApi.list({ from: today, to: addDaysIso(today, 30), sort: 'upcoming', limit: 9 }),
+        appointmentsApi.list({ from: today, to: addDaysIso(today, 6), limit: 1 }),
+        ordersApi.list({ status: 'ready_for_release', limit: 9 }),
       ])
       setKpis(kpi)
       setFloor(Array.isArray(floorRows) ? floorRows : unwrapList(floorRows))
       setAppointments(unwrapList(appts))
+      setAppointmentsTotal(Number(appts?.meta?.total ?? 0))
+      setAppointmentDailyCounts(chartResult?.meta?.summary?.dailyCounts || [])
       setOrders(unwrapList(orderRows))
+      setReadyOrderCount(Number(orderRows?.meta?.total ?? orderRows?.meta?.summary?.readyForRelease ?? 0))
       setError(null)
     } catch (loadError) {
       setError(loadError.message || 'Could not load manager dashboard')
@@ -73,10 +80,10 @@ export default function ManagerDashboard() {
   useEffect(() => { load() }, [load])
 
   const ops = kpis?.operations || kpis || {}
-  const readyOrders = useMemo(() => orders.filter((order) => ['confirmed', 'preparing', 'ready_for_pickup'].includes(order.status)), [orders])
+  const readyOrders = orders
   const onBreak = floor.filter((staff) => staff.onBreak)
-  const appointmentsToday = ops.appointmentsToday ?? appointments.filter((appointment) => String(appointment.scheduled_date || '').slice(0, 10) === todayIso()).length
-  const appointmentsChart = buildDailyCountSeries({ rows: appointments, startDate: todayIso(), days: 7, dateAccessor: (row) => row.scheduled_date })
+  const appointmentsToday = ops.appointmentsToday ?? Number(appointmentDailyCounts.find((row) => row.scheduled_date === todayIso())?.count || 0)
+  const appointmentsChart = buildDailyCountSeries({ rows: appointmentDailyCounts, startDate: todayIso(), days: 7, dateAccessor: (row) => row.scheduled_date, valueAccessor: (row) => row.count })
   const upcomingAppointments = useMemo(() => [...appointments]
     .sort((left, right) => {
       const dateOrder = String(left.scheduled_date || '').localeCompare(String(right.scheduled_date || ''))
@@ -90,7 +97,7 @@ export default function ManagerDashboard() {
   const metrics = [
     { label: 'Appointments today', value: appointmentsToday, icon: RiCalendarLine, hint: 'Scheduled across your branches' },
     { label: 'Staff on the floor', value: floor.length, icon: RiTeamLine, hint: `${onBreak.length} currently on break` },
-    { label: 'Orders to release', value: readyOrders.length, icon: RiShoppingBag3Line, hint: 'Ready for collection or dispatch' },
+    { label: 'Orders to release', value: readyOrderCount || readyOrders.length, icon: RiShoppingBag3Line, hint: 'Ready for collection or dispatch' },
   ]
 
   return (
@@ -127,7 +134,7 @@ export default function ManagerDashboard() {
 
       <section className="manager-dashboard-grid" aria-label="Shift operations">
         <article className="dashboard-card manager-panel manager-appointments-panel">
-          <DashboardCardHeader icon={RiCalendarLine} title="Upcoming appointments" count={appointments.length} action="All appointments" onAction={() => navigate('/app/appointments')} />
+          <DashboardCardHeader icon={RiCalendarLine} title="Upcoming appointments" count={appointmentsTotal} action="All appointments" onAction={() => navigate('/app/appointments')} />
           {upcomingAppointments.length ? (
             <div className="manager-list">
               {upcomingAppointments.map((row) => (
@@ -173,7 +180,7 @@ export default function ManagerDashboard() {
           </article>
 
           <article className="dashboard-card manager-panel">
-            <DashboardCardHeader icon={RiShoppingBag3Line} title="Orders to release" count={readyOrders.length} action="Orders" onAction={() => navigate('/app/orders')} />
+          <DashboardCardHeader icon={RiShoppingBag3Line} title="Orders to release" count={readyOrderCount || readyOrders.length} action="Orders" onAction={() => navigate('/app/orders')} />
             {readyOrders.length ? (
               <div className="manager-list manager-compact-list">
                 {readyOrders.slice(0, 4).map((row) => (

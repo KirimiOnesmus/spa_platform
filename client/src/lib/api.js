@@ -200,7 +200,7 @@ export const authApi = {
 }
 
 export const reportsApi = {
-    getMyReport(params) { return api.get('/reports/my', params) },
+    getMyReport(params) { return api.getWithMeta('/reports/my', params) },
   getDashboard(params) { return api.get('/reports/dashboard', params) },
   getAppointmentSummary(params) { return api.get('/reports/appointments/summary', params) },
   getAppointmentTrend(params) { return api.get('/reports/appointments/trend', params) },
@@ -238,7 +238,7 @@ export const platformApi = {
   savePaymentProvider(body) { return api.post('/platform/payments/providers', body) },
   testPaymentProvider(providerConfigId) { return api.post(`/platform/payments/providers/${providerConfigId}/test`) },
   listApiScopes() { return api.get('/platform/api-scopes') },
-  listApiClients(params) { return api.get('/platform/api-clients', params) },
+  listApiClients(params) { return api.getWithMeta('/platform/api-clients', params) },
   getApiClient(clientId) { return api.get(`/platform/api-clients/${clientId}`) },
   createApiClient(body) { return api.post('/platform/api-clients', body) },
   updateApiClient(clientId, body) { return api.patch(`/platform/api-clients/${clientId}`, body) },
@@ -252,7 +252,7 @@ export const platformApi = {
   listAuditLogs(params) { return api.getWithMeta('/platform/audit-logs', params) },
   listApiClientActivity(params) { return api.getWithMeta('/platform/api-clients/activity', params) },
   postNotice(body) { return api.post('/platform/notices', body) },
-  listNotices() { return api.get('/platform/notices') },
+  listNotices(params) { return api.getWithMeta('/platform/notices', params) },
 }
 
 export const tenantsApi = {
@@ -295,7 +295,8 @@ export const bookingHoldsApi = {
 
 export const ordersApi = {
   list(params) { return api.getWithMeta('/orders', params) },
-  get(id) { return api.get(`/orders/${id}`) },
+  get(id, params) { return api.get(`/orders/${id}`, params) },
+  items(id, params) { return api.getWithMeta(`/orders/${id}/items`, params) },
   create(body) { return api.post('/orders', body) },
   updateStatus(id, body) { return api.patch(`/orders/${id}/status`, body) },
   release(id, body) { return api.post(`/orders/${id}/release`, body) },
@@ -336,7 +337,7 @@ export const servicesApi = {
 export const customersApi = {
   list(params) { return api.getWithMeta('/customers', params) },
   get(id) { return api.get(`/customers/${id}`) },
-  history(id, params) { return api.get(`/customers/${id}/history`, params) },
+  history(id, params) { return api.getWithMeta(`/customers/${id}/history`, params) },
   create(body) { return api.post('/customers', body) },
   update(id, body) { return api.patch(`/customers/${id}`, body) },
   reward(id, body) { return api.post(`/customers/${id}/reward`, body) },
@@ -370,7 +371,7 @@ export const paymentsApi = {
   get(id) { return api.get(`/payments/${id}`) },
     receipt(id) { return api.get(`/payments/${id}/receipt`) },
   create(body) { return api.post('/payments', body) },
-  listExceptions(params) { return api.get('/payments/exceptions', params) },
+  listExceptions(params) { return api.getWithMeta('/payments/exceptions', params) },
   resolveException(id, body) { return api.post(`/payments/exceptions/${id}/resolve`, body) },
 }
 

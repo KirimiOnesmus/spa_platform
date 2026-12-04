@@ -10,12 +10,12 @@ import { FormField, Input, Select, Textarea } from '../../components/ui/FormFiel
 import Modal from '../../components/ui/Modal'
 import { ApiError, customersApi } from '../../lib/api'
 import { formatDate, money } from '../../lib/owner'
+import { useServerList } from '../../lib/useServerList'
 
 export default function CustomerDetailsPage() {
   const { customerId } = useParams()
   const navigate = useNavigate()
   const [customer, setCustomer] = useState(null)
-  const [history, setHistory] = useState([])
   const [error, setError] = useState(null)
   const [reward, setReward] = useState(null)
   const [busy, setBusy] = useState(false)
@@ -23,18 +23,17 @@ export default function CustomerDetailsPage() {
 
   const load = useCallback(async () => {
     try {
-      const [c, h] = await Promise.all([
-        customersApi.get(customerId),
-        customersApi.history(customerId, { limit: 20 }),
-      ])
+      const c = await customersApi.get(customerId)
       setCustomer(c)
-      setHistory(Array.isArray(h) ? h : h?.data ?? [])
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not load customer')
     }
   }, [customerId])
 
   useEffect(() => { load() }, [load])
+
+  const fetchHistory = useCallback((params) => customersApi.history(customerId, params), [customerId])
+  const { rows: history, pagination: historyPagination, error: historyError } = useServerList(fetchHistory)
 
   async function sendReward(event) {
     event.preventDefault()
@@ -84,6 +83,7 @@ export default function CustomerDetailsPage() {
       )}
       <Button icon={RiGiftLine} onClick={() => setReward({ discountType: 'percentage', discountValue: 10, validDays: 30, message: '', channels: ['sms'] })}>Reward customer</Button>
       <TableShell title="Visit history">
+        {historyError && <ErrorState message={historyError.message || 'Could not load visit history'} />}
         <Table
           cols={[
             { key: 'service', label: 'Service', priority: 'primary', mobileSlot: 'title', render: (h) => h.service_name },
@@ -93,6 +93,7 @@ export default function CustomerDetailsPage() {
             { key: 'branch', label: 'Branch', priority: 'supporting', mobileSlot: 'expand', render: (h) => h.branch_name || '—' },
           ]}
           rows={history.map((h) => ({ ...h, id: h.appointment_id }))}
+          pagination={historyPagination}
           emptyLabel="No visits yet."
           onRowClick={(h) => navigate(`/app/appointments/${h.appointment_id}`)}
         />

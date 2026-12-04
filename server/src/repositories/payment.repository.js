@@ -213,7 +213,7 @@ async function findByReference(referenceType, referenceId, tenantId) {
 
 async function findByTenant(
   tenantId,
-  { status, paymentMethod, branchId, branchIds, page = 1, limit = 20 } = {},
+  { status, paymentMethod, branchId, branchIds, search, page = 1, limit = 20 } = {},
 ) {
   const offset = (page - 1) * limit;
   const conditions = ["p.tenant_id = ?"];
@@ -227,12 +227,17 @@ async function findByTenant(
     conditions.push("p.payment_method = ?");
     params.push(paymentMethod);
   }
+  if (search) {
+    conditions.push(`(CAST(p.payment_id AS TEXT) ILIKE ? OR COALESCE(p.receipt_number, '') ILIKE ? OR COALESCE(p.gateway_ref, '') ILIKE ? OR p.payment_method ILIKE ? OR EXISTS (SELECT 1 FROM branches sb WHERE sb.branch_id = p.branch_id AND sb.name ILIKE ?))`);
+    const term = `%${search}%`;
+    params.push(term, term, term, term, term);
+  }
   if (branchId) applyInFilter(conditions, params, "p.branch_id", [branchId]);
   else applyInFilter(conditions, params, "p.branch_id", branchIds);
 
   const where = `WHERE ${conditions.join(" AND ")}`;
 
-  const [rows, [{ total }]] = await Promise.all([
+  const [rows, [{ total }], [summary = {}]] = await Promise.all([
     db.query(
       `SELECT p.payment_id, p.branch_id, p.reference_type, p.reference_id, p.amount, p.currency,
               p.payment_method, p.payment_purpose, p.status, p.gateway_ref,
@@ -249,9 +254,14 @@ async function findByTenant(
       [...params, limit, offset],
     ),
     db.query(`SELECT COUNT(*) AS total FROM payments p ${where}`, params),
+    db.query(`SELECT
+      COALESCE(SUM(amount) FILTER (WHERE status = 'confirmed'), 0) AS confirmed_total,
+      COALESCE(SUM(amount) FILTER (WHERE status = 'pending'), 0) AS pending_total,
+      COALESCE(SUM(amount) FILTER (WHERE status = 'confirmed' AND payment_method = 'cash' AND (created_at AT TIME ZONE 'Africa/Nairobi')::date = (NOW() AT TIME ZONE 'Africa/Nairobi')::date), 0) AS cash_today
+      FROM payments p ${where}`, params),
   ]);
 
-  return { rows, total };
+  return { rows, total, summary };
 }
 
 async function findById(paymentId, tenantId, conn = null) {

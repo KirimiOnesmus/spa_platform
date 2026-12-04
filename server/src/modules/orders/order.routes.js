@@ -14,6 +14,7 @@ const router = Router();
 const common = [authenticate, requireTenantContext, resolveBranchScope];
 
 router.get('/', ...common, tenantStaff, validate({ query: validator.listOrdersQuery }), asyncHandler(controller.listOrders));
+router.get('/:orderId/items', ...common, tenantStaff, validate({ params: validator.getOrderParams, query: validator.listOrderItemsQuery }), asyncHandler(controller.listOrderItems));
 
 router.get('/:orderId', ...common, tenantStaff, validate({ params: validator.getOrderParams }), asyncHandler(controller.getOrder));
 

@@ -8,35 +8,27 @@ import StatusBadge from '../../components/ui/StatusBadge'
 import { EmptyState, ErrorState, LoadingState } from '../../components/ui/States'
 import { FormField, Input, Select, Textarea } from '../../components/ui/FormField'
 import Modal from '../../components/ui/Modal'
-import { ApiError, branchesApi, inventoryApi } from '../../lib/api'
+import { branchesApi, inventoryApi } from '../../lib/api'
 import { unwrapList } from '../../lib/owner'
+import { useServerList } from '../../lib/useServerList'
 
 export default function InventoryPage() {
   const navigate = useNavigate()
-  const [rows, setRows] = useState([])
   const [branches, setBranches] = useState([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState(null)
   const [search, setSearch] = useState('')
   const [adjust, setAdjust] = useState(null)
   const [busy, setBusy] = useState(false)
 
-  const load = useCallback(async () => {
-    try {
-      const [list, branchRes] = await Promise.all([
-        inventoryApi.listProducts({ limit: 100, activeOnly: true }),
-        branchesApi.list({ limit: 100 }),
-      ])
-      setRows(unwrapList(list).map((r) => ({ ...r, id: r.product_id })))
-      setBranches(unwrapList(branchRes))
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Could not load inventory')
-    } finally {
-      setLoading(false)
-    }
-  }, [])
+  const fetchPage = useCallback((params) => inventoryApi.listProducts({ ...params, search: search.trim() || undefined, activeOnly: true }), [search])
+  const { rows, loading, error, setError, reload: load, pagination, meta } = useServerList(
+    fetchPage,
+    { search: search.trim(), activeOnly: true },
+    (items) => items.map((r) => ({ ...r, id: r.product_id })),
+  )
 
-  useEffect(() => { load() }, [load])
+  useEffect(() => {
+    branchesApi.list({ limit: 100 }).then((branchRes) => setBranches(unwrapList(branchRes)))
+  }, [])
 
   async function saveAdjust(event) {
     event.preventDefault()
@@ -51,14 +43,13 @@ export default function InventoryPage() {
       setAdjust(null)
       await load()
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Could not adjust stock')
+      setError(err?.message || 'Could not adjust stock')
     } finally {
       setBusy(false)
     }
   }
 
-  const filtered = rows.filter((r) => r.name.toLowerCase().includes(search.toLowerCase()))
-  const lowCount = rows.filter((r) => Number(r.quantity) <= Number(r.low_stock_threshold)).length
+  const lowCount = Number(meta.summary?.lowStock ?? 0)
   const cols = [
     { key: 'product', label: 'Product', priority: 'primary', mobileSlot: 'title', render: (r) => <span className="font-medium text-slate-200">{r.name}</span> },
     { key: 'available', label: 'Stock', priority: 'primary', mobileSlot: 'value', align: 'right', render: (r) => (
@@ -82,7 +73,7 @@ export default function InventoryPage() {
         title="Inventory"
         lede={
           <>
-            {rows.length} products tracked
+            {meta.total} products tracked
             {lowCount > 0 && <span className="text-amber-400 ml-2">· {lowCount} low stock</span>}
           </>
         }
@@ -93,9 +84,9 @@ export default function InventoryPage() {
           </>
         )}
       />
-      {error && <ErrorState message={error} />}
+      {error && <ErrorState message={error.message || error} />}
       <TableShell search={search} onSearch={setSearch}>
-        {filtered.length === 0 ? <EmptyState icon={RiArchiveLine} title="No inventory found." /> : <Table cols={cols} rows={filtered} />}
+        {rows.length === 0 ? <EmptyState icon={RiArchiveLine} title="No inventory found." /> : <Table cols={cols} rows={rows} pagination={pagination} />}
       </TableShell>
       {adjust && (
         <Modal title={`Adjust ${adjust.name}`} eyebrow="Stock" onClose={() => setAdjust(null)}>
