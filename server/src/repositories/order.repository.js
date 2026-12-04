@@ -58,7 +58,7 @@ async function findById(orderId, tenantId, { includeItems = true } = {}) {
 
 async function findOrderItems(orderId, tenantId, { page = 1, limit = 9 } = {}) {
   const offset = (page - 1) * limit;
-  const [rows, [{ total }], [summary = {}]] = await Promise.all([
+  const [rows, [{ total }]] = await Promise.all([
     db.query(`SELECT oi.item_id, oi.product_id, oi.quantity, oi.unit_price, oi.total_price,
                     p.name AS product_name, p.sku
                FROM order_items oi
@@ -112,7 +112,7 @@ async function findByTenant(tenantId, { branchId, branchIds, status, orderType, 
 
   const where = `WHERE ${conditions.join(' AND ')}`;
 
-  const [rows, [{ total }]] = await Promise.all([
+  const [rows, [{ total }], [summary = {}]] = await Promise.all([
     db.query(
       `SELECT o.order_id, o.branch_id, o.status, o.order_type,
               o.subtotal, o.discount_amount, o.total_amount, o.amount_paid,
