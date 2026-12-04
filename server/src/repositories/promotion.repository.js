@@ -18,8 +18,13 @@ async function findById(promotionId, tenantId) {
       WHERE psr.promotion_id = ?`,
     [promotionId],
   );
+  const productRules = await db.query(
+    `SELECT ppr.product_id, p.name AS product_name
+       FROM promotion_product_rules ppr JOIN products p ON p.product_id = ppr.product_id
+      WHERE ppr.promotion_id = ?`, [promotionId],
+  );
 
-  return { ...promo, serviceRules };
+  return { ...promo, serviceRules, productRules };
 }
 
 async function findByTenant(
@@ -76,6 +81,7 @@ async function create({
   validFrom,
   validTo,
   serviceIds,
+  productIds,
   createdBy,
 }) {
   const promotionId = generateId();
@@ -139,6 +145,12 @@ async function create({
         );
       }
     }
+    if (productIds?.length) {
+      for (const productId of productIds) {
+        await db.query('INSERT INTO promotion_product_rules (rule_id, promotion_id, product_id) VALUES (?, ?, ?)',
+          [generateId(), promotionId, productId], conn);
+      }
+    }
   });
 
   enqueueWrite({
@@ -149,6 +161,18 @@ async function create({
     tenantId: resolvedTenantId,
   });
   return promotionId;
+}
+
+async function targetsBelongToTenant(tenantId, { serviceIds = [], productIds = [] }) {
+  if (serviceIds.length) {
+    const [{ count }] = await db.query('SELECT COUNT(*) AS count FROM services WHERE tenant_id = ? AND service_id = ANY(?::text[])', [tenantId, serviceIds]);
+    if (Number(count) !== new Set(serviceIds).size) return false;
+  }
+  if (productIds.length) {
+    const [{ count }] = await db.query('SELECT COUNT(*) AS count FROM products WHERE tenant_id = ? AND product_id = ANY(?::text[])', [tenantId, productIds]);
+    if (Number(count) !== new Set(productIds).size) return false;
+  }
+  return true;
 }
 
 async function update(promotionId, tenantId, fields) {
@@ -189,4 +213,4 @@ async function update(promotionId, tenantId, fields) {
   return true;
 }
 
-module.exports = { findById, findByTenant, findByCode, create, update };
+module.exports = { findById, findByTenant, findByCode, targetsBelongToTenant, create, update };

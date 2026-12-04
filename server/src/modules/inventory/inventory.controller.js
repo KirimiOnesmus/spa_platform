@@ -6,6 +6,10 @@ const response = require('../../utils/response');
 
 const FAILURE = {
   INVENTORY_GETPRODUCT_NOTFOUND_1: (r) => response.notFound(r.res, 'Product not found'),
+  INVENTORY_CATEGORY_EXISTS: (r) => response.conflict(r.res, 'A product category with this name already exists'),
+  INVENTORY_PRODUCT_CATEGORY_INVALID: (r) => response.badRequest(r.res, 'Select a valid product category'),
+  INVENTORY_PRODUCT_BRANCH_INVALID: (r) => response.badRequest(r.res, 'Select a branch assigned to this user'),
+  INVENTORY_PRODUCT_BRANCH_REQUIRED: (r) => response.badRequest(r.res, 'Select a branch for the opening stock'),
   INVENTORY_UPDATEPRODUCT_NOTFOUND_1: (r) => response.notFound(r.res, 'Product not found'),
   INVENTORY_ADJUSTPRODUCT_NOTFOUND_1: (r) => response.notFound(r.res, 'Product not found'),
   INVENTORY_ADJUSTPRODUCT_FORBIDDEN_2: (r) => response.forbidden(r.res, 'Branch access denied'),
@@ -14,6 +18,7 @@ const FAILURE = {
   INVENTORY_CREATETRANSFER_NOTFOUND_2: (r) => response.notFound(r.res, 'Destination branch not found'),
   INVENTORY_CREATETRANSFER_BADREQUEST_3: (r) => response.badRequest(r.res, 'From and to branches must be different'),
   INVENTORY_CREATETRANSFER_SKU_4: (r) => response.badRequest(r.res, `No product found for code ${r.params.sku}`),
+  INVENTORY_CREATETRANSFER_PRODUCT_5: (r) => response.badRequest(r.res, 'A selected product is not available in this tenant'),
   INVENTORY_GETTRANSFER_FORBIDDEN_2: (r) => response.forbidden(r.res, 'Transfer is outside your branches'),
   INVENTORY_UPDATETRANSFERSTATUS_NOTFOUND_1: (r) => response.notFound(r.res, 'Transfer not found'),
   INVENTORY_UPDATETRANSFERSTATUS_FORBIDDEN_2: (r) => response.forbidden(r.res, 'Only a dispatch officer can dispatch stock, and only a manager or owner can confirm receipt at an assigned branch'),
@@ -42,6 +47,17 @@ async function listProducts(req, res) {
   if (!result.success) return sendFailure(res, result);
   if (result.audit) auditLog({ req, ...result.audit });
   return response.paginated(res, result.data, result.meta);
+}
+
+async function listProductCategories(req, res) {
+  const result = await inventoryService.listProductCategories({ ctxTenantId: req.tenant?.tenantId });
+  return response.success(res, result.data);
+}
+
+async function createProductCategory(req, res) {
+  const result = await inventoryService.createProductCategory({ ctxTenantId: req.tenant?.tenantId, ctxBody: req.body });
+  if (!result.success) return sendFailure(res, result);
+  return response.created(res, result.data);
 }
 
 async function listLowStock(req, res) {
@@ -205,6 +221,8 @@ async function updateTransferStatus(req, res) {
 }
 
 module.exports = {
+  listProductCategories,
+  createProductCategory,
   listProducts,
   listLowStock,
   getProduct,

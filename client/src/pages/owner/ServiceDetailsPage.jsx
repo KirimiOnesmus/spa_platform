@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { RiArrowLeftLine } from 'react-icons/ri'
+import { RiPercentLine } from 'react-icons/ri'
 import Button from '../../components/ui/Button'
 import PageHeader from '../../components/ui/PageHeader'
 import StatusBadge from '../../components/ui/StatusBadge'
@@ -11,6 +12,7 @@ import { money, unwrapList } from '../../lib/owner'
 import { notifyError, notifySuccess } from '../../lib/toast'
 import { useSession } from '../../stores/session'
 import { ROLES } from '../../lib/auth'
+import ItemPromotionModal from '../../components/promotions/ItemPromotionModal'
 
 function toForm(service) {
   return {
@@ -39,6 +41,7 @@ export default function ServiceDetailsPage() {
   const [form, setForm] = useState(null)
   const [error, setError] = useState(null)
   const [busy, setBusy] = useState(false)
+  const [promotionOpen, setPromotionOpen] = useState(false)
 
   const load = useCallback(async () => {
     try {
@@ -127,7 +130,7 @@ export default function ServiceDetailsPage() {
       <PageHeader
         title={service.name}
         lede="Edit the catalogue listing used on the public website."
-        actions={<StatusBadge status={service.is_active ? 'Active' : 'Inactive'} />}
+        actions={<div className="flex items-center gap-2"><StatusBadge status={service.is_active ? 'Active' : 'Inactive'} />{!isManager && <Button variant="secondary" icon={RiPercentLine} onClick={() => setPromotionOpen(true)}>Promote</Button>}</div>}
       />
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_280px]">
@@ -211,8 +214,9 @@ export default function ServiceDetailsPage() {
         <aside className="space-y-4">
           <div className="grid gap-3">
             <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4">
-              <p className="text-xs text-slate-500">Price</p>
-              <p className="text-lg text-white">{money(service.base_price)}</p>
+              <p className="text-xs text-slate-500">{service.promotion_percent != null ? 'Promotion price' : 'Price'}</p>
+              <p className="text-lg text-white">{money(service.current_price ?? service.base_price)}</p>
+              {service.promotion_percent != null && <p className="mt-1 text-xs text-slate-500"><s>{money(service.base_price)}</s> · {service.promotion_percent}% off</p>}
             </div>
             <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4">
               <p className="text-xs text-slate-500">Bookings</p>
@@ -252,6 +256,7 @@ export default function ServiceDetailsPage() {
           )}
         </aside>
       </div>
+      {promotionOpen && <ItemPromotionModal item={service} itemType="service" onClose={() => setPromotionOpen(false)} onSaved={load} />}
     </div>
   )
 }

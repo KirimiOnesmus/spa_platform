@@ -51,6 +51,7 @@ export const NAV_BY_ROLE = {
     { label: 'Staff', path: '/app/staff', icon: 'staff', group: 'People' },
     { label: 'Attendance', path: '/app/attendance', icon: 'attendance', group: 'People' },
     { label: 'Services', path: '/app/services', icon: 'services', group: 'Operations' },
+    { label: 'Products', path: '/app/products', icon: 'products', group: 'Operations' },
     { label: 'Orders', path: '/app/orders', icon: 'orders', group: 'Operations' },
     { label: 'Inventory', path: '/app/inventory', icon: 'inventory', group: 'Operations' },
     { label: 'Transfers', path: '/app/transfers', icon: 'transfers', group: 'Operations' },

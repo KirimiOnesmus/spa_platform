@@ -352,6 +352,8 @@ export const catalogueApi = {
 }
 
 export const inventoryApi = {
+  listCategories() { return api.get('/inventory/categories') },
+  createCategory(body) { return api.post('/inventory/categories', body) },
   listProducts(params) { return api.getWithMeta('/inventory/products', params) },
   getProduct(id) { return api.get(`/inventory/products/${id}`) },
   createProduct(body) { return api.post('/inventory/products', body) },

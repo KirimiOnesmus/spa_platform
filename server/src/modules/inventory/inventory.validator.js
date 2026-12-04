@@ -3,8 +3,22 @@
 const Joi = require('joi');
 const { schemas } = require('../../middleware/validateRequest');
 
+const imageUrl = Joi.string().max(400000).allow('', null).custom((value, helpers) => {
+  if (!value || value.startsWith('data:image/') || /^https?:\/\//i.test(value)) return value;
+  return helpers.error('any.invalid');
+}).messages({ 'any.invalid': 'Image must be an uploaded image or URL' });
+
+const listProductCategoriesQuery = Joi.object({});
+const createProductCategoryBody = Joi.object({
+  name: Joi.string().trim().min(2).max(150).required(),
+  description: Joi.string().trim().max(500).allow('').optional(),
+  displayOrder: Joi.number().integer().min(0).default(0),
+});
+
 const listProductsQuery = Joi.object({
     categoryId: Joi.string().uuid().optional(),
+    branchId: Joi.string().uuid().optional(),
+    stockStatus: Joi.string().valid('in_stock','out_of_stock','low_stock').optional(),
     sku:        Joi.string().trim().max(100).optional(),
     search:     Joi.string().trim().max(150).allow('').optional(),
     activeOnly: Joi.boolean().default(true),
@@ -19,8 +33,11 @@ const createProductBody = Joi.object({
     sku:          Joi.string().trim().max(100).optional(),
     categoryId:   Joi.string().uuid().optional(),
     description:  Joi.string().trim().max(2000).optional(),
+    imageUrls:    Joi.array().items(imageUrl.required()).max(5).default([]),
     unitPrice:    Joi.number().min(0).precision(2).required(),
     isSerialized: Joi.boolean().default(false),
+    initialQuantity: Joi.number().integer().min(0).default(0),
+    branchId:     Joi.string().uuid().optional(),
   });
 
 const updateProductParams = Joi.object({ productId: schemas.uuidParam });
@@ -29,6 +46,7 @@ const updateProductBody = Joi.object({
     name:        Joi.string().trim().min(1).max(150),
     sku:         Joi.string().trim().max(100),
     description: Joi.string().trim().max(2000),
+    imageUrls:   Joi.array().items(imageUrl.required()).max(5),
     unitPrice:   Joi.number().min(0).precision(2),
     categoryId:  Joi.string().uuid().allow(null),
     isActive:    Joi.boolean(),
@@ -79,6 +97,8 @@ const updateTransferStatusBody = Joi.object({
   });
 
 module.exports = {
+  listProductCategoriesQuery,
+  createProductCategoryBody,
   listProductsQuery,
   getProductParams,
   createProductBody,

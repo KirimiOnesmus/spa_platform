@@ -8,6 +8,7 @@ const FAILURE = {
   PROMOTIONS_GETPROMOTION_NOTFOUND_1: (r) => response.notFound(r.res, 'Promotion not found'),
   PROMOTIONS_GETPROMOTIONSTATS_NOTFOUND_1: (r) => response.notFound(r.res, 'Promotion not found'),
   PROMOTIONS_CREATEPROMOTION_CONFLICT_1: (r) => response.conflict(r.res, 'A promotion with this code already exists'),
+  PROMOTIONS_CREATEPROMOTION_TARGETS_2: (r) => response.badRequest(r.res, 'Choose valid items for this promotion'),
   PROMOTIONS_UPDATEPROMOTION_NOTFOUND_1: (r) => response.notFound(r.res, 'Promotion not found'),
   PROMOTIONS_VALIDATEPROMOTION_BADREQUEST_1: (r) => response.badRequest(r.res, 'Promotion not applicable'),
 };
