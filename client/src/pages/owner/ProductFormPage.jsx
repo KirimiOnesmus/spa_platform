@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { RiArrowLeftLine, RiCameraLine, RiCloseLine, RiImageAddLine, RiAddLine } from 'react-icons/ri'
 import Button from '../../components/ui/Button'
 import PageHeader from '../../components/ui/PageHeader'
@@ -8,19 +8,17 @@ import { ErrorState, LoadingState } from '../../components/ui/States'
 import CodeScanner, { PRODUCT_SCAN_FORMATS } from '../../components/ops/CodeScanner'
 import { ApiError, branchesApi, inventoryApi } from '../../lib/api'
 import { readCoverImage, unwrapList } from '../../lib/owner'
-import Modal from '../../components/ui/Modal'
 
 const EMPTY = { name: '', sku: '', description: '', unitPrice: 0, categoryId: '', imageUrls: [], initialQuantity: 0, branchId: '' }
 
 export default function ProductFormPage() {
   const { productId } = useParams()
+  const location = useLocation()
   const navigate = useNavigate()
   const isNew = !productId || productId === 'new'
   const [form, setForm] = useState(EMPTY)
   const [categories, setCategories] = useState([])
   const [branches, setBranches] = useState([])
-  const [newCategory, setNewCategory] = useState(false)
-  const [categoryName, setCategoryName] = useState('')
   const [scanning, setScanning] = useState(false)
   const [loading, setLoading] = useState(!isNew)
   const [busy, setBusy] = useState(false)
@@ -31,6 +29,7 @@ export default function ProductFormPage() {
     try {
       const [categoryResult, branchResult] = await Promise.all([inventoryApi.listCategories(), branchesApi.list({ limit: 100 })])
       setCategories(unwrapList(categoryResult))
+      if (location.state?.categoryId) setForm((current) => ({ ...current, categoryId: location.state.categoryId }))
       setBranches(unwrapList(branchResult))
       if (!isNew) {
         const product = await inventoryApi.getProduct(productId)
@@ -45,7 +44,7 @@ export default function ProductFormPage() {
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not load product details')
     } finally { setLoading(false) }
-  }, [isNew, productId])
+  }, [isNew, productId, location.state?.categoryId])
 
   useEffect(() => { load() }, [load])
 
@@ -65,18 +64,6 @@ export default function ProductFormPage() {
       const values = await Promise.all(files.slice(0, remaining).map((file) => readCoverImage(file)))
       setForm((current) => ({ ...current, imageUrls: [...current.imageUrls, ...values].slice(0, 5) }))
     } catch { setError('Could not read one of those images') }
-  }
-
-  async function saveCategory(event) {
-    event.preventDefault()
-    try {
-      const created = await inventoryApi.createCategory({ name: categoryName.trim() })
-      const id = created?.categoryId || created?.data?.categoryId
-      const next = await inventoryApi.listCategories()
-      setCategories(unwrapList(next))
-      if (id) setForm((current) => ({ ...current, categoryId: id }))
-      setCategoryName(''); setNewCategory(false)
-    } catch (err) { setError(err instanceof ApiError ? err.message : 'Could not add category') }
   }
 
   async function save(event) {
@@ -110,7 +97,7 @@ export default function ProductFormPage() {
         <div className="grid gap-4 md:grid-cols-2">
           <FormField label="Product name" required><Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required /></FormField>
           <FormField label="Category" hint="Categories can be used to filter products.">
-            <div className="flex gap-2"><Select value={form.categoryId} onChange={(e) => setForm({ ...form, categoryId: e.target.value })}><option value="">Uncategorized</option>{categories.map((c) => <option key={c.category_id} value={c.category_id}>{c.name}</option>)}</Select><Button type="button" variant="secondary" icon={RiAddLine} onClick={() => setNewCategory(true)}>Add</Button></div>
+            <div className="flex gap-2"><Select value={form.categoryId} onChange={(e) => setForm({ ...form, categoryId: e.target.value })}><option value="">Uncategorized</option>{categories.map((c) => <option key={c.category_id} value={c.category_id}>{c.name}</option>)}</Select><Button type="button" variant="secondary" icon={RiAddLine} onClick={() => navigate('/app/products/categories/new', { state: { returnTo: location.pathname } })}>Add category</Button></div>
           </FormField>
         </div>
         <FormField label="SKU / barcode" hint="Type the SKU or scan the product barcode.">
@@ -120,9 +107,9 @@ export default function ProductFormPage() {
         {scanning && <CodeScanner hideManual autoStart formats={PRODUCT_SCAN_FORMATS} scanLabel="Point the camera at the SKU barcode" onCode={applySku} />}
         <div className="grid gap-4 md:grid-cols-2">
           <FormField label="Price (KES)" required><Input type="number" min="0" step="0.01" value={form.unitPrice} onChange={(e) => setForm({ ...form, unitPrice: e.target.value })} required /></FormField>
-          {isNew && <FormField label="Opening stock" hint="Enter the units currently on hand. Low stock alerts start at 10 units."><Input type="number" min="0" step="1" value={form.initialQuantity} onChange={(e) => setForm({ ...form, initialQuantity: e.target.value })} /></FormField>}
+          {isNew && <FormField label="Items in stock" hint="Enter the current number of units on hand."><Input type="number" min="0" step="1" value={form.initialQuantity} onChange={(e) => setForm({ ...form, initialQuantity: e.target.value })} /></FormField>}
         </div>
-        {isNew && <FormField label="Stock location" required={Number(form.initialQuantity) > 0} hint="Choose which shop should receive the opening stock."><Select value={form.branchId} onChange={(e) => setForm({ ...form, branchId: e.target.value })} required={Number(form.initialQuantity) > 0}><option value="">Select shop</option>{branches.map((b) => <option key={b.branch_id} value={b.branch_id}>{b.name}</option>)}</Select></FormField>}
+        {isNew && <FormField label="Stock location" required={Number(form.initialQuantity) > 0} hint="Choose which shop holds these units."><Select value={form.branchId} onChange={(e) => setForm({ ...form, branchId: e.target.value })} required={Number(form.initialQuantity) > 0}><option value="">Select shop</option>{branches.map((b) => <option key={b.branch_id} value={b.branch_id}>{b.name}</option>)}</Select></FormField>}
         <FormField label="Product images" hint="Add up to five images. The first image is used as the catalogue cover.">
           <div className="flex flex-nowrap gap-3 overflow-x-auto pb-2">{form.imageUrls.map((url, index) => <div key={`${index}-${url.slice(0, 30)}`} className="relative h-24 w-24 shrink-0 overflow-hidden rounded-xl border border-slate-700"><img src={url} alt={`Product ${index + 1}`} className="h-full w-full object-cover" /><button type="button" aria-label="Remove image" onClick={() => setForm((current) => ({ ...current, imageUrls: current.imageUrls.filter((_, i) => i !== index) }))} className="absolute right-1 top-1 rounded-full bg-slate-950/90 p-1 text-white"><RiCloseLine /></button></div>)}
             {form.imageUrls.length < 5 && <label className="flex h-24 w-24 cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-slate-700 text-xs text-slate-400 hover:border-indigo-400"><RiImageAddLine className="text-xl" />Add image<input type="file" accept="image/*" multiple className="sr-only" onChange={addImages} /></label>}</div>
@@ -132,10 +119,5 @@ export default function ProductFormPage() {
       </form>
     </>
   )
-  return <>
-    {isNew
-      ? <Modal title="Add product" eyebrow="Catalogue · Stock" onClose={() => navigate('/app/products')}>{editor}</Modal>
-      : <div className="mx-auto max-w-4xl space-y-3"><Button variant="ghost" icon={RiArrowLeftLine} onClick={() => navigate('/app/products')}>Back</Button><PageHeader title="Edit product" lede="Update the catalogue listing and product images." />{editor}</div>}
-    {newCategory && <Modal title="Add product category" eyebrow="Catalogue" onClose={() => setNewCategory(false)}><form className="space-y-4" onSubmit={saveCategory}><FormField label="Category name" required><Input value={categoryName} onChange={(e) => setCategoryName(e.target.value)} required autoFocus /></FormField><div className="flex justify-end gap-2"><Button type="button" variant="ghost" onClick={() => setNewCategory(false)}>Cancel</Button><Button type="submit">Save category</Button></div></form></Modal>}
-  </>
+  return <div className="mx-auto max-w-4xl space-y-3"><Button variant="ghost" icon={RiArrowLeftLine} onClick={() => navigate('/app/products')}>Back</Button><PageHeader title={isNew ? 'Add product' : 'Edit product'} lede="Manage the product listing, images, price, and opening stock." />{editor}</div>
 }
